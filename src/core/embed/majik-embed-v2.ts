@@ -118,7 +118,7 @@ export interface SignFileDetachedV2Result {
   mimeType: string;
 }
 
-type EnvelopeInputV2 =
+export type EnvelopeInputV2 =
   | MajikSignatureEnvelopeV2
   | MultiSigEnvelopeV2JSON
   | Blob
