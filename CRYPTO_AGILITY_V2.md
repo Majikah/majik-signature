@@ -1,8 +1,8 @@
 # Majik Signature v2: Hash and Wire-Format Design
 
-This document records the v2 digest conventions introduced by the crypto-agility
-work. It is a design contract, not a claim that every v2 parser/writer has
-already shipped.
+This document records the v2 digest, signature, envelope, file-workflow, and
+batch-manifest conventions implemented on the crypto-agility branch. The
+remaining integration boundaries are listed at the end.
 
 ## Canonical digest model
 
@@ -136,3 +136,50 @@ not the same thing as the application-level signature/envelope schema version.
 - Legacy TSA digest strings are converted to typed `MajikHash` values without
   changing the original signed TSA payload used by the legacy TSA signature.
 
+
+
+## V2 file workflows
+
+`MajikSignatureEmbedV2` reuses the existing format handlers for embedded and
+detached files while keeping the v1 and v2 envelope models separate. The
+public `MajikSignature` facade exposes `signFileV2()`,
+`signFileDetachedV2()`, `verifyFileV2()`, `verifyFileDetachedV2()`,
+`extractEnvelopeV2()`, `sealFileV2()`, and `expectedSignerFromKeyV2()`.
+
+The embedded transport uses the existing `MJKSIG:CBOR:2:` marker and
+version-2 CBOR payload. Parsing normalizes older unprefixed JSON and
+version-1-schema CBOR envelopes into the v2 runtime. New v2 writes do not
+serialize back into the fixed-field v1 schema.
+
+When no expected signer keys are supplied, file verification checks the
+embedded public keys and reports `keySource: "embedded"`. This verifies
+cryptographic consistency but does not establish an externally trusted signer
+identity. Applications that require identity authentication must supply
+`expectedSigners` or another trusted key source.
+
+## V2 batch manifests
+
+`MajikSignatureMapV2` introduces logical MJKSMAP schema version 2. Each entry
+stores a `HashEntry` for the file bytes and a v2 multi-signature envelope.
+Path normalization and path-based replacement/lookup remain the primary
+index; the algorithm-tagged content digest is a secondary index.
+
+The outer MJKSMAP container version still selects the payload encoding:
+version 1 is legacy JSON and version 2 is CBOR. The inner manifest schema
+version is independent. Thus the new CBOR writer emits a container-v2 payload
+whose logical manifest is schema v2. Readers also normalize older schema-v1
+JSON and CBOR manifests, including their embedded v1 signature envelopes, into
+the v2 runtime representation.
+
+The map is structural only. Resolving a path and matching its digest does not
+verify nested signature records or establish signer identity.
+
+## Remaining migration boundaries
+
+The v2 primitives, envelope, embedded/detached file workflows, and batch-map
+model are additive alongside the v1 APIs. The established image-stamp
+DCT/pixel-row format, CLI command surface, and TSA issuance/verification flow
+still use the v1 record contract and require dedicated migration work before
+they can advertise full v2 support. Legacy TSA fields can be normalized into
+typed `MajikHash` values, but a complete v2 TSA issuance and trust-verification
+API is not yet part of this implementation slice.
