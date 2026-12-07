@@ -10,6 +10,7 @@ export { MajikSignature } from "./majik-signature.js";
 // ── Types ─────────────────────────────────────────────────────────────────────
 /** Public signature, envelope, batch, and verification data contracts. */
 export type * from "./core/types.js";
+export type * from "./core/v2-types.js";
 /** Public file-handler and file-embedding option/result contracts. */
 export type * from "./core/embed/types.js";
 
