@@ -69,6 +69,10 @@ const REGISTRY = new FormatHandlerRegistry()
   .register(new MsixHandler());
 
 export interface SignFileV2Options extends SignOptionsV2 {
+  /** Existing detached or embedded v2 envelope to extend. */
+  existingEnvelope?: EnvelopeInputV2;
+  /** Exact revision entry supplied by a workflow service; validated against file bytes. */
+  fileVersion?: FileVersionV2Input;
   mimeType?: string;
   forceFallback?: boolean;
   expectedSigners?: readonly ExpectedSignerV2[];
