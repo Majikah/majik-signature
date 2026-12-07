@@ -55,7 +55,7 @@ describe("MajikSignature v2 file workflows", () => {
       ["Majik Signature v2 multi-signer revision workflow"],
       { type: "text/plain" },
     );
-    const expectedSigners = [expectedSigner(), expectedSigner(secondKey)];
+    const expectedSigners = [expectedSigner(), expectedSigner(secondKey, [KeyId.ML_DSA_87])];
 
     const first = await MajikSignature.signFileV2(content, key, {
       expectedSigners,
