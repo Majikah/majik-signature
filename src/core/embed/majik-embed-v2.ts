@@ -180,6 +180,71 @@ async function readEnvelope(
     : MajikSignatureEnvelopeV2.empty();
 }
 
+function buildVersionEntry(
+  contentHash: MajikHash,
+  timestamp: string,
+  key: MajikKey,
+  previous: MajikSignatureEnvelopeV2["fileVersions"][number] | undefined,
+  message: string | undefined,
+  supplied?: FileVersionV2Input,
+): FileVersionV2Input {
+  const expectedVersion = (previous?.version ?? 0) + 1;
+  const expectedPreviousHash = previous
+    ? MajikSignatureEnvelopeV2.hashFileVersionEntry({
+        hashVersion: previous.hashVersion,
+        version: previous.version,
+        timestamp: previous.timestamp,
+        contentHash: previous.contentHash.toJSON(),
+        ...(previous.previousVersionHash
+          ? { previousVersionHash: previous.previousVersionHash.toJSON() }
+          : {}),
+        ...(previous.createdBy !== undefined
+          ? { createdBy: previous.createdBy }
+          : {}),
+        ...(previous.message !== undefined ? { message: previous.message } : {}),
+      })
+    : undefined;
+
+  if (supplied) {
+    const suppliedContentHash = MajikHash.fromJSON(supplied.contentHash);
+    const suppliedPreviousHash = supplied.previousVersionHash
+      ? MajikHash.fromJSON(supplied.previousVersionHash)
+      : undefined;
+    if (
+      supplied.version !== expectedVersion ||
+      supplied.createdBy !== key.fingerprint ||
+      supplied.timestamp !== timestamp ||
+      !suppliedContentHash.equals(contentHash) ||
+      (expectedPreviousHash
+        ? !suppliedPreviousHash?.equals(expectedPreviousHash)
+        : suppliedPreviousHash !== undefined)
+    ) {
+      throw new MajikSignatureValidationError(
+        "The supplied FileVersion must be the next revision, created by the signing key, and match the actual content and previous revision hash",
+        "fileVersion",
+      );
+    }
+    return {
+      ...supplied,
+      contentHash: contentHash.toJSON(),
+      ...(expectedPreviousHash
+        ? { previousVersionHash: expectedPreviousHash.toJSON() }
+        : {}),
+    };
+  }
+
+  return {
+    version: expectedVersion,
+    timestamp,
+    contentHash: contentHash.toJSON(),
+    ...(expectedPreviousHash
+      ? { previousVersionHash: expectedPreviousHash.toJSON() }
+      : {}),
+    createdBy: key.fingerprint,
+    ...(message !== undefined ? { message } : {}),
+  };
+}
+
 function expectedSignerMap(
   signers: readonly ExpectedSignerV2[] | undefined,
 ): ReadonlyMap<string, ExpectedSignerV2> | undefined {
@@ -229,7 +294,9 @@ export class MajikSignatureEmbedV2 {
   ): Promise<SignFileV2Result> {
     const prepared = await prepare(file, options);
     const { bytes, mimeType, handler } = prepared;
-    const envelope = await readEnvelope(handler, bytes);
+    const envelope = options.existingEnvelope
+      ? await resolveEnvelope(options.existingEnvelope)
+      : await readEnvelope(handler, bytes);
     if (envelope.isSealed) {
       throw new MajikSignatureValidationError(
         "Cannot sign a sealed v2 envelope",
@@ -242,7 +309,7 @@ export class MajikSignatureEmbedV2 {
     const handlers = resolveSignatureAlgorithms(algorithms);
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
     const contentHash = MajikHash.digest(originalBytes, hashAlgorithm);
-    const timestamp = options.timestamp ?? new Date().toISOString();
+    const timestamp = options.fileVersion?.timestamp ?? options.timestamp ?? new Date().toISOString();
 
     let allowlistHash: MajikHash | undefined;
     let nextEnvelope = envelope;
@@ -259,33 +326,14 @@ export class MajikSignatureEmbedV2 {
     }
 
     const previous = nextEnvelope.fileVersions[nextEnvelope.fileVersions.length - 1];
-    const versionEntry: FileVersionV2Input = {
-      version: (previous?.version ?? 0) + 1,
+    const versionEntry = buildVersionEntry(
+      contentHash,
       timestamp,
-      contentHash: contentHash.toJSON(),
-      ...(previous
-        ? {
-            previousVersionHash:
-              MajikSignatureEnvelopeV2.hashFileVersionEntry({
-                hashVersion: previous.hashVersion,
-                version: previous.version,
-                timestamp: previous.timestamp,
-                contentHash: previous.contentHash.toJSON(),
-                ...(previous.previousVersionHash
-                  ? { previousVersionHash: previous.previousVersionHash.toJSON() }
-                  : {}),
-                ...(previous.createdBy !== undefined
-                  ? { createdBy: previous.createdBy }
-                  : {}),
-                ...(previous.message !== undefined
-                  ? { message: previous.message }
-                  : {}),
-              }).toJSON(),
-          }
-        : {}),
-      createdBy: key.fingerprint,
-      ...(options.message !== undefined ? { message: options.message } : {}),
-    };
+      key,
+      previous,
+      options.message,
+      options.fileVersion,
+    );
 
     const chain = [
       ...nextEnvelope.fileVersions.map((entry) => ({
@@ -367,33 +415,14 @@ export class MajikSignatureEmbedV2 {
     }
 
     const previous = nextEnvelope.fileVersions[nextEnvelope.fileVersions.length - 1];
-    const versionEntry: FileVersionV2Input = {
-      version: (previous?.version ?? 0) + 1,
+    const versionEntry = buildVersionEntry(
+      contentHash,
       timestamp,
-      contentHash: contentHash.toJSON(),
-      ...(previous
-        ? {
-            previousVersionHash:
-              MajikSignatureEnvelopeV2.hashFileVersionEntry({
-                hashVersion: previous.hashVersion,
-                version: previous.version,
-                timestamp: previous.timestamp,
-                contentHash: previous.contentHash.toJSON(),
-                ...(previous.previousVersionHash
-                  ? { previousVersionHash: previous.previousVersionHash.toJSON() }
-                  : {}),
-                ...(previous.createdBy !== undefined
-                  ? { createdBy: previous.createdBy }
-                  : {}),
-                ...(previous.message !== undefined
-                  ? { message: previous.message }
-                  : {}),
-              }).toJSON(),
-          }
-        : {}),
-      createdBy: key.fingerprint,
-      ...(options.message !== undefined ? { message: options.message } : {}),
-    };
+      key,
+      previous,
+      options.message,
+      options.fileVersion,
+    );
 
     const chain = [
       ...nextEnvelope.fileVersions.map((entry) => ({
