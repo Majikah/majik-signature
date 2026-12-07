@@ -1,0 +1,207 @@
+/**
+ * signature-handler.ts
+ *
+ * Uniform contract and reusable adapter base for one signature algorithm.
+ * Majik Key owns key identity and lifecycle; this abstraction owns the
+ * algorithm-specific sign/verify primitive.
+ */
+
+import {
+  KEY_ALGORITHMS,
+  type KeyId,
+  type KeyStatus,
+} from "@majikah/majik-key";
+
+/** Fixed or bounded byte-length constraint for one cryptographic value. */
+export type SignatureByteLength =
+  | number
+  | {
+      readonly min: number;
+      readonly max: number;
+    };
+
+/** Key and signature byte sizes declared by one signature handler. */
+export interface SignatureHandlerSizes {
+  readonly publicKey: SignatureByteLength;
+  readonly privateKey: SignatureByteLength;
+  readonly signature: SignatureByteLength;
+}
+
+/** Inputs are named to prevent accidental message/key/signature argument swaps. */
+export interface SignatureSignInput {
+  readonly message: Uint8Array;
+  readonly privateKey: Uint8Array;
+}
+
+/** Public verification inputs for one algorithm. */
+export interface SignatureVerifyInput {
+  readonly message: Uint8Array;
+  readonly signature: Uint8Array;
+  readonly publicKey: Uint8Array;
+}
+
+/** A primitive may be synchronous (Noble) or asynchronous (WebCrypto/WASM). */
+export type MaybePromise<T> = T | Promise<T>;
+
+/**
+ * One algorithm's uniform signing and verification contract.
+ *
+ * Implementations must be stateless: key material is provided for each call
+ * and must never be retained on the handler instance.
+ */
+export interface SignatureHandler {
+  /** Permanent Majik Key registry identifier for this algorithm. */
+  readonly keyId: KeyId;
+  /** Human-readable display name. */
+  readonly name: string;
+  /** Standard or specification reported by the Majik Key registry. */
+  readonly standard: string;
+  /** Stable/experimental maturity inherited from Majik Key. */
+  readonly status: KeyStatus;
+  /** Registered byte-size constraints for this primitive. */
+  readonly sizes: SignatureHandlerSizes;
+
+  /** Sign canonical message bytes using this algorithm's private key. */
+  sign(input: SignatureSignInput): MaybePromise<Uint8Array>;
+
+  /** Verify a signature over canonical message bytes using the public key. */
+  verify(input: SignatureVerifyInput): MaybePromise<boolean>;
+}
+
+/** Adapter functions for a concrete cryptographic implementation. */
+export interface MajikSignatureHandlerOptions {
+  readonly keyId: KeyId;
+  readonly name: string;
+  readonly sizes: SignatureHandlerSizes;
+  readonly sign: (
+    input: SignatureSignInput,
+  ) => MaybePromise<Uint8Array>;
+  readonly verify: (
+    input: SignatureVerifyInput,
+  ) => MaybePromise<boolean>;
+}
+
+function assertBytes(
+  value: unknown,
+  field: string,
+): asserts value is Uint8Array {
+  if (!(value instanceof Uint8Array)) {
+    throw new TypeError(`${field} must be a Uint8Array`);
+  }
+}
+
+function assertByteLength(
+  value: Uint8Array,
+  constraint: SignatureByteLength,
+  field: string,
+): void {
+  const valid =
+    typeof constraint === "number"
+      ? value.byteLength === constraint
+      : value.byteLength >= constraint.min &&
+        value.byteLength <= constraint.max;
+
+  if (!valid) {
+    const expected =
+      typeof constraint === "number"
+        ? `${constraint} bytes`
+        : `${constraint.min}–${constraint.max} bytes`;
+    throw new TypeError(
+      `${field} must be ${expected}; received ${value.byteLength} bytes`,
+    );
+  }
+}
+
+/**
+ * Configurable stateless implementation of SignatureHandler.
+ *
+ * Register one instance for each KeyId. For exceptional primitives, a
+ * dedicated class may implement SignatureHandler directly while preserving
+ * the same contract.
+ */
+export class MajikSignatureHandler implements SignatureHandler {
+  readonly keyId: KeyId;
+  readonly name: string;
+  readonly standard: string;
+  readonly status: KeyStatus;
+  readonly sizes: SignatureHandlerSizes;
+
+  readonly #sign: MajikSignatureHandlerOptions["sign"];
+  readonly #verify: MajikSignatureHandlerOptions["verify"];
+
+  constructor(options: MajikSignatureHandlerOptions) {
+    if (!options || typeof options !== "object") {
+      throw new TypeError("Signature handler options must be an object");
+    }
+
+    const definition = KEY_ALGORITHMS[options.keyId];
+    if (!definition) {
+      throw new TypeError(`Unknown Majik Key algorithm: ${options.keyId}`);
+    }
+    if (definition.purpose !== "signature") {
+      throw new TypeError(
+        `${options.keyId} is a ${definition.purpose} key, not a signature algorithm`,
+      );
+    }
+    if (
+      !definition.implemented ||
+      (definition.status !== "stable" &&
+        definition.status !== "experimental")
+    ) {
+      throw new TypeError(
+        `${options.keyId} is not currently available for signature operations`,
+      );
+    }
+    if (
+      typeof options.name !== "string" ||
+      options.name.trim().length === 0 ||
+      typeof options.sign !== "function" ||
+      typeof options.verify !== "function"
+    ) {
+      throw new TypeError(
+        "Signature handler requires a name, sign function, and verify function",
+      );
+    }
+
+    this.keyId = options.keyId;
+    this.name = options.name;
+    this.standard = definition.standard;
+    this.status = definition.status;
+    this.sizes = Object.freeze({ ...options.sizes });
+    this.#sign = options.sign;
+    this.#verify = options.verify;
+    Object.freeze(this);
+  }
+
+  async sign(input: SignatureSignInput): Promise<Uint8Array> {
+    assertBytes(input?.message, "message");
+    assertBytes(input?.privateKey, "privateKey");
+    assertByteLength(input.privateKey, this.sizes.privateKey, "privateKey");
+
+    const signature = await this.#sign({
+      message: input.message,
+      privateKey: input.privateKey,
+    });
+    assertBytes(signature, "signature");
+    assertByteLength(signature, this.sizes.signature, "signature");
+    if (signature.byteLength === 0) {
+      throw new TypeError("Signature handler returned an empty signature");
+    }
+    return Uint8Array.from(signature);
+  }
+
+  async verify(input: SignatureVerifyInput): Promise<boolean> {
+    assertBytes(input?.message, "message");
+    assertBytes(input?.signature, "signature");
+    assertBytes(input?.publicKey, "publicKey");
+    assertByteLength(input.publicKey, this.sizes.publicKey, "publicKey");
+    assertByteLength(input.signature, this.sizes.signature, "signature");
+    return Boolean(
+      await this.#verify({
+        message: input.message,
+        signature: input.signature,
+        publicKey: input.publicKey,
+      }),
+    );
+  }
+}
