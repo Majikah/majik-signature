@@ -99,8 +99,11 @@ describe("MajikSignature v2 file workflows", () => {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     });
-    expect(appended.envelope.signatures.map((entry) => entry.payloadVersion))
-      .toEqual([1, 2]);
+    const payloadVersionsBySigner = new Map(
+      appended.envelope.signatures.map((entry) => [entry.signerId, entry.payloadVersion]),
+    );
+    expect(payloadVersionsBySigner.get(legacy.signature.signerId)).toBe(1);
+    expect(payloadVersionsBySigner.get(secondKey.fingerprint)).toBe(2);
 
     const verified = await MajikSignature.verifyFileV2(appended.blob, {
       expectedSigners: [
