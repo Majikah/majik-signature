@@ -82,6 +82,8 @@ import type {
 } from "./core/types.js";
 import { MajikSignatureEmbed } from "./core/embed/majik-embed.js";
 import { MajikSignatureV2 } from "./core/majik-signature-v2.js";
+import { MajikSignatureEmbedV2 } from "./core/embed/majik-embed-v2.js";
+import type { SignFileV2Options, VerifyFileV2Options, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./core/embed/majik-embed-v2.js";
 import type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
 import type { ExpectedSignerV2, MajikSignatureV2JSON } from "./core/v2-types.js";
 
@@ -527,6 +529,66 @@ export class MajikSignature {
       ? signature.toJSON()
       : signature;
     return MajikSignatureV2.fromLegacyJSON(legacy);
+  }
+
+  /** Build a v2 expected-signer identity using selected Majik Key signature IDs. */
+  static expectedSignerFromKeyV2(
+    key: MajikKey,
+    algorithms?: readonly import("@majikah/majik-key").KeyId[],
+  ): ExpectedSignerV2 {
+    return MajikSignatureEmbedV2.expectedSignerFromKey(key, algorithms);
+  }
+
+  /** Sign and embed an algorithm-agile v2 signature into a file. */
+  static signFileV2(
+    file: FileLike,
+    key: MajikKey,
+    options: SignFileV2Options = {},
+  ): Promise<SignFileV2Result> {
+    return MajikSignatureEmbedV2.signFile(file, key, options);
+  }
+
+  /** Create a v2 detached signature sidecar without modifying the source file. */
+  static signFileDetachedV2(
+    file: FileLike,
+    key: MajikKey,
+    options: SignFileV2Options = {},
+  ): Promise<SignFileDetachedV2Result> {
+    return MajikSignatureEmbedV2.signFileDetached(file, key, options);
+  }
+
+  /** Verify an embedded v2 file; supply trusted expectedSigners to establish signer identity. */
+  static verifyFileV2(
+    file: FileLike,
+    options: VerifyFileV2Options = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyFile(file, options);
+  }
+
+  /** Verify a clean/detached file against a v2 envelope or MJKSIG sidecar. */
+  static verifyFileDetachedV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    options: VerifyFileV2Options = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyFileDetached(file, envelope, options);
+  }
+
+  /** Extract the v2 runtime envelope from an embedded file. */
+  static extractEnvelopeV2(
+    file: FileLike,
+    options?: { mimeType?: string; forceFallback?: boolean },
+  ) {
+    return MajikSignatureEmbedV2.extractEnvelope(file, options);
+  }
+
+  /** Seal an embedded v2 envelope and return a new signed file. */
+  static sealFileV2(
+    file: FileLike,
+    sealedBy: string,
+    options?: { timestamp?: string; mimeType?: string; forceFallback?: boolean },
+  ) {
+    return MajikSignatureEmbedV2.sealFile(file, sealedBy, options);
   }
 
   // ── VERIFY ──────────────────────────────────────────────────────────────────
