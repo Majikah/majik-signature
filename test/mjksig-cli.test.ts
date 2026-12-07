@@ -1639,6 +1639,28 @@ describe("Majik Signature CLI", () => {
       expect(signatures).toHaveLength(1);
     });
 
+    it("rejects v2 algorithm and hash flags when --v2 is omitted", async () => {
+      const keyPath = await writeKeyFile(keyA, "commander/v2-usage-alice.json");
+      const input = await createFixtureFile(
+        "commander/v2-usage.txt",
+        "CLI v2 usage validation",
+      );
+
+      await expectRejected(
+        runCliArgs([
+          "sign",
+          input,
+          "--key",
+          keyPath,
+          "--algorithm",
+          KeyId.ML_DSA_87,
+        ]),
+        /require --v2/i,
+      );
+      expect(process.exitCode).toBe(2);
+      resetExitCode();
+    });
+
     it("executes v2 signing and verification flags through Commander", async () => {
       const keyPath = await writeKeyFile(keyA, "commander/v2-alice.json");
       const input = await createFixtureFile(
