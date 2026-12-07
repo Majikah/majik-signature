@@ -36,6 +36,8 @@ export * from "./core/embed/canonical.js";
 export * from "./core/envelope.js";
 
 export * from "./core/mjksmap.js";
+export { MajikSignatureMapV2 } from "./core/mjksmap-v2.js";
+export type { MjksMapV2JSON, MjksMapEntryV2, MjksMapV2FindResult } from "./core/mjksmap-v2.js";
 
 export * from "./core/order.js";
 
