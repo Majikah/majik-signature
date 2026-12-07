@@ -102,7 +102,7 @@ describe("MajikSignature v2 file workflows", () => {
     const payloadVersionsBySigner = new Map(
       appended.envelope.signatures.map((entry) => [entry.signerId, entry.payloadVersion]),
     );
-    expect(payloadVersionsBySigner.get(legacy.signature.signerId)).toBe(1);
+    expect(payloadVersionsBySigner.get(legacy.envelope.signatures[0].signerId)).toBe(1);
     expect(payloadVersionsBySigner.get(secondKey.fingerprint)).toBe(2);
 
     const verified = await MajikSignature.verifyFileV2(appended.blob, {
