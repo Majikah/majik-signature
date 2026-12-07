@@ -37,6 +37,56 @@ export interface ExpectedSignerV2 {
  * canonical payload version that was actually signed; migrated v1 signatures
  * retain payloadVersion=1 and are never re-signed during normalization.
  */
+/** SignRoom v2 signing options; the context is bound as a typed MajikHash. */
+export interface SessionFileSignOptionsV2 {
+  sessionContext: import("./session-context.js").MajikSessionSigningContext;
+  algorithms?: readonly KeyId[];
+  hashAlgorithm?: HashAlgorithmId;
+  contentType?: string;
+  timestamp?: string;
+  mimeType?: string;
+  expectedSigners?: readonly ExpectedSignerV2[];
+  validUntil?: string;
+  existingEnvelope?: MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
+  fileVersion?: Omit<FileVersionV2, "hashVersion">;
+  message?: string;
+  tsa?: MajikTimestampV2;
+  trustedTsaSigner?: ExpectedSignerV2;
+}
+
+/** Trusted signer and context maps used to verify a v2 SignRoom file. */
+export interface SessionFileVerifyOptionsV2 {
+  expectedSessionContexts: Readonly<
+    Record<string, import("./session-context.js").MajikSessionSigningContext>
+  >;
+  expectedSignerPublicKeys: Readonly<Record<string, ExpectedSignerV2>>;
+  mimeType?: string;
+  now?: Date;
+  trustedTsaPublicKeys?: ExpectedSignerV2;
+  requireTSA?: boolean;
+  requireTrustedTSA?: boolean;
+}
+
+/** TSA result associated with a v2 SignRoom participant. */
+export interface SessionFileTsaVerificationResultV2 {
+  signerId: MajikKeyFingerprint;
+  present: boolean;
+  valid: boolean;
+  trusted: boolean;
+  reason?: string;
+}
+
+/** Per-signer verification result for a v2 SignRoom session. */
+export interface SessionFileVerificationResultV2 {
+  valid: boolean;
+  results: VerificationResultV2[];
+  tsaResults: SessionFileTsaVerificationResultV2[];
+  allowlistIntegrity: { valid: boolean; reason?: string };
+  versionChainIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; reason?: string };
+  reason?: string;
+}
+
 export interface MajikSignatureV2JSON {
   version: 2;
   payloadVersion: 1 | 2;
