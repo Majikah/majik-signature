@@ -1890,6 +1890,13 @@ export class MajikSignature {
       ? MajikHash.digest(bytes, latestVersion.contentHash.alg)
           .equals(latestVersion.contentHash)
       : true;
+    const latestRevisionSigned = latestVersion
+      ? signatures.some((signature) =>
+          signature.signerId === latestVersion.createdBy &&
+          signature.timestamp === latestVersion.timestamp &&
+          signature.contentHash.equals(latestVersion.contentHash),
+        )
+      : true;
 
     const results: VerificationResultV2[] = [];
     for (const signature of signatures) {
@@ -1987,30 +1994,25 @@ export class MajikSignature {
         }
       }
 
-      const commitment = await MajikSignatureV2.verifyCommitment(
-        signature,
-        trustedKeys,
-        { now },
-      );
-      if (!commitment.valid) {
-        results.push(commitment);
-        continue;
-      }
-
       const suppliedContentHash = MajikHash.digest(bytes, signature.contentHash.alg);
       if (suppliedContentHash.equals(signature.contentHash)) {
         results.push(
           await MajikSignatureV2.verify(bytes, signature, trustedKeys, { now }),
         );
       } else if (signature.versionChainHash && envelope.fileVersions.length > 0) {
-        results.push({
-          ...commitment,
-          valid: true,
-        });
+        results.push(
+          await MajikSignatureV2.verifyCommitment(
+            signature,
+            trustedKeys,
+            { now },
+          ),
+        );
       } else {
         results.push({
-          ...commitment,
           valid: false,
+          signerId: signature.signerId,
+          contentHash: signature.contentHash.toJSON(),
+          timestamp: signature.timestamp,
           reason: "Signature content hash does not match the supplied file and no revision history is available",
         });
       }
@@ -2053,6 +2055,7 @@ export class MajikSignature {
     const tsaValid = tsaResults.every((result) => result.valid);
     const valid =
       latestContentMatches &&
+      latestRevisionSigned &&
       results.every((result) => result.valid) &&
       allowlistIntegrity.valid &&
       versionChainIntegrity.valid &&
@@ -2063,6 +2066,9 @@ export class MajikSignature {
     const reason =
       (!latestContentMatches
         ? "Current file bytes do not match the latest v2 FileVersion"
+        : undefined) ??
+      (!latestRevisionSigned
+        ? "The latest v2 FileVersion is not signed by its recorded creator"
         : undefined) ??
       results.find((result) => !result.valid)?.reason ??
       allowlistIntegrity.reason ??
