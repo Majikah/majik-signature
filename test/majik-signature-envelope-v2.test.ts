@@ -60,6 +60,11 @@ describe("MajikSignatureEnvelopeV2", () => {
       MajikHash.digest("different content").toHex();
     const parsedTampered = MajikSignatureEnvelopeV2.fromJSON(tampered);
     expect(parsedTampered.verifySeal().valid).toBe(false);
+
+    const changedSealer = sealed.toJSON();
+    changedSealer.seal!.sealedBy = bytesToBase64(new Uint8Array(32));
+    const parsedChangedSealer = MajikSignatureEnvelopeV2.fromJSON(changedSealer);
+    expect(parsedChangedSealer.verifySeal().valid).toBe(false);
   });
 
   it("produces different seals when the signed content changes", async () => {
