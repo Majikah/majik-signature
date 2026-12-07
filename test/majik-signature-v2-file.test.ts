@@ -9,13 +9,14 @@ import type { ExpectedSignerV2 } from "../src/core/v2-types.js";
 
 describe("MajikSignature v2 file workflows", () => {
   let key: MajikKey;
+  let secondKey: MajikKey;
 
   beforeAll(async () => {
-    key = await getTestKey();
+    [key, secondKey] = await Promise.all([getTestKey(), getTestKey()]);
   }, 120000);
 
-  function expectedSigner(): ExpectedSignerV2 {
-    return MajikSignature.expectedSignerFromKeyV2(key, [
+  function expectedSigner(signerKey: MajikKey = key): ExpectedSignerV2 {
+    return MajikSignature.expectedSignerFromKeyV2(signerKey, [
       KeyId.ED25519,
       KeyId.ML_DSA_87,
     ]);
@@ -47,6 +48,36 @@ describe("MajikSignature v2 file workflows", () => {
     expect(verified.results[0].keySource).toBe("caller");
     expect(verified.allowlistIntegrity.valid).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
+  });
+
+  it("supports multiple signers, distinct algorithms, and per-signer revision commitments", async () => {
+    const content = new Blob(
+      ["Majik Signature v2 multi-signer revision workflow"],
+      { type: "text/plain" },
+    );
+    const expectedSigners = [expectedSigner(), expectedSigner(secondKey)];
+
+    const first = await MajikSignature.signFileV2(content, key, {
+      expectedSigners,
+      contentType: "text/plain",
+    });
+    const second = await MajikSignature.signFileV2(first.blob, secondKey, {
+      algorithms: [KeyId.ML_DSA_87],
+      contentType: "text/plain",
+    });
+
+    expect(second.envelope.signatures).toHaveLength(2);
+    expect(second.envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
+    expect(second.envelope.fileVersions).toHaveLength(2);
+
+    const verified = await MajikSignature.verifyFileV2(second.blob, {
+      expectedSigners,
+    });
+    expect(verified.valid).toBe(true);
+    expect(verified.results).toHaveLength(2);
+    expect(verified.results.every((result) => result.valid)).toBe(true);
+    expect(verified.versionChainIntegrity.valid).toBe(true);
+    expect(verified.allowlistIntegrity.valid).toBe(true);
   });
 
   it("signs detached v2 files, exports MJKSIG, and verifies with trusted keys", async () => {
