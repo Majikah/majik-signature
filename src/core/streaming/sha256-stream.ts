@@ -1,4 +1,5 @@
 import { SHA256 } from "@stablelib/sha256";
+import { HASH_ALGORITHM_ID, MajikHash } from "../majik-hash.js";
 import { MajikSignatureError, MajikSignatureValidationError } from "../errors.js";
 import {
   DEFAULT_HASH_CHUNK_SIZE,
@@ -194,7 +195,8 @@ export async function hashSource(
     );
   }
 
-  const stream = new Sha256Stream();
+  const algorithm = options.algorithm ?? HASH_ALGORITHM_ID.SHA_256;
+  const stream = MajikHash.createWriter(algorithm);
   let bytesProcessed = 0;
 
   const consume = async (chunk: Uint8Array): Promise<void> => {
@@ -296,8 +298,10 @@ export async function hashSource(
       "totalBytes",
     );
   }
+  const hash = stream.digest();
   return {
-    digest: stream.digest(),
+    digest: hash.toBytes(),
+    ...(options.algorithm !== undefined ? { hash } : {}),
     bytesProcessed,
     strategy,
     ...(expectedSize !== undefined ? { totalBytes: expectedSize } : {}),
