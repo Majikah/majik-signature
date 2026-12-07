@@ -2,6 +2,7 @@
  * Canonical SignRoom session-context commitment helpers.
  */
 import { bytesToBase64, base64ToBytes, sha256Bytes } from "./hash.js";
+import { HASH_ALGORITHM_ID, MajikHash } from "./majik-hash.js";
 
 /** Authoritative session, one-time challenge, and immutable policy identifiers committed by a SignRoom participant. */
 export interface MajikSessionSigningContext {
@@ -77,4 +78,43 @@ export function buildSessionContextHash(
   bytes.set(prefix, 0);
   bytes.set(body, prefix.length);
   return bytesToBase64(sha256Bytes(bytes));
+}
+
+
+/** Domain separator for the algorithm-agile version-2 SignRoom context. */
+export const MAJIK_SESSION_CONTEXT_V2_DOMAIN =
+  "majik-signature-session-context-v2:" as const;
+
+/**
+ * Build a typed v2 SignRoom context commitment.
+ *
+ * The policy hash remains the service-issued SHA-256 Base64 value, while the
+ * returned digest is a namespaced MajikHash that can be evolved independently
+ * from the session-context schema.
+ */
+export function buildSessionContextHashV2(
+  context: MajikSessionSigningContext,
+): MajikHash {
+  if (!context || typeof context !== "object") {
+    throw new TypeError("session signing context must be an object");
+  }
+  validateIdentifier(context.sessionId, "sessionId");
+  validateIdentifier(context.challengeId, "challengeId");
+  validatePolicyHash(context.policyHash);
+
+  const canonical = JSON.stringify({
+    v: 2,
+    sessionId: context.sessionId,
+    challengeId: context.challengeId,
+    policyHash: context.policyHash,
+  });
+  const prefix = new TextEncoder().encode(MAJIK_SESSION_CONTEXT_V2_DOMAIN);
+  const body = new TextEncoder().encode(canonical);
+  const bytes = new Uint8Array(prefix.length + body.length);
+  bytes.set(prefix, 0);
+  bytes.set(body, prefix.length);
+  return MajikHash.fromBytes(
+    sha256Bytes(bytes),
+    HASH_ALGORITHM_ID.SHA_256,
+  );
 }
