@@ -114,6 +114,56 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(verified.allowlistIntegrity.valid).toBe(true);
   });
 
+  it("rejects a latest v2 FileVersion that has no matching signer record", async () => {
+    const file = new Blob(["v2 unsigned revision"], { type: "text/plain" });
+    const sessionContext = context(
+      "session-v2-unsigned-revision",
+      "challenge-v2-signed",
+      "unsigned-revision-policy",
+    );
+    const signed = await MajikSignature.signSessionFileV2(file, issuerKey, {
+      sessionContext,
+      contentType: "text/plain",
+    });
+
+    const previous = signed.envelope.fileVersions[0];
+    const previousHash = MajikSignatureEnvelopeV2.hashFileVersionEntry({
+      hashVersion: previous.hashVersion,
+      version: previous.version,
+      timestamp: previous.timestamp,
+      contentHash: previous.contentHash.toJSON(),
+      ...(previous.previousVersionHash
+        ? { previousVersionHash: previous.previousVersionHash.toJSON() }
+        : {}),
+      ...(previous.createdBy !== undefined ? { createdBy: previous.createdBy } : {}),
+      ...(previous.message !== undefined ? { message: previous.message } : {}),
+    });
+    const unsignedEnvelope = signed.envelope.withFileVersion({
+      version: 2,
+      timestamp: "2026-12-07T16:32:00.000Z",
+      contentHash: signed.signature.contentHash.toJSON(),
+      previousVersionHash: previousHash.toJSON(),
+      createdBy: participantKey.fingerprint,
+      message: "Unsigned append must not be accepted",
+    });
+
+    const verification = await MajikSignature.verifySessionFileV2(
+      signed.blob,
+      unsignedEnvelope,
+      {
+        expectedSessionContexts: {
+          [issuerKey.fingerprint]: sessionContext,
+        },
+        expectedSignerPublicKeys: {
+          [issuerKey.fingerprint]: MajikSignature.expectedSignerFromKeyV2(issuerKey),
+        },
+      },
+    );
+
+    expect(verification.valid).toBe(false);
+    expect(verification.reason).toMatch(/latest v2 FileVersion is not signed/i);
+  });
+
   it("commits an explicit v2 FileVersion and verifies the latest bytes plus historical commitments", async () => {
     const original = new Blob(["v2 revision source"], { type: "text/plain" });
     const issuerContext = context("session-v2-revision", "challenge-v2-r1", "revision-policy");
