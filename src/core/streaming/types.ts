@@ -1,3 +1,5 @@
+import { HashAlgorithmId, MajikHash } from "../majik-hash.js";
+
 /** Shared types for bounded-memory SHA-256 processing. */
 export type HashStrategy = "buffered" | "streaming";
 
