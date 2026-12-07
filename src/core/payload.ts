@@ -285,3 +285,68 @@ export function buildTSACanonicalBytes(payload: MajikTSAPayload): Uint8Array {
   out.set(body, prefix.length);
   return out;
 }
+
+/**
+ * Version-2 canonical payload fields.
+ *
+ * The sorted algorithm list, associated public keys, and algorithm-tagged
+ * hash commitments are bound into every algorithm-specific signature. A
+ * verifier must reconstruct this exact object and verify every declared
+ * signature; it must not substitute an algorithm based on local preference.
+ */
+export interface PayloadFieldsV2 {
+  signerId: MajikKeyFingerprint;
+  algorithms: readonly string[];
+  keys: readonly { id: string; publicKey: string }[];
+  timestamp: ISODateString;
+  contentHash: import("./majik-hash.js").MajikHashJSON;
+  contentType?: string;
+  allowlistHash?: import("./majik-hash.js").MajikHashJSON;
+  validUntil?: ISODateString;
+  versionChainHash?: import("./majik-hash.js").MajikHashJSON;
+  sessionContextHash?: import("./majik-hash.js").MajikHashJSON;
+}
+
+/** V2 domain separator; do not reuse or modify the frozen v1 separator. */
+export const MAJIK_SIGNATURE_V2_DOMAIN = "majik-signature-v2:" as const;
+
+/**
+ * Build canonical v2 payload bytes. Array order is normalized by algorithm
+ * ID and all optional fields are omitted when absent. The property ordering
+ * below is protocol-significant and must not be changed casually.
+ */
+export function buildSigningPayloadV2(fields: PayloadFieldsV2): Uint8Array {
+  const algorithms = [...fields.algorithms].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const keys = [...fields.keys]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(({ id, publicKey }) => ({ id, publicKey }));
+
+  const meta = JSON.stringify({
+    v: 2,
+    id: fields.signerId,
+    alg: algorithms,
+    keys,
+    ts: fields.timestamp,
+    ct: fields.contentType ?? null,
+    hash: fields.contentHash,
+    ...(fields.allowlistHash !== undefined
+      ? { alh: fields.allowlistHash }
+      : {}),
+    ...(fields.validUntil !== undefined ? { vu: fields.validUntil } : {}),
+    ...(fields.versionChainHash !== undefined
+      ? { vch: fields.versionChainHash }
+      : {}),
+    ...(fields.sessionContextHash !== undefined
+      ? { sch: fields.sessionContextHash }
+      : {}),
+  });
+
+  const prefix = new TextEncoder().encode(MAJIK_SIGNATURE_V2_DOMAIN);
+  const body = new TextEncoder().encode(meta);
+  const out = new Uint8Array(prefix.length + body.length);
+  out.set(prefix, 0);
+  out.set(body, prefix.length);
+  return out;
+}
