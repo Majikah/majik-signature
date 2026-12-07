@@ -2090,6 +2090,13 @@ export class MajikSignature {
     };
   }
 
+  /**
+   * Verify a legacy v1 SignRoom detached document.
+   *
+   * @deprecated Verifies the fixed v1 signature/session contract. Use
+   * `verifySessionFileV2()` with authoritative session contexts and trusted keys
+   * for v2 envelopes.
+   */
   static async verifySessionFile(
     file: FileLike,
     envelopeInput: EnvelopeInput,
