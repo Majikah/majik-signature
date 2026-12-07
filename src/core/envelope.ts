@@ -440,9 +440,8 @@ export class MajikSignatureEnvelope {
   }
 
   /**
-   * Append a new legacy v1 revision entry. Immutable. Validates the entry chains
-   *
    * @deprecated Use `MajikSignatureEnvelopeV2.withFileVersion()`.
+   * Append a new legacy v1 revision entry. Immutable. Validates the entry chains
    * correctly onto the current last entry (sequential version number,
    * previousVersionHash matching the prior entry's hash) before accepting
    * it — a broken chain fails loudly here, not silently later.
@@ -868,6 +867,7 @@ export class MajikSignatureEnvelope {
    * a hard lock, so this is enforced here rather than left to callers.
    */
   /**
+   * @deprecated Use `MajikSignatureEnvelopeV2.withSignature()` for new records.
    * Return a new envelope containing the supplied signer signature.
    *
    * @param sig Signature envelope to add.
@@ -1737,6 +1737,8 @@ export class MajikSignatureEnvelope {
 
   /**
    * Create a new empty, version-1 envelope.
+   *
+   * @deprecated Use `MajikSignatureEnvelopeV2.empty()` for new envelopes.
    *
    * @returns An immutable envelope with no signatures and no optional
    * metadata.
