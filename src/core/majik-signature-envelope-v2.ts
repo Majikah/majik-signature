@@ -139,6 +139,7 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
 
 function fileVersionJSON(entry: InternalFileVersion): FileVersionV2 {
   return {
+    hashVersion: entry.hashVersion,
     version: entry.version,
     timestamp: entry.timestamp,
     contentHash: entry.contentHash.toJSON(),
@@ -152,6 +153,7 @@ function fileVersionJSON(entry: InternalFileVersion): FileVersionV2 {
 
 function parseFileVersion(input: unknown, index: number): InternalFileVersion {
   if (!isRecord(input) ||
+      (input.hashVersion !== 1 && input.hashVersion !== 2) ||
       !Number.isSafeInteger(input.version) ||
       (input.version as number) < 1 ||
       typeof input.timestamp !== "string") {
@@ -166,6 +168,7 @@ function parseFileVersion(input: unknown, index: number): InternalFileVersion {
   }
 
   return {
+    hashVersion: input.hashVersion,
     version: input.version as number,
     timestamp: input.timestamp,
     contentHash: MajikHash.fromJSON(input.contentHash),
@@ -245,6 +248,7 @@ function anchorJSON(anchor: InternalChainAnchor): NonNullable<MultiSigEnvelopeV2
 
 function fileVersionToCBOR(entry: FileVersionV2): Record<string, unknown> {
   return {
+    hashVersion: entry.hashVersion,
     version: entry.version,
     timestamp: entry.timestamp,
     contentHash: MajikHash.fromJSON(entry.contentHash).toCBOR(),
@@ -261,6 +265,7 @@ function fileVersionToCBOR(entry: FileVersionV2): Record<string, unknown> {
 function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
   if (!isRecord(value)) throw new TypeError(`CBOR fileVersions[${index}] is malformed`);
   return {
+    hashVersion: value.hashVersion as 1 | 2,
     version: value.version as number,
     timestamp: String(value.timestamp),
     contentHash: MajikHash.fromCBOR(value.contentHash).toJSON(),
@@ -380,8 +385,21 @@ export class MajikSignatureEnvelopeV2 {
       ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
       ...(entry.message !== undefined ? { message: entry.message } : {}),
     };
+      if (entry.hashVersion === 1) {
+      const legacy = {
+        version: entry.version,
+        timestamp: entry.timestamp,
+        contentHash: MajikHash.fromJSON(entry.contentHash).toBase64(),
+        ...(entry.previousVersionHash
+          ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toBase64() }
+          : {}),
+        ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
+        ...(entry.message !== undefined ? { message: entry.message } : {}),
+      };
+      return MajikHash.digest(JSON.stringify(legacy), HASH_ALGORITHM_ID.SHA_256);
+    }
     return MajikHash.digest(
-      JSON.stringify(normalized),
+      JSON.stringify({ hashVersion: 2, ...normalized }),
       HASH_ALGORITHM_ID.SHA_256,
     );
   }
@@ -390,6 +408,7 @@ export class MajikSignatureEnvelopeV2 {
   static hashFileVersionChain(chain: readonly FileVersionV2[]): MajikHash {
     return MajikHash.digest(
       JSON.stringify(chain.map((entry) => ({
+        hashVersion: entry.hashVersion,
         version: entry.version,
         timestamp: entry.timestamp,
         contentHash: MajikHash.fromJSON(entry.contentHash).toJSON(),
@@ -532,6 +551,7 @@ export class MajikSignatureEnvelopeV2 {
     const fileVersions: FileVersionV2[] | undefined = input.fileVersions?.map((entry) => ({
       version: entry.version,
       timestamp: entry.timestamp,
+      hashVersion: 1 as const,
       contentHash: MajikHash.fromLegacyBase64(
         entry.contentHash,
         HASH_ALGORITHM_ID.SHA_256,
@@ -815,6 +835,7 @@ export class MajikSignatureEnvelopeV2 {
     const suppliedPrevious = entry.previousVersionHash
       ? MajikHash.fromJSON(entry.previousVersionHash)
       : undefined;
+    const versionedEntry: FileVersionV2 = { ...entry, hashVersion: 2 };
     if (
       (expectedPrevious && (!suppliedPrevious || !expectedPrevious.equals(suppliedPrevious))) ||
       (!expectedPrevious && suppliedPrevious)
@@ -824,7 +845,7 @@ export class MajikSignatureEnvelopeV2 {
 
     return MajikSignatureEnvelopeV2.fromJSON({
       ...this.toJSON(),
-      fileVersions: [...this.#fileVersions.map(fileVersionJSON), entry],
+      fileVersions: [...this.#fileVersions.map(fileVersionJSON), versionedEntry],
     });
   }
 
@@ -890,7 +911,18 @@ export class MajikSignatureEnvelopeV2 {
     if (!issuer || !issuer.allowlistHash) {
       return { valid: false, reason: "Allowlist issuer signature is missing its commitment" };
     }
-    const expected = MajikSignatureEnvelopeV2.hashAllowlist(this.#allowlist);
+    const expected = issuer.payloadVersion === 1
+      ? MajikHash.digest(
+          JSON.stringify([...this.#allowlist]
+            .sort((a, b) => compareText(a.signerId, b.signerId))
+            .map((entry) => ({
+              signerId: entry.signerId,
+              edPublicKey: entry.keys.find((key) => key.id === "classic:ed25519")?.publicKey ?? "",
+              mlDsaPublicKey: entry.keys.find((key) => key.id === "pq:ml-dsa-87")?.publicKey ?? "",
+            }))),
+          HASH_ALGORITHM_ID.SHA_256,
+        )
+      : MajikSignatureEnvelopeV2.hashAllowlist(this.#allowlist);
     if (!issuer.allowlistHash.equals(expected)) {
       return { valid: false, reason: "Allowlist hash does not match the issuer's signed commitment" };
     }
