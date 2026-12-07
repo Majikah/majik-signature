@@ -2561,7 +2561,7 @@ export class MajikSignature {
         ? bytesToBase64(
             hashContent(buildSignatureAttestationBytes(this.toJSON())),
           )
-        : this._contentHash;
+        : this._contentHash.toBase64();
 
     if (this._tsa.payload.digest.value !== expectedDigest)
       throw new MajikSignatureError(
@@ -2713,11 +2713,11 @@ export class MajikSignature {
       timestamp: this._timestamp,
       edSignature: this._edSignature,
       mlDsaSignature: this._mlDsaSignature,
-      allowlistHash: this._allowlistHash,
+      allowlistHash: this._allowlistHash?.toBase64(),
       validUntil: this._validUntil,
-      versionChainHash: this._versionChainHash,
+      versionChainHash: this._versionChainHash?.toBase64(),
       ...(this._sessionContextHash !== undefined
-        ? { sessionContextHash: this._sessionContextHash }
+        ? { sessionContextHash: this._sessionContextHash.toBase64() }
         : {}),
     };
   }
