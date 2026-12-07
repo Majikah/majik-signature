@@ -25,6 +25,9 @@ Current registry entries:
 | Algorithm ID | Algorithm | Digest bytes |
 | --- | --- | ---: |
 | `hash:sha-256` | SHA-256 | 32 |
+| `hash:sha-384` | SHA-384 | 48 |
+| `hash:sha-512` | SHA-512 | 64 |
+| `hash:sha3-256` | SHA3-256 | 32 |
 | `hash:sha3-512` | SHA3-512 | 64 |
 
 CBOR keeps the algorithm ID as text and serializes the digest as a native byte
