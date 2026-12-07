@@ -1029,7 +1029,7 @@ export class MajikSignatureEnvelopeV2 {
       throw new Error("The sealer must be one of the envelope's signers");
     }
 
-    const hash = this.#computeV2SealHash(timestamp);
+    const hash = this.#computeV2SealHash(timestamp, sealedBy);
     return MajikSignatureEnvelopeV2.fromJSON({
       ...this.toJSON(),
       seal: {
@@ -1153,7 +1153,7 @@ export class MajikSignatureEnvelopeV2 {
     if (!this.#seal) return { valid: false, reason: "Envelope is not sealed" };
     const expected = this.#seal.payloadVersion === 1
       ? this.#computeV1SealHash(this.#seal.timestamp)
-      : this.#computeV2SealHash(this.#seal.timestamp);
+      : this.#computeV2SealHash(this.#seal.timestamp, this.#seal.sealedBy);
     if (!expected.equals(this.#seal.hash)) {
       return {
         valid: false,
@@ -1214,10 +1214,11 @@ export class MajikSignatureEnvelopeV2 {
     return MajikHash.fromBytes(sha3_512(bytes), HASH_ALGORITHM_ID.SHA3_512);
   }
 
-  #computeV2SealHash(timestamp: string): MajikHash {
+  #computeV2SealHash(timestamp: string, sealedBy: MajikKeyFingerprint): MajikHash {
     const body = JSON.stringify({
       version: 2,
       timestamp,
+      sealedBy,
       alg: [...this.alg],
       signatures: [...this.#signatures]
         .sort((a, b) => compareText(a.signerId, b.signerId))
