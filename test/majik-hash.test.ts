@@ -20,6 +20,24 @@ describe("MajikHash", () => {
     });
   });
 
+  it("supports additional SHA-2 and SHA-3 digest families", () => {
+    const sha384Hash = MajikHash.digest("abc", HASH_ALGORITHM_ID.SHA_384);
+    const sha512Hash = MajikHash.digest("abc", HASH_ALGORITHM_ID.SHA_512);
+    const sha3_256Hash = MajikHash.digest("abc", HASH_ALGORITHM_ID.SHA3_256);
+
+    expect(sha384Hash.toHex()).toBe(
+      "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+    );
+    expect(sha512Hash.toHex()).toBe(
+      "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+    );
+    expect(sha3_256Hash.toHex()).toBe(
+      "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+    );
+    expect([sha384Hash.byteLength, sha512Hash.byteLength, sha3_256Hash.byteLength])
+      .toEqual([48, 64, 32]);
+  });
+
   it("supports SHA3-512 through the same registry", () => {
     const hash = MajikHash.digest("abc", HASH_ALGORITHM_ID.SHA3_512);
     expect(hash.byteLength).toBe(64);
