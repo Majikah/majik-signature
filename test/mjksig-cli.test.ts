@@ -101,9 +101,11 @@ import {
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { unzipSync } from "fflate";
-import { MajikKey } from "@majikah/majik-key";
+import { MajikKey, KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature";
 import { MajikSignatureEnvelope } from "../src/core/envelope";
+import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2";
+import { HASH_ALGORITHM_ID } from "../src/core/majik-hash";
 import { MajikSignatureMap } from "../src/core/mjksmap";
 import { createProgram } from "../src/cli";
 
@@ -709,6 +711,46 @@ describe("Majik Signature CLI", () => {
       expect(response.verdict).toBe("invalid");
     });
 
+    it("writes v2 embedded signatures with an explicitly selected algorithm and hash", async () => {
+      const keyPath = await writeKeyFile(keyA, "embedded-v2-alice.json");
+      const input = await createFixtureFile(
+        "embedded/v2-selected.txt",
+        "V2 CLI selected algorithms",
+      );
+
+      const response = await runSign(
+        signingOptions(keyPath, {
+          input,
+          schemaVersion: 2,
+          algorithms: [KeyId.ML_DSA_87],
+          hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+        }),
+      );
+
+      expect(response.ok).toBe(true);
+      expect(response.schemaVersion).toBe(2);
+      expect(response.algorithms).toEqual([KeyId.ML_DSA_87]);
+      expect(response.contentHash).toMatchObject({
+        alg: HASH_ALGORITHM_ID.SHA3_512,
+      });
+
+      const blob = new Blob([(await readBytes(input)) as BlobPart], {
+        type: "text/plain",
+      });
+      const extracted = await MajikSignature.extractEnvelopeV2(blob);
+      expect(extracted.envelope?.version).toBe(2);
+      expect(extracted.envelope?.signatures[0].payloadVersion).toBe(2);
+
+      const trusted = MajikSignature.expectedSignerFromKeyV2(
+        keyA,
+        [KeyId.ML_DSA_87],
+      );
+      const verified = await MajikSignature.verifyFileV2(blob, {
+        expectedSigners: [trusted],
+      });
+      expect(verified.valid).toBe(true);
+    });
+
     it("supports validUntil metadata", async () => {
       const keyPath = await writeKeyFile(keyA, "embedded-expiry.json");
 
@@ -771,6 +813,51 @@ describe("Majik Signature CLI", () => {
       expect(envelope.signatures).toHaveLength(1);
 
       expect(envelope.signatures[0].signerId).toBe(keyA.fingerprint);
+    });
+
+    it("writes a v2 detached envelope and verifies it using the selected profile", async () => {
+      const keyPath = await writeKeyFile(keyA, "detached-v2-alice.json");
+      const input = await createFixtureFile(
+        "detached/v2-report.txt",
+        "V2 detached CLI report",
+      );
+      const output = join(testRoot, "detached-v2-report.mjksig");
+
+      const response = await runSign(
+        signingOptions(keyPath, {
+          input,
+          mode: "detached",
+          output,
+          schemaVersion: 2,
+          algorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
+          hashAlgorithm: HASH_ALGORITHM_ID.SHA3_256,
+        }),
+      );
+
+      expect(response.ok).toBe(true);
+      expect(response.schemaVersion).toBe(2);
+
+      const envelopeBlob = new Blob([(await readBytes(output)) as BlobPart], {
+        type: "application/vnd.majikah.mjksig",
+      });
+      const envelope = await MajikSignatureEnvelopeV2.fromMJKSIG(envelopeBlob);
+      expect(envelope.version).toBe(2);
+      expect(envelope.signatures[0].payloadVersion).toBe(2);
+      expect(envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
+
+      const verified = await MajikSignature.verifyFileDetachedV2(
+        new Blob([(await readBytes(input)) as BlobPart], { type: "text/plain" }),
+        envelope,
+        {
+          expectedSigners: [
+            MajikSignature.expectedSignerFromKeyV2(keyA, [
+              KeyId.ED25519,
+              KeyId.ML_DSA_87,
+            ]),
+          ],
+        },
+      );
+      expect(verified.valid).toBe(true);
     });
 
     it("verifies a valid detached signature", async () => {
