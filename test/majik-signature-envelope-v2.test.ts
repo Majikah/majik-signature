@@ -46,6 +46,18 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(envelope.toJSON().alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
   });
 
+  it("rejects an allowlist that omits its recorded issuer", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty().withAllowlist(
+      [expectedSigner(secondKey)],
+      key.fingerprint,
+    );
+    const tampered = envelope.toJSON();
+    expect(tampered.allowlistSignerId).toBe(key.fingerprint);
+    expect(tampered.allowlist?.[0].signerId).toBe(secondKey.fingerprint);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
+      .toThrow(/allowlist must include its issuer/i);
+  });
+
   it("seals the complete signer records and content hashes using MajikHash", async () => {
     const signature = await MajikSignatureV2.sign("content covered by seal", key);
     const envelope = MajikSignatureEnvelopeV2.empty().withSignature(signature);
