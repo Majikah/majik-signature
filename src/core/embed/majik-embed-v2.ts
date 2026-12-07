@@ -388,7 +388,9 @@ export class MajikSignatureEmbedV2 {
   ): Promise<SignFileDetachedV2Result> {
     const prepared = await prepare(file, options);
     const { bytes, mimeType, handler } = prepared;
-    const envelope = await readEnvelope(handler, bytes);
+    const envelope = options.existingEnvelope
+      ? await resolveEnvelope(options.existingEnvelope)
+      : await readEnvelope(handler, bytes);
     if (envelope.isSealed) {
       throw new MajikSignatureValidationError(
         "Cannot sign a sealed v2 envelope",
@@ -401,7 +403,7 @@ export class MajikSignatureEmbedV2 {
     const handlers = resolveSignatureAlgorithms(algorithms);
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
     const contentHash = MajikHash.digest(originalBytes, hashAlgorithm);
-    const timestamp = options.timestamp ?? new Date().toISOString();
+    const timestamp = options.fileVersion?.timestamp ?? options.timestamp ?? new Date().toISOString();
 
     let allowlistHash: MajikHash | undefined;
     let nextEnvelope = envelope;
