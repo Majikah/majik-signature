@@ -74,7 +74,7 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(parsedTampered.verifySeal().valid).toBe(false);
 
     const changedSealer = sealed.toJSON();
-    changedSealer.seal!.sealedBy = bytesToBase64(new Uint8Array(32));
+    changedSealer.seal!.sealedBy = secondKey.fingerprint;
     const parsedChangedSealer = MajikSignatureEnvelopeV2.fromJSON(changedSealer);
     expect(parsedChangedSealer.verifySeal().valid).toBe(false);
   });
