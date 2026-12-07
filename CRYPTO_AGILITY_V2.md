@@ -257,7 +257,6 @@ completed.
 
 ## Validation status
 
-The latest completed Node 24 CI run passed Type Check, Lint, all 799 tests
-(7 skipped), and Build. The follow-up change in this branch only adds
-deprecation guidance to the legacy v1 SignRoom verifier; CI is being rerun on
-the new head before the PR description is considered current.
+The current PR head was validated on Node 24. Type Check, Lint, all 799 tests
+(7 skipped across 26 test files), and Build passed. The successful workflow is
+[CI run 47865831918](https://github.com/Majikah/majik-signature/actions/runs/47865831918).
