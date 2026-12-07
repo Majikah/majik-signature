@@ -13,7 +13,6 @@ import {
 import { encodeCBOR, decodeCBOR } from "./cbor/cbor.js";
 import { MajikHash } from "./majik-hash.js";
 import { MajikSignatureEnvelopeV2 } from "./majik-signature-envelope-v2.js";
-import { MajikSignatureEnvelope } from "./envelope.js";
 import { mjksMapFromCBOR } from "./cbor/cbor-wire.js";
 import type {
   MjksMapEntry,
@@ -202,41 +201,6 @@ function entryToCBOR(entry: MjksMapEntryV2): Record<string, unknown> {
       MajikSignatureEnvelopeV2.fromJSON(entry.envelope).toCBOR(),
     ),
   };
-}
-
-function entryFromCBOR(value: unknown, index: number): MjksMapEntryV2 {
-  if (!isRecord(value)) {
-    throw new MajikSignatureSerializationError(
-      `MJKSMAP.entries[${index}] is not a CBOR map`,
-    );
-  }
-
-  const hash = MajikHash.fromCBOR(value.contentHash).toJSON();
-  if (!(value.envelope instanceof Uint8Array)) {
-    // cbor decoder usually returns a nested Map/object. Re-encode the model
-    // directly so the envelope parser can consume its native wire structure.
-    if (!isRecord(value.envelope)) {
-      throw new MajikSignatureSerializationError(
-        `MJKSMAP.entries[${index}].envelope is malformed`,
-      );
-    }
-    return parseEntry({
-      path: value.path,
-      contentHash: hash,
-      ...(value.size !== undefined ? { size: value.size } : {}),
-      ...(value.mimeType !== undefined ? { mimeType: value.mimeType } : {}),
-      envelope: value.envelope,
-    }, index);
-  }
-
-  const envelope = MajikSignatureEnvelopeV2.fromCBOR(value.envelope);
-  return parseEntry({
-    path: value.path,
-    contentHash: hash,
-    ...(value.size !== undefined ? { size: value.size } : {}),
-    ...(value.mimeType !== undefined ? { mimeType: value.mimeType } : {}),
-    envelope: envelope.toJSON(),
-  }, index);
 }
 
 /**
