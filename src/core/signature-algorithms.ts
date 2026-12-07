@@ -120,9 +120,112 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3)", falcon1024),
 ]);
 
-const BY_ID: ReadonlyMap<MajikKeyId, SignatureHandler> = new Map(
-  ALGORITHMS.map((handler) => [handler.keyId, handler]),
-);
+/**
+ * Immutable lookup/validation boundary for algorithm handlers.
+ *
+ * New handlers are supplied at construction time, duplicates are rejected,
+ * and every handler must agree with Majik Key's purpose/status registry.
+ */
+export class SignatureHandlerRegistry {
+  readonly #handlers: ReadonlyMap<MajikKeyId, SignatureHandler>;
+
+  constructor(handlers: readonly SignatureHandler[]) {
+    const map = new Map<MajikKeyId, SignatureHandler>();
+    for (const handler of handlers) {
+      if (map.has(handler.keyId)) {
+        throw new TypeError(`Duplicate SignatureHandler for ${handler.keyId}`);
+      }
+      const definition = KEY_ALGORITHMS[handler.keyId];
+      if (
+        !definition ||
+        definition.purpose !== "signature" ||
+        !definition.implemented ||
+        (definition.status !== "stable" && definition.status !== "experimental")
+      ) {
+        throw new TypeError(
+          `SignatureHandler ${handler.keyId} is not permitted by the Majik Key registry`,
+        );
+      }
+      if (
+        handler.standard !== definition.standard ||
+        handler.status !== definition.status
+      ) {
+        throw new TypeError(
+          `SignatureHandler metadata for ${handler.keyId} does not match Majik Key`,
+        );
+      }
+      map.set(handler.keyId, handler);
+    }
+    this.#handlers = map;
+    Object.freeze(this);
+  }
+
+  /** All handlers in deterministic KeyId order. */
+  list(): readonly SignatureHandler[] {
+    return Object.freeze(
+      [...this.#handlers.values()].sort((a, b) =>
+        a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0,
+      ),
+    );
+  }
+
+  /** Lookup without throwing when a handler is not registered. */
+  get(keyId: string): SignatureHandler | undefined {
+    return this.#handlers.get(keyId as MajikKeyId);
+  }
+
+  /** Resolve a required handler or fail closed. */
+  require(keyId: string): SignatureHandler {
+    const handler = this.get(keyId);
+    if (!handler) {
+      throw new TypeError(`No SignatureHandler is registered for ${keyId}`);
+    }
+    return handler;
+  }
+
+  /** Resolve a caller-selected non-empty set and canonicalize its order. */
+  resolve(keyIds: readonly string[]): readonly SignatureHandler[] {
+    if (!Array.isArray(keyIds) || keyIds.length === 0) {
+      throw new TypeError("At least one signature algorithm must be selected");
+    }
+    const seen = new Set<string>();
+    const handlers: SignatureHandler[] = [];
+    for (const keyId of keyIds) {
+      if (typeof keyId !== "string" || seen.has(keyId)) {
+        throw new TypeError(
+          `Signature algorithms must be unique strings; invalid or duplicate id: ${String(keyId)}`,
+        );
+      }
+      seen.add(keyId);
+      const definition = KEY_ALGORITHMS[keyId as MajikKeyId];
+      if (!definition) {
+        throw new TypeError(`Unknown Majik Key algorithm: ${keyId}`);
+      }
+      if (definition.purpose !== "signature") {
+        throw new TypeError(
+          `${keyId} is a ${definition.purpose} key, not a signature algorithm`,
+        );
+      }
+      if (definition.status === "reserved" || definition.status === "unsupported") {
+        throw new TypeError(
+          `${keyId} is ${definition.status} and cannot be used for signing`,
+        );
+      }
+      if (!definition.implemented) {
+        throw new TypeError(
+          `${keyId} is registered by Majik Key but not implemented`,
+        );
+      }
+      handlers.push(this.require(keyId));
+    }
+    handlers.sort((a, b) =>
+      a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0,
+    );
+    return Object.freeze(handlers);
+  }
+}
+
+export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
 /** Default signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
 export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze([
@@ -132,23 +235,14 @@ export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze
 
 /** All signature primitives implemented by this package, including experimental entries. */
 export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
-  return ALGORITHMS;
+  return SIGNATURE_HANDLER_REGISTRY.list();
 }
 
 /** Resolve one algorithm, rejecting unknown, reserved, unsupported, or non-signature identifiers. */
 export function getSignatureAlgorithm(
   id: string,
 ): SignatureHandler | undefined {
-  const definition = KEY_ALGORITHMS[id as MajikKeyId];
-  if (
-    !definition ||
-    definition.purpose !== "signature" ||
-    !definition.implemented ||
-    (definition.status !== "stable" && definition.status !== "experimental")
-  ) {
-    return undefined;
-  }
-  return BY_ID.get(id as MajikKeyId);
+  return SIGNATURE_HANDLER_REGISTRY.get(id);
 }
 
 /**
@@ -161,54 +255,7 @@ export function getSignatureAlgorithm(
 export function resolveSignatureAlgorithms(
   requested: readonly string[] = DEFAULT_SIGNATURE_ALGORITHMS,
 ): readonly SignatureHandler[] {
-  if (!Array.isArray(requested) || requested.length === 0) {
-    throw new TypeError("At least one signature algorithm must be selected");
-  }
-
-  const seen = new Set<string>();
-  const resolved: SignatureHandler[] = [];
-
-  for (const id of requested) {
-    if (typeof id !== "string" || seen.has(id)) {
-      throw new TypeError(
-        `Signature algorithms must be unique strings; invalid or duplicate id: ${String(id)}`,
-      );
-    }
-    seen.add(id);
-
-    const definition = KEY_ALGORITHMS[id as MajikKeyId];
-    if (!definition) {
-      throw new TypeError(`Unknown Majik Key algorithm: ${id}`);
-    }
-    if (definition.purpose !== "signature") {
-      throw new TypeError(
-        `${id} is a ${definition.purpose} key, not a signature algorithm`,
-      );
-    }
-    if (definition.status === "reserved" || definition.status === "unsupported") {
-      throw new TypeError(
-        `${id} is ${definition.status} and cannot be used for signing`,
-      );
-    }
-    if (!definition.implemented) {
-      throw new TypeError(
-        `${id} is registered by Majik Key but not implemented`,
-      );
-    }
-
-    const handler = BY_ID.get(id as MajikKeyId);
-    if (!handler) {
-      throw new TypeError(
-        `${id} is not implemented by Majik Signature`,
-      );
-    }
-    resolved.push(handler);
-  }
-
-  resolved.sort((a, b) =>
-    a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0,
-  );
-  return Object.freeze(resolved);
+  return SIGNATURE_HANDLER_REGISTRY.resolve(requested);
 }
 
 /** Canonical, sorted algorithm IDs represented by a resolved handler set. */
