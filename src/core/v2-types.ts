@@ -63,6 +63,31 @@ export interface MajikTSAPayloadV2 {
   };
 }
 
+/** Digest request issued to a v2 Trusted Timestamp Authority. */
+export interface MajikTSARequestV2 {
+  digest: HashEntry & { scope?: TSADigestScope };
+}
+
+/** Result of validating a v2 TSA token. Trust is distinct from self-consistency. */
+export interface TSAVerificationResultV2 {
+  valid: boolean;
+  trusted: boolean;
+  tsaId?: string;
+  signerId?: MajikKeyFingerprint;
+  timestamp?: string;
+  digest?: HashEntry & { scope?: TSADigestScope };
+  reason?: string;
+}
+
+/** Options for issuing a v2 TSA token. */
+export interface SignTSAOptionsV2 {
+  timestamp?: string;
+  nonce?: string;
+  id?: string;
+  algorithms?: readonly KeyId[];
+  hashAlgorithm?: HashAlgorithmId;
+}
+
 export interface MajikTimestampV2 {
   /** V2 timestamp schema; independent from the canonical TSA payload version. */
   version: 2;
