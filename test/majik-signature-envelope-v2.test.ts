@@ -26,14 +26,15 @@ function expectedSigner(
 
 describe("MajikSignatureEnvelopeV2", () => {
   let key: MajikKey;
+  let secondKey: MajikKey;
 
   beforeAll(async () => {
-    key = await getTestKey();
+    [key, secondKey] = await Promise.all([getTestKey(), getTestKey()]);
   }, 120000);
 
   it("derives the envelope alg set from all contained signatures", async () => {
     const hybrid = await MajikSignatureV2.sign("hybrid signer", key);
-    const pqOnly = await MajikSignatureV2.sign("pq-only signer", key, {
+    const pqOnly = await MajikSignatureV2.sign("pq-only signer", secondKey, {
       algorithms: [KeyId.ML_DSA_87],
     });
 
@@ -156,7 +157,7 @@ describe("MajikSignatureEnvelopeV2", () => {
       chain: "solana",
       network: "devnet",
       digest: sealed.seal!.hash,
-      memo: `majik-notary-v-2:${sealed.seal!.hash.toHex()}`,
+      memo: `majik-notary-v-1:${sealed.seal!.hash.toHex()}`,
       txSignature: "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4f1zLh2m7xJ",
       slot: 42,
       blockTime: 1_796_700_000,
