@@ -53,6 +53,10 @@ function normalizeSignOptions(
 
   const cosignMap = options.cosign ?? options.cosignMap;
 
+  if ((options.algorithm?.length || options.hashAlgorithm) && !options.v2) {
+    failUsage("--algorithm and --hash-algorithm require --v2.");
+  }
+
   if (map && options.detached) {
     failUsage("--map and --detached cannot be combined.");
   }
@@ -123,7 +127,7 @@ export function createProgram(version = "test"): Command {
   program
     .name("mjksig")
     .description(
-      "Majik Signature CLI — hybrid Ed25519 + ML-DSA-87 file signing, verification, sealing, and MJKSMAP workflows.",
+      "Majik Signature CLI — legacy hybrid and opt-in algorithm-agile v2 file signing, verification, sealing, and MJKSMAP workflows.",
     )
     .version(version)
     .showHelpAfterError()
@@ -131,7 +135,7 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("sign <input>")
-    .description("Sign a file or folder. Embedded signing is the default.")
+    .description("Sign a file or folder. V1 is the default; use --v2 for algorithm-agile single-file signing.")
     .requiredOption(
       "-k, --key <path>",
       "Majik Key JSON backup used for signing.",
@@ -182,7 +186,7 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("verify <input>")
-    .description("Verify an embedded signature, detached .mjksig, or .mjksmap.")
+    .description("Verify an embedded signature, detached .mjksig, or .mjksmap. Use --v2 for v2 envelope verification.")
     .option("-k, --key <path>")
     .option("--detached <path>")
     .option("--map <path>")
