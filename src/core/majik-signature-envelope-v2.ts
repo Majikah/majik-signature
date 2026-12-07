@@ -495,6 +495,13 @@ export class MajikSignatureEnvelopeV2 {
     if ((allowlist && !allowlistSignerId) || (!allowlist && allowlistSignerId)) {
       throw new TypeError("allowlist and allowlistSignerId must be present together");
     }
+    if (
+      allowlist &&
+      allowlistSignerId &&
+      !allowlist.some((entry) => entry.signerId === allowlistSignerId)
+    ) {
+      throw new TypeError("allowlist must include its issuer");
+    }
 
     let seal: InternalSeal | undefined;
     if (input.seal !== undefined) {
