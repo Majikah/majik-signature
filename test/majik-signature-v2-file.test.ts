@@ -15,11 +15,11 @@ describe("MajikSignature v2 file workflows", () => {
     [key, secondKey] = await Promise.all([getTestKey(), getTestKey()]);
   }, 120000);
 
-  function expectedSigner(signerKey: MajikKey = key): ExpectedSignerV2 {
-    return MajikSignature.expectedSignerFromKeyV2(signerKey, [
-      KeyId.ED25519,
-      KeyId.ML_DSA_87,
-    ]);
+  function expectedSigner(
+    signerKey: MajikKey = key,
+    algorithms: readonly KeyId[] = [KeyId.ED25519, KeyId.ML_DSA_87],
+  ): ExpectedSignerV2 {
+    return MajikSignature.expectedSignerFromKeyV2(signerKey, algorithms);
   }
 
   it("signs and embeds v2 signatures using the existing format handlers", async () => {
