@@ -167,6 +167,9 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     throw new TypeError("V2 TSA record is malformed");
   }
 
+  if (!isRecord(value.payload.digest)) {
+    throw new TypeError("tsa.payload.digest must be a hash entry");
+  }
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
   if (decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32) {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
