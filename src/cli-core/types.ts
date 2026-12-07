@@ -75,6 +75,8 @@ export interface SignCliOptions {
 
 /** Parsed inputs and verification requirements for the CLI verify operation. */
 export interface VerifyCliOptions {
+  /** Opt into the v2 envelope/file verifier. */
+  schemaVersion?: 2;
   input: string;
 
   /**
