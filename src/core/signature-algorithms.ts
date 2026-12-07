@@ -35,6 +35,7 @@ import {
 import {
   MajikSignatureHandler,
   type SignatureHandler,
+  type SignatureHandlerSizes,
 } from "./signature-handler.js";
 
 export {
@@ -44,17 +45,13 @@ export {
   type SignatureByteLength,
   type SignatureSignInput,
   type SignatureVerifyInput,
+  type MaybePromise,
 } from "./signature-handler.js";
 
 /** Backward-compatible name for the registry handler contract. */
 export type SignatureAlgorithm = SignatureHandler;
 
 interface NobleSignaturePrimitive {
-  readonly lengths: {
-    readonly publicKey: number;
-    readonly secretKey: number;
-    readonly signature: number;
-  };
   sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array;
   verify(
     signature: Uint8Array,
@@ -63,19 +60,48 @@ interface NobleSignaturePrimitive {
   ): boolean;
 }
 
+/**
+ * Sizes are pinned to each named algorithm, rather than inferred from Noble's
+ * generic primitive type. This is protocol validation metadata, not a
+ * derivation recipe; it must agree with the selected KeyId's standard.
+ */
+const SIGNATURE_SIZES: Readonly<Record<string, SignatureHandlerSizes>> = Object.freeze({
+  [KeyId.ML_DSA_44]: { publicKey: 1312, privateKey: 2560, signature: 2420 },
+  [KeyId.ML_DSA_65]: { publicKey: 1952, privateKey: 4032, signature: 3309 },
+  [KeyId.ML_DSA_87]: { publicKey: 2592, privateKey: 4896, signature: 4627 },
+
+  [KeyId.SLH_DSA_SHA2_128S]: { publicKey: 32, privateKey: 64, signature: 7856 },
+  [KeyId.SLH_DSA_SHA2_128F]: { publicKey: 32, privateKey: 64, signature: 17088 },
+  [KeyId.SLH_DSA_SHA2_192S]: { publicKey: 48, privateKey: 96, signature: 16224 },
+  [KeyId.SLH_DSA_SHA2_192F]: { publicKey: 48, privateKey: 96, signature: 35664 },
+  [KeyId.SLH_DSA_SHA2_256S]: { publicKey: 64, privateKey: 128, signature: 29792 },
+  [KeyId.SLH_DSA_SHA2_256F]: { publicKey: 64, privateKey: 128, signature: 49856 },
+
+  [KeyId.SLH_DSA_SHAKE_128S]: { publicKey: 32, privateKey: 64, signature: 7856 },
+  [KeyId.SLH_DSA_SHAKE_128F]: { publicKey: 32, privateKey: 64, signature: 17088 },
+  [KeyId.SLH_DSA_SHAKE_192S]: { publicKey: 48, privateKey: 96, signature: 16224 },
+  [KeyId.SLH_DSA_SHAKE_192F]: { publicKey: 48, privateKey: 96, signature: 35664 },
+  [KeyId.SLH_DSA_SHAKE_256S]: { publicKey: 64, privateKey: 128, signature: 29792 },
+  [KeyId.SLH_DSA_SHAKE_256F]: { publicKey: 64, privateKey: 128, signature: 49856 },
+
+  // These are the existing Falcon Round 3 primitives, not the reserved FN-DSA IDs.
+  [KeyId.FALCON_512]: { publicKey: 897, privateKey: 1281, signature: 666 },
+  [KeyId.FALCON_1024]: { publicKey: 1793, privateKey: 2305, signature: 1280 },
+});
+
 function nobleAdapter(
   keyId: MajikKeyId,
   name: string,
   primitive: NobleSignaturePrimitive,
 ): SignatureHandler {
+  const sizes = SIGNATURE_SIZES[keyId];
+  if (!sizes) {
+    throw new TypeError(`No fixed cryptographic size metadata is registered for ${keyId}`);
+  }
   return new MajikSignatureHandler({
     keyId,
     name,
-    sizes: {
-      publicKey: primitive.lengths.publicKey,
-      privateKey: primitive.lengths.secretKey,
-      signature: primitive.lengths.signature,
-    },
+    sizes,
     sign: ({ message, privateKey }) =>
       primitive.sign(message, privateKey),
     verify: ({ message, signature, publicKey }) =>
