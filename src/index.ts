@@ -51,7 +51,7 @@ export {
 export * from "./core/session-context.js";
 export { hashContent, hashContentWithAlgorithm, bytesToBase64, base64ToBytes } from "./core/hash.js";
 export { MajikHash, HASH_ALGORITHM_ID } from "./core/majik-hash.js";
-export { DEFAULT_SIGNATURE_ALGORITHMS, knownSignatureAlgorithms, getSignatureAlgorithm, resolveSignatureAlgorithms, signatureAlgorithmIds, MajikSignatureHandler } from "./core/signature-algorithms.js";
+export { DEFAULT_SIGNATURE_ALGORITHMS, knownSignatureAlgorithms, getSignatureAlgorithm, resolveSignatureAlgorithms, signatureAlgorithmIds, MajikSignatureHandler, SignatureHandlerRegistry, SIGNATURE_HANDLER_REGISTRY } from "./core/signature-algorithms.js";
 export type { SignatureAlgorithm, SignatureHandler, SignatureHandlerSizes, SignatureByteLength, SignatureSignInput, SignatureVerifyInput, MaybePromise } from "./core/signature-algorithms.js";
 export type { HashAlgorithmId, HashAlgorithmInfo, HashEntry, MajikHashJSON, MajikHashBase64JSON, MajikHashCBOR, MajikHashWriter } from "./core/majik-hash.js";
 export { MajikSignatureValidator } from "./core/validator.js";
