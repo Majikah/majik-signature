@@ -27,6 +27,8 @@ export * from "./core/constants.js";
 export * from "./core/embed/handlers/index.js";
 
 export * from "./core/embed/majik-embed.js";
+export { MajikSignatureEmbedV2 } from "./core/embed/majik-embed-v2.js";
+export type { SignFileV2Options, VerifyFileV2Options, FileSignatureVerificationV2, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./core/embed/majik-embed-v2.js";
 export * from "./core/embed/utils.js";
 export * from "./core/embed/fallback.js";
 export * from "./core/embed/canonical.js";
