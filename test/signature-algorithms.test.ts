@@ -5,6 +5,8 @@ import {
   getSignatureAlgorithm,
   knownSignatureAlgorithms,
   MajikSignatureHandler,
+  SIGNATURE_HANDLER_REGISTRY,
+  SignatureHandlerRegistry,
   resolveSignatureAlgorithms,
   signatureAlgorithmIds,
 } from "../src/core/signature-algorithms";
@@ -61,6 +63,19 @@ describe("Majik Signature algorithm registry", () => {
     expect(() =>
       resolveSignatureAlgorithms(["pq:future-signature"]),
     ).toThrow(/unknown/i);
+  });
+
+  it("resolves registered handlers by KeyId through an immutable registry", () => {
+    expect(SIGNATURE_HANDLER_REGISTRY.require(KeyId.ED25519)).toBe(
+      getSignatureAlgorithm(KeyId.ED25519),
+    );
+    expect(SIGNATURE_HANDLER_REGISTRY.get("pq:future")).toBeUndefined();
+    expect(() =>
+      new SignatureHandlerRegistry([
+        getSignatureAlgorithm(KeyId.ED25519)!,
+        getSignatureAlgorithm(KeyId.ED25519)!,
+      ]),
+    ).toThrow(/duplicate/i);
   });
 
   it("provides known algorithm sizes through uniform handlers", () => {
