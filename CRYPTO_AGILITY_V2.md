@@ -174,12 +174,51 @@ the v2 runtime representation.
 The map is structural only. Resolving a path and matching its digest does not
 verify nested signature records or establish signer identity.
 
+## V2 Trusted Timestamp Authority
+
+The v2 TSA path uses a separate canonical domain and the same algorithm-tagged
+hash descriptors as the rest of the v2 record model.
+
+- `MajikSignatureV2.buildTSARequestPayload()` creates either a content-scope
+  digest request or a signature-scope attestation digest request.
+- `MajikSignature.signTSAV2()` (or `MajikSignatureV2.signTSA()`) issues a
+  version-2 TSA token. The token has its own `payloadVersion` so the
+  application schema version remains independent from the signed TSA payload.
+- `withTSA()` returns a new immutable signature record and verifies the token
+  before attachment.
+- `verifyTSA()` verifies the tagged digest, canonical TSA payload, and TSA
+  signature. It distinguishes cryptographic consistency from external trust:
+  without a caller-pinned TSA key set, `valid` may be true while `trusted` is
+  false.
+- Migrated v1 TSA records retain `payloadVersion: 1` and reconstruct the
+  original v1 TSA and signature-attestation bytes. They are not re-signed.
+
+The TSA token's digest scope (`content` or `signature`) is carried with its
+HashEntry. This is a semantic property of the digest request and is included in
+the v2 TSA canonical payload.
+
 ## Remaining migration boundaries
 
-The v2 primitives, envelope, embedded/detached file workflows, and batch-map
-model are additive alongside the v1 APIs. The established image-stamp
-DCT/pixel-row format, CLI command surface, and TSA issuance/verification flow
-still use the v1 record contract and require dedicated migration work before
-they can advertise full v2 support. Legacy TSA fields can be normalized into
-typed `MajikHash` values, but a complete v2 TSA issuance and trust-verification
-API is not yet part of this implementation slice.
+The v2 hash, handler, signature, envelope, file, MJKSMAP, and TSA APIs are
+implemented additively alongside the v1 APIs. The existing v1 writers remain
+available but are marked deprecated; the current major-version migration has
+not yet switched all existing high-level methods to v2 by default.
+
+The image-stamp DCT/pixel-row format still uses its v1 full signature record
+and its compact Ed25519-only DCT proof. It needs its own format revision and
+capacity/compatibility review before it can adopt a v2 full envelope without
+changing its on-image wire contract.
+
+The CLI command surface still calls the v1 SDK methods and v1 MJKSMAP model.
+It needs an explicit algorithm/hash selection contract and v2 serialization
+support for embedded, detached, folder, map, and cosign flows.
+
+The SignRoom/session-specific file APIs and CLI TSA-token consumption also
+remain v1 integrations. The low-level v2 timestamp issuance, attachment, and
+verification primitives are implemented, but those application-level flows
+must be migrated and tested separately before the whole ecosystem can claim
+end-to-end v2 support.
+
+The PR should remain draft until those integration boundaries, the package
+major-version/API migration, and the relevant compatibility documentation are
+completed.
