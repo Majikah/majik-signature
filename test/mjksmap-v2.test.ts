@@ -96,25 +96,22 @@ describe("MajikSignatureMapV2", () => {
     expect(migrated.resolve("legacy/file.txt", bytes).hashMatches).toBe(true);
   });
 
-  it("supports immutable path replacement and rejects traversal or duplicate JSON paths", () => {
+  it("supports immutable path replacement and rejects traversal or duplicate JSON paths", async () => {
     const signatureHash = MajikHash.digest("map");
-    const emptyEnvelope = {
-      version: 2 as const,
-      alg: [],
-      signatures: [],
-    };
+    const signature = await MajikSignatureV2.sign("map duplicate test", key);
+    const validEnvelope = MajikSignatureEnvelopeV2.empty().withSignature(signature).toJSON();
     // Entries in a v2 map must contain a signature envelope.
     expect(() => MajikSignatureMapV2.empty(CREATED_AT).withEntry({
       path: "../escape",
       contentHash: signatureHash.toJSON(),
-      envelope: emptyEnvelope,
+      envelope: validEnvelope,
     })).toThrow(/safe.*relative path/i);
 
     const invalid = {
       version: 2 as const,
       createdAt: CREATED_AT,
       entries: [
-        { path: "same.txt", contentHash: signatureHash.toJSON(), envelope: emptyEnvelope },
+        { path: "same.txt", contentHash: signatureHash.toJSON(), envelope: validEnvelope },
         { path: "same.txt", contentHash: signatureHash.toJSON(), envelope: emptyEnvelope },
       ],
     };
