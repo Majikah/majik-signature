@@ -6,13 +6,10 @@
  */
 
 import type { MajikKey } from "@majikah/majik-key";
-import type { FileLike, MajikSignerPublicKeys } from "../types.js";
+import type { FileLike } from "../types.js";
 import type {
   ExpectedSignerV2,
-  FileVersionV2,
   FileVersionV2Input,
-  MajikSignatureV2JSON,
-  MultiSigEnvelopeV2JSON,
 } from "../v2-types.js";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
@@ -21,7 +18,6 @@ import {
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
-  type HashAlgorithmId,
 } from "../majik-hash.js";
 import {
   MajikSignatureV2,
@@ -56,7 +52,6 @@ import {
 } from "./utils.js";
 import { serializeEmbeddedEnvelopeV2, parseEmbeddedEnvelopeV2 } from "./embedded-envelope-codec-v2.js";
 import { MajikSignatureValidationError } from "../errors.js";
-import { bytesToBase64 } from "../hash.js";
 import { bytesToBase64 } from "../hash.js";
 
 const REGISTRY = new FormatHandlerRegistry()
