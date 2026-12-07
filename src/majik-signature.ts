@@ -305,7 +305,9 @@ export class MajikSignature {
   // ── SIGN ────────────────────────────────────────────────────────────────────
 
   /**
-   * Sign content with an unlocked MajikKey.
+   * Sign content with the fixed Ed25519 + ML-DSA-87 v1 profile.
+   *
+   * @deprecated Creates a legacy v1 record. Use `signV2()` for new signatures.
    *
    * Both Ed25519 and ML-DSA-87 sign the same canonical payload.
    * When options.allowlistHash is provided (injected internally by signAndEmbed),
@@ -335,6 +337,8 @@ export class MajikSignature {
 
   /**
    * Sign an arbitrary byte stream without materializing the complete input.
+   *
+   * @deprecated Creates a legacy v1 record. Use `signStreamV2()` for new signatures.
    * This produces the same canonical contentHash as sign() for identical bytes.
    *
    * This is a raw-content/detached signing primitive. Format-aware embedded
@@ -594,7 +598,9 @@ export class MajikSignature {
   // ── VERIFY ──────────────────────────────────────────────────────────────────
 
   /**
-   * Verify a MajikSignature against content and the signer's public keys.
+   * Verify a legacy v1 MajikSignature against content and the signer's public keys.
+   *
+   * @deprecated This method verifies only the fixed v1 profile. Use `verifyV2()` for v2 records.
    * Both Ed25519 AND ML-DSA-87 must verify — if either fails, returns invalid.
    *
    * If the envelope carries a validUntil, expiry is checked only after both
@@ -625,7 +631,9 @@ export class MajikSignature {
   }
 
   /**
-   * Verify arbitrary streamed bytes against a detached signature.
+   * Verify arbitrary streamed bytes against a legacy v1 detached signature.
+   *
+   * @deprecated This method verifies only the fixed v1 profile. Use `verifyStreamV2()` for v2 records.
    * The resulting SHA-256 digest is identical to verify() over the same bytes.
    */
   static async verifyStream(
@@ -1244,7 +1252,9 @@ export class MajikSignature {
   }
 
   /**
-   * Sign one detached document as part of a SignRoom session.
+   * Sign one detached document as part of a legacy v1 SignRoom session.
+   *
+   * @deprecated Writes the fixed v1 schema. Use the v2 detached workflow when migrating SignRoom.
    *
    * Unlike signFileDetached(), this method requires a canonical session
    * context and commits it into the Ed25519 + ML-DSA-87 signing payload.
@@ -1670,7 +1680,9 @@ export class MajikSignature {
   }
 
   /**
-   * Verify every embedded signer record against the file's canonical unsigned bytes.
+   * Verify every embedded legacy v1 signer record against the file's canonical unsigned bytes.
+   *
+   * @deprecated Use `verifyFileV2()` to parse migrated v1 and native v2 file envelopes.
    * Returns one result per signer; a present signature is not trusted until its
    * corresponding result is valid and its public key identity is trusted.
    */
