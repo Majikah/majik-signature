@@ -10,6 +10,7 @@ import type { FileLike } from "../types.js";
 import type {
   ExpectedSignerV2,
   FileVersionV2Input,
+  MultiSigEnvelopeV2JSON,
 } from "../v2-types.js";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
