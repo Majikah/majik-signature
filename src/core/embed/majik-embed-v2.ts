@@ -57,6 +57,7 @@ import {
 import { serializeEmbeddedEnvelopeV2, parseEmbeddedEnvelopeV2 } from "./embedded-envelope-codec-v2.js";
 import { MajikSignatureValidationError } from "../errors.js";
 import { bytesToBase64 } from "../hash.js";
+import { bytesToBase64 } from "../hash.js";
 
 const REGISTRY = new FormatHandlerRegistry()
   .register(new PdfHandler())
