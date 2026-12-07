@@ -193,9 +193,11 @@ export function createProgram(version = "test"): Command {
       [],
     )
     .option("--strict")
+    .option("--v2", "Use the v2 envelope verifier (also reads migrated v1 signatures).")
     .option("--json")
     .action(async (input: string, options: Record<string, any>) => {
       const normalized: VerifyCliOptions = {
+        ...(options.v2 ? { schemaVersion: 2 as const } : {}),
         input,
         keyPath: options.key,
         detachedPath: options.detached,
