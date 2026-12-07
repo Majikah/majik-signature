@@ -1,0 +1,119 @@
+/**
+ * Version-2 wire contracts for algorithm-agile Majik Signature records.
+ *
+ * These interfaces are additive: v1 interfaces remain readable for migration
+ * and verification. Runtime parsers and serializers are implemented alongside
+ * the v2 protocol work.
+ */
+
+import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
+import type { HashEntry } from "./majik-hash.js";
+
+/** Public key material associated with one registered signature algorithm. */
+export interface SignerKeyEntry {
+  id: KeyId;
+  /** Base64-encoded public key bytes for the algorithm identified by id. */
+  publicKey: string;
+}
+
+/** One algorithm-specific signature over the same canonical v2 payload. */
+export interface SignatureEntry {
+  alg: KeyId;
+  /** Base64-encoded signature bytes. */
+  signature: string;
+}
+
+/** Signer identity and its complete algorithm-specific verification key set. */
+export interface ExpectedSignerV2 {
+  signerId: MajikKeyFingerprint;
+  keys: SignerKeyEntry[];
+}
+
+/**
+ * V2 per-signer signature record.
+ *
+ * version is the serialized schema version. payloadVersion records the
+ * canonical payload version that was actually signed; migrated v1 signatures
+ * retain payloadVersion=1 and are never re-signed during normalization.
+ */
+export interface MajikSignatureV2JSON {
+  version: 2;
+  payloadVersion: 1 | 2;
+  signerId: MajikKeyFingerprint;
+  keys: SignerKeyEntry[];
+  contentHash: HashEntry;
+  contentType?: string;
+  timestamp: string;
+  signatures: SignatureEntry[];
+  allowlistHash?: HashEntry;
+  validUntil?: string;
+  versionChainHash?: HashEntry;
+  sessionContextHash?: HashEntry;
+  tsa?: MajikTimestampV2;
+}
+
+/** V2 TSA digest and timestamp record; digest values use the common HashEntry type. */
+export interface MajikTSAPayloadV2 {
+  digest: HashEntry;
+  nonce: string;
+  timestamp: string;
+  tsa: {
+    id: string;
+    signerFingerprint: string;
+  };
+}
+
+export interface MajikTimestampV2 {
+  version: 2;
+  id: string;
+  payload: MajikTSAPayloadV2;
+  signature: MajikSignatureV2JSON;
+}
+
+/** Revision-history entry with algorithm-tagged digest commitments. */
+export interface FileVersionV2 {
+  version: number;
+  timestamp: string;
+  contentHash: HashEntry;
+  previousVersionHash?: HashEntry;
+  createdBy?: MajikKeyFingerprint;
+  message?: string;
+}
+
+/** Algorithm-agile integrity seal for a complete v2 envelope. */
+export interface EnvelopeSealV2 {
+  hash: HashEntry;
+  timestamp: string;
+  sealedBy: MajikKeyFingerprint;
+  /** Retained for verification of seals migrated from v1. */
+  payloadVersion: 1 | 2;
+}
+
+/**
+ * V2 multi-signature envelope.
+ *
+ * alg is a derived, sorted union of the algorithms in signatures. Writers
+ * calculate it; parsers must reject a supplied value that does not match.
+ */
+export interface MultiSigEnvelopeV2JSON {
+  version: 2;
+  alg: KeyId[];
+  allowlist?: ExpectedSignerV2[];
+  allowlistSignerId?: MajikKeyFingerprint;
+  signatures: MajikSignatureV2JSON[];
+  seal?: EnvelopeSealV2;
+  chainAnchors?: Array<{
+    version: 2;
+    id: string;
+    chain: string;
+    network: string;
+    digest: HashEntry;
+    memo: string;
+    txSignature: string;
+    slot: number | null;
+    blockTime: number | null;
+    confirmedAt: string | null;
+    status: "pending" | "confirmed" | "finalized" | "failed";
+  }>;
+  fileVersions?: FileVersionV2[];
+}
