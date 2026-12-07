@@ -48,10 +48,11 @@ describe("MajikSignatureEnvelopeV2", () => {
 
   it("rejects an allowlist that omits its recorded issuer", () => {
     const envelope = MajikSignatureEnvelopeV2.empty().withAllowlist(
-      [expectedSigner(secondKey)],
+      [expectedSigner(key)],
       key.fingerprint,
     );
     const tampered = envelope.toJSON();
+    tampered.allowlist = [expectedSigner(secondKey)];
     expect(tampered.allowlistSignerId).toBe(key.fingerprint);
     expect(tampered.allowlist?.[0].signerId).toBe(secondKey.fingerprint);
     expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
