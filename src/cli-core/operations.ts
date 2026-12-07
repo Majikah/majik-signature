@@ -27,12 +27,15 @@ import {
 import { zipSync } from "fflate";
 
 import { MajikKey } from "@majikah/majik-key";
+import type { KeyId } from "@majikah/majik-key";
 
 import { MajikSignature } from "../majik-signature.js";
 
 import { MajikSignatureEnvelope } from "../core/envelope.js";
 
 import { MajikSignatureMap } from "../core/mjksmap.js";
+import { DEFAULT_SIGNATURE_ALGORITHMS } from "../core/signature-algorithms.js";
+import type { ExpectedSignerV2 } from "../core/v2-types.js";
 
 import type {
   BatchFileInput,
@@ -151,6 +154,157 @@ async function buildExpectedSigners(
   }
 
   return dedupeExpectedSigners(signers);
+}
+
+function dedupeExpectedSignersV2(
+  signers: ExpectedSignerV2[],
+): ExpectedSignerV2[] {
+  const bySigner = new Map<string, ExpectedSignerV2>();
+  for (const signer of signers) bySigner.set(signer.signerId, signer);
+  return [...bySigner.values()];
+}
+
+/** Build v2 allowlist entries using exactly the selected signature profile. */
+async function buildExpectedSignersV2(
+  signingKey: MajikKey,
+  additionalKeyPaths: string[],
+  algorithms: readonly string[],
+): Promise<ExpectedSignerV2[]> {
+  const signers: ExpectedSignerV2[] = [
+    MajikSignature.expectedSignerFromKeyV2(signingKey, algorithms as KeyId[]),
+  ];
+  for (const path of additionalKeyPaths) {
+    const key = await loadMajikKey(path);
+    try {
+      signers.push(
+        MajikSignature.expectedSignerFromKeyV2(key, algorithms as KeyId[]),
+      );
+    } catch (error) {
+      throw new Error(
+        `Allowlist key "${path}" does not contain every selected signature key: ${errorMessage(error)}`,
+      );
+    }
+  }
+  return dedupeExpectedSignersV2(signers);
+}
+
+async function signSingleEmbeddedFileV2(
+  inputPath: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+  expectedSigners?: ExpectedSignerV2[],
+): Promise<CliResult> {
+  const source = await readBlob(inputPath);
+  const signed = await MajikSignature.signFileV2(source, signingKey, {
+    contentType: options.contentType,
+    timestamp: options.timestamp,
+    mimeType: mimeTypeForPath(inputPath),
+    algorithms: (options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS) as KeyId[],
+    ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+    expectedSigners,
+    validUntil: options.validUntil,
+  });
+
+  let outputBlob = signed.blob;
+  let envelope = signed.envelope;
+  let sealInfo:
+    | { sealHash: string; sealTimestamp: string; sealedBy: string }
+    | undefined;
+  if (options.seal) {
+    const sealed = await MajikSignature.sealFileV2(
+      outputBlob,
+      signingKey.fingerprint,
+      {
+        mimeType: signed.mimeType,
+        timestamp: options.timestamp,
+      },
+    );
+    outputBlob = sealed.blob;
+    envelope = sealed.envelope;
+    sealInfo = {
+      sealHash: sealed.envelope.seal!.hash.toHex(),
+      sealTimestamp: sealed.envelope.seal!.timestamp,
+      sealedBy: sealed.envelope.seal!.sealedBy,
+    };
+  }
+
+  const outputPath = options.output
+    ? resolveCliPath(options.output)
+    : inputPath;
+  await writeBlob(
+    outputPath,
+    outputBlob,
+    options.overwrite || outputPath === inputPath,
+  );
+
+  return result(
+    "sign",
+    {
+      mode: "embedded",
+      schemaVersion: 2,
+      input: inputPath,
+      output: outputPath,
+      signerId: signingKey.fingerprint,
+      algorithms: signed.signature.algorithms,
+      contentHash: signed.signature.contentHash.toJSON(),
+      sealed: Boolean(sealInfo),
+      seal: sealInfo,
+      envelopeAlgorithms: envelope.alg,
+    },
+    true,
+    "V2 embedded signature created successfully.",
+  );
+}
+
+async function signSingleDetachedFileV2(
+  inputPath: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+  expectedSigners?: ExpectedSignerV2[],
+): Promise<CliResult> {
+  const source = await readBlob(inputPath);
+  const signed = await MajikSignature.signFileDetachedV2(source, signingKey, {
+    contentType: options.contentType,
+    timestamp: options.timestamp,
+    mimeType: mimeTypeForPath(inputPath),
+    algorithms: (options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS) as KeyId[],
+    ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+    expectedSigners,
+    validUntil: options.validUntil,
+  });
+
+  let envelope = signed.envelope;
+  if (options.seal) {
+    envelope = envelope.withSeal(signingKey.fingerprint, options.timestamp);
+  }
+
+  const outputPath = options.output
+    ? resolveCliPath(options.output)
+    : outputPathForDetachedFile(inputPath);
+  await writeBlob(outputPath, envelope.toMJKSIG(), options.overwrite);
+
+  return result(
+    "sign",
+    {
+      mode: "detached",
+      schemaVersion: 2,
+      input: inputPath,
+      output: outputPath,
+      signerId: signingKey.fingerprint,
+      algorithms: signed.signature.algorithms,
+      contentHash: signed.signature.contentHash.toJSON(),
+      sealed: envelope.isSealed,
+      seal: envelope.seal
+        ? {
+            sealHash: envelope.seal.hash.toHex(),
+            sealTimestamp: envelope.seal.timestamp,
+            sealedBy: envelope.seal.sealedBy,
+          }
+        : undefined,
+    },
+    true,
+    "V2 detached signature created successfully.",
+  );
 }
 
 async function loadTsaToken(
@@ -828,6 +982,45 @@ export async function runSign(options: SignCliOptions): Promise<CliResult> {
   const signingKey = await loadSigningKey(options.keyPath);
 
   try {
+    if (options.schemaVersion === 2) {
+      if (kind !== "file" || (options.mode !== "embedded" && options.mode !== "detached")) {
+        throw new Error(
+          "CLI v2 signing currently supports single-file embedded and detached modes. Folder, map, and cosign-map v2 workflows are not wired into this CLI operation yet.",
+        );
+      }
+      if (options.tsaTokenPath) {
+        throw new Error(
+          "Use the v2 TSA SDK API to issue and attach a v2 timestamp; the CLI --tsa-token option currently accepts only legacy v1 TSA tokens.",
+        );
+      }
+      if (options.bundle) {
+        throw new Error("--bundle only applies to --map or --cosign-map.");
+      }
+
+      const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+      const expectedSignersV2 = options.allowKeyPaths.length > 0
+        ? await buildExpectedSignersV2(
+            signingKey,
+            options.allowKeyPaths,
+            algorithms,
+          )
+        : undefined;
+
+      return options.mode === "embedded"
+        ? await signSingleEmbeddedFileV2(
+            inputPath,
+            options,
+            signingKey,
+            expectedSignersV2,
+          )
+        : await signSingleDetachedFileV2(
+            inputPath,
+            options,
+            signingKey,
+            expectedSignersV2,
+          );
+    }
+
     let expectedSigners: ExpectedSigner[] | undefined;
 
     if (options.allowKeyPaths.length > 0 && options.mode !== "cosign-map") {
