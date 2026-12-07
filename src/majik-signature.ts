@@ -85,7 +85,7 @@ import { MajikSignatureV2 } from "./core/majik-signature-v2.js";
 import { MajikSignatureEmbedV2 } from "./core/embed/majik-embed-v2.js";
 import type { SignFileV2Options, VerifyFileV2Options, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./core/embed/majik-embed-v2.js";
 import type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
-import type { ExpectedSignerV2, MajikSignatureV2JSON } from "./core/v2-types.js";
+import type { ExpectedSignerV2, MajikSignatureV2JSON, MajikTSARequestV2, MajikTimestampV2, SignTSAOptionsV2, TSAVerificationResultV2 } from "./core/v2-types.js";
 
 // ── Stamp (image signing) imports ─────────────────────────────────────────────
 import { MajikImageSignature } from "./core/stamp/image-signature.js";
@@ -533,6 +533,16 @@ export class MajikSignature {
       ? signature.toJSON()
       : signature;
     return MajikSignatureV2.fromLegacyJSON(legacy);
+  }
+
+  /** Issue a v2 algorithm-agile TSA token. */
+  static signTSAV2(
+    request: MajikTSARequestV2,
+    tsaKey: MajikKey,
+    tsa: { id: string; signerFingerprint: string },
+    options: SignTSAOptionsV2 = {},
+  ): Promise<MajikTimestampV2> {
+    return MajikSignatureV2.signTSA(request, tsaKey, tsa, options);
   }
 
   /** Build a v2 expected-signer identity using selected Majik Key signature IDs. */
