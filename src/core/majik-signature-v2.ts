@@ -17,6 +17,7 @@ import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   resolveSignatureAlgorithms,
   type SignatureHandler,
+  type SignatureByteLength,
 } from "./signature-algorithms.js";
 import {
   base64ToBytes,
@@ -33,6 +34,7 @@ import {
 } from "./payload.js";
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
 import { MajikSignatureValidator } from "./validator.js";
+import { MAX_TSA_SIGNATURE_NESTING } from "./constants.js";
 import type { MajikSignatureJSON } from "./types.js";
 import type {
   ExpectedSignerV2,
@@ -115,6 +117,22 @@ function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function assertByteLength(
+  bytes: Uint8Array,
+  constraint: SignatureByteLength,
+  field: string,
+): void {
+  const valid = typeof constraint === "number"
+    ? bytes.byteLength === constraint
+    : bytes.byteLength >= constraint.min && bytes.byteLength <= constraint.max;
+  if (!valid) {
+    const expected = typeof constraint === "number"
+      ? `${constraint} bytes`
+      : `${constraint.min}–${constraint.max} bytes`;
+    throw new TypeError(`${field} must be ${expected}; received ${bytes.byteLength} bytes`);
+  }
+}
+
 function validIsoTimestamp(value: unknown, field: string): asserts value is string {
   if (
     typeof value !== "string" ||
@@ -125,7 +143,7 @@ function validIsoTimestamp(value: unknown, field: string): asserts value is stri
   }
 }
 
-function legacyTimestampToV2(value: unknown): MajikTimestampV2 {
+function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.payload)) {
     throw new TypeError("Legacy TSA record is malformed");
   }
@@ -314,7 +332,7 @@ export class MajikSignatureV2 {
   readonly #sessionContextHash?: MajikHash;
   readonly #tsa?: InternalTimestampV2;
 
-  private constructor(data: MajikSignatureV2JSON) {
+  private constructor(data: MajikSignatureV2JSON, depth = 0) {
     this.#payloadVersion = data.payloadVersion;
     this.#signerId = data.signerId;
     this.#keys = Object.freeze(data.keys.map((entry) =>
@@ -346,7 +364,7 @@ export class MajikSignatureV2 {
             timestamp: data.tsa.payload.timestamp,
             tsa: { ...data.tsa.payload.tsa },
           },
-          signature: MajikSignatureV2.fromJSON(data.tsa.signature),
+          signature: MajikSignatureV2.fromJSON(data.tsa.signature, depth + 1),
         }
       : undefined;
     Object.freeze(this);
@@ -535,7 +553,10 @@ export class MajikSignatureV2 {
   }
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
-  static fromJSON(input: unknown): MajikSignatureV2 {
+  static fromJSON(input: unknown, depth = 0): MajikSignatureV2 {
+    if (!Number.isSafeInteger(depth) || depth < 0 || depth > MAX_TSA_SIGNATURE_NESTING) {
+      throw new TypeError("TSA signature nesting exceeds the supported maximum");
+    }
     if (!isRecord(input) || input.version !== 2 ||
         (input.payloadVersion !== 1 && input.payloadVersion !== 2) ||
         typeof input.signerId !== "string" ||
@@ -549,6 +570,13 @@ export class MajikSignatureV2 {
       validIsoTimestamp(input.validUntil, "validUntil");
     }
     const contentHash = MajikHash.fromJSON(input.contentHash);
+    const signerIdBytes = decodeBase64(input.signerId, "signerId");
+    if (signerIdBytes.byteLength !== 32) {
+      throw new TypeError("signerId must encode a 32-byte Majik Key fingerprint");
+    }
+    if (input.contentType !== undefined) {
+      MajikSignatureValidator.validateContentType(input.contentType);
+    }
     const keys = input.keys as SignerKeyEntry[];
     const signatures = input.signatures as SignatureEntry[];
     if (keys.length === 0 || keys.length !== signatures.length) {
@@ -573,17 +601,21 @@ export class MajikSignatureV2 {
     }
 
     for (const entry of keys) {
+      if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.publicKey !== "string") {
+        throw new TypeError("Each v2 key entry must contain a KeyId and Base64 publicKey");
+      }
       const handler = resolveSignatureAlgorithms([entry.id])[0];
-      decodeBase64(entry.publicKey, `keys[${entry.id}].publicKey`);
+      const publicKey = decodeBase64(entry.publicKey, `keys[${entry.id}].publicKey`);
+      assertByteLength(publicKey, handler.sizes.publicKey, `keys[${entry.id}].publicKey`);
       if (handler.keyId !== entry.id) throw new TypeError("KeyId/handler mismatch");
     }
     for (const entry of signatures) {
+      if (!isRecord(entry) || typeof entry.alg !== "string" || typeof entry.signature !== "string") {
+        throw new TypeError("Each v2 signature entry must contain a KeyId and Base64 signature");
+      }
       const handler = resolveSignatureAlgorithms([entry.alg])[0];
       const raw = decodeBase64(entry.signature, `signatures[${entry.alg}].signature`);
-      if (typeof handler.sizes.signature === "number" &&
-          raw.byteLength !== handler.sizes.signature) {
-        throw new TypeError(`Invalid signature size for ${entry.alg}`);
-      }
+      assertByteLength(raw, handler.sizes.signature, `signatures[${entry.alg}].signature`);
     }
 
     if (input.payloadVersion === 1) {
