@@ -85,7 +85,7 @@ import { MajikSignatureV2 } from "./core/majik-signature-v2.js";
 import { MajikSignatureEmbedV2 } from "./core/embed/majik-embed-v2.js";
 import type { SignFileV2Options, VerifyFileV2Options, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./core/embed/majik-embed-v2.js";
 import type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
-import type { ExpectedSignerV2, MajikSignatureV2JSON, MajikTSARequestV2, MajikTimestampV2, SignTSAOptionsV2, TSAVerificationResultV2 } from "./core/v2-types.js";
+import type { ExpectedSignerV2, MajikSignatureV2JSON, MajikTSARequestV2, MajikTimestampV2, SignTSAOptionsV2 } from "./core/v2-types.js";
 
 // ── Stamp (image signing) imports ─────────────────────────────────────────────
 import { MajikImageSignature } from "./core/stamp/image-signature.js";
