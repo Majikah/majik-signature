@@ -250,6 +250,14 @@ v2-specific SignRoom signing and verification APIs are now implemented. CLI
 TSA-token ingestion, SignRoom orchestration outside this SDK, and any external
 session service integration still need v2 adoption and compatibility testing.
 
-The PR should remain draft until those integration boundaries, the package
+The PR remains draft until those integration boundaries, the package
 major-version/API migration, and the relevant compatibility documentation are
 completed.
+
+
+## Validation status
+
+The latest completed Node 24 CI run passed Type Check, Lint, all 799 tests
+(7 skipped), and Build. The follow-up change in this branch only adds
+deprecation guidance to the legacy v1 SignRoom verifier; CI is being rerun on
+the new head before the PR description is considered current.
