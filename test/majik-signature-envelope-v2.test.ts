@@ -8,7 +8,7 @@ import { MajikSignatureV2 } from "../src/core/majik-signature-v2.js";
 import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2, FileVersionV2 } from "../src/core/v2-types.js";
+import type { ExpectedSignerV2 } from "../src/core/v2-types.js";
 
 const STAMP = "2026-12-07T12:00:00.000Z";
 
@@ -77,15 +77,13 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("hash-links revisions using MajikHash and supports mixed revision versions", () => {
-    const first: FileVersionV2 = {
-      hashVersion: 2,
+    const first = {
       version: 1,
       timestamp: STAMP,
       contentHash: MajikHash.digest("revision one").toJSON(),
     };
     const previous = MajikSignatureEnvelopeV2.hashFileVersionEntry(first);
-    const second: FileVersionV2 = {
-      hashVersion: 2,
+    const second = {
       version: 2,
       timestamp: "2026-12-07T12:05:00.000Z",
       contentHash: MajikHash.digest("revision two").toJSON(),
