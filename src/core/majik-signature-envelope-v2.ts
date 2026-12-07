@@ -16,8 +16,20 @@ import {
 import { MajikSignatureV2 } from "./majik-signature-v2.js";
 import { resolveSignatureAlgorithms } from "./signature-algorithms.js";
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
+import { envelopeFromCBOR } from "./cbor/cbor-wire.js";
 import { bytesToBase64, base64ToBytes } from "./hash.js";
-import { MAJIK_SEAL_DOMAIN } from "./constants.js";
+import {
+  MAJIK_SEAL_DOMAIN,
+  MJKSIG_MAGIC,
+  MJKSIG_MAGIC_LEN,
+  MJKSIG_HEADER_LEN,
+  MJKSIG_JSON_VERSION,
+  MJKSIG_CBOR_VERSION,
+  MJKSIG_SUPPORTED_VERSIONS,
+  MJKSIG_VERSION,
+  MJKSIG_MEDIA_TYPE,
+  MAX_ENVELOPE_BYTES,
+} from "./constants.js";
 import type {
   EnvelopeSealV2,
   ExpectedSignerV2,
@@ -802,6 +814,122 @@ export class MajikSignatureEnvelopeV2 {
       ...(chainAnchors ? { chainAnchors } : {}),
       ...(fileVersions ? { fileVersions } : {}),
     });
+  }
+
+  /** Serialize as Base64 JSON for lightweight transport (no MJKSIG header). */
+  serialize(): string {
+    const bytes = new TextEncoder().encode(JSON.stringify(this.toJSON()));
+    return bytesToBase64(bytes);
+  }
+
+  /** Decode the Base64 JSON representation emitted by serialize(). */
+  static deserialize(base64: string): MajikSignatureEnvelopeV2 {
+    const bytes = canonicalBase64(base64, "base64");
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return MajikSignatureEnvelopeV2.fromJSON(JSON.parse(json));
+  }
+
+  /** Encode a v2 envelope as a self-identifying MJKSIG v2 CBOR container. */
+  toMJKSIGBytes(): Uint8Array {
+    const payload = this.toCBOR();
+    if (payload.byteLength === 0 || payload.byteLength > MAX_ENVELOPE_BYTES) {
+      throw new RangeError("MJKSIG v2 payload is empty or exceeds the configured envelope limit");
+    }
+    const out = new Uint8Array(MJKSIG_HEADER_LEN + payload.byteLength);
+    out.set(MJKSIG_MAGIC, 0);
+    out[MJKSIG_MAGIC_LEN] = MJKSIG_VERSION;
+    out[MJKSIG_MAGIC_LEN + 1] = 0;
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+    view.setUint32(MJKSIG_MAGIC_LEN + 2, payload.byteLength, false);
+    out.set(payload, MJKSIG_HEADER_LEN);
+    return out;
+  }
+
+  /** Browser-friendly MJKSIG container. */
+  toMJKSIG(): Blob {
+    return new Blob([this.toMJKSIGBytes()], { type: MJKSIG_MEDIA_TYPE });
+  }
+
+  /**
+   * Read a legacy JSON container, legacy CBOR-v1-schema container, or new
+   * CBOR-v2-schema container. All accepted inputs normalize to the v2 class.
+   */
+  static async fromMJKSIG(
+    input: Blob | Uint8Array | ArrayBuffer,
+  ): Promise<MajikSignatureEnvelopeV2> {
+    let raw: Uint8Array;
+    if (input instanceof Uint8Array) {
+      raw = Uint8Array.from(input);
+    } else if (input instanceof ArrayBuffer) {
+      raw = new Uint8Array(input.slice(0));
+    } else if (typeof Blob !== "undefined" && input instanceof Blob) {
+      if (input.size > MAX_ENVELOPE_BYTES + MJKSIG_HEADER_LEN) {
+        throw new RangeError("MJKSIG input exceeds the configured envelope limit");
+      }
+      raw = new Uint8Array(await input.arrayBuffer());
+    } else {
+      throw new TypeError("fromMJKSIG requires a Blob, Uint8Array, or ArrayBuffer");
+    }
+
+    if (raw.byteLength > MAX_ENVELOPE_BYTES + MJKSIG_HEADER_LEN) {
+      throw new RangeError("MJKSIG input exceeds the configured envelope limit");
+    }
+    if (raw.byteLength < MJKSIG_HEADER_LEN + 1) {
+      throw new TypeError("MJKSIG input is too short to contain a valid header and payload");
+    }
+
+    for (let index = 0; index < MJKSIG_MAGIC_LEN; index++) {
+      if (raw[index] !== MJKSIG_MAGIC[index]) {
+        throw new TypeError('Malformed MJKSIG: missing "MJKSIG" magic bytes');
+      }
+    }
+
+    const version = raw[MJKSIG_MAGIC_LEN];
+    if (!(MJKSIG_SUPPORTED_VERSIONS as readonly number[]).includes(version)) {
+      throw new TypeError(`Unsupported MJKSIG container version: ${version}`);
+    }
+    if (raw[MJKSIG_MAGIC_LEN + 1] !== 0) {
+      throw new TypeError("Malformed MJKSIG: reserved header byte must be zero");
+    }
+
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    const payloadLength = view.getUint32(MJKSIG_MAGIC_LEN + 2, false);
+    if (payloadLength === 0 || payloadLength > MAX_ENVELOPE_BYTES) {
+      throw new TypeError("Malformed MJKSIG: invalid payload length");
+    }
+    const end = MJKSIG_HEADER_LEN + payloadLength;
+    if (end !== raw.byteLength) {
+      throw new TypeError(
+        end > raw.byteLength
+          ? "Malformed MJKSIG: declared payload length exceeds the input"
+          : "Malformed MJKSIG: unexpected trailing bytes",
+      );
+    }
+
+    const payload = raw.subarray(MJKSIG_HEADER_LEN, end);
+    if (version === MJKSIG_JSON_VERSION) {
+      const decoded = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(payload),
+      ) as unknown;
+      if (isRecord(decoded) && decoded.version === 1 &&
+          typeof decoded.signerId === "string" &&
+          typeof decoded.edSignature === "string") {
+        return MajikSignatureEnvelopeV2.fromLegacyJSON({
+          version: 1,
+          signatures: [decoded as unknown as MultiSigEnvelope["signatures"][number]],
+        });
+      }
+      return MajikSignatureEnvelopeV2.fromLegacyJSON(decoded as MultiSigEnvelope);
+    }
+
+    const decoded = decodeCBOR(payload);
+    if (isRecord(decoded) && decoded.version === 2) {
+      return MajikSignatureEnvelopeV2.fromCBOR(payload);
+    }
+    if (isRecord(decoded) && decoded.version === 1) {
+      return MajikSignatureEnvelopeV2.fromLegacyJSON(envelopeFromCBOR(decoded));
+    }
+    throw new TypeError("Unsupported MJKSIG CBOR envelope schema version");
   }
 
   /** Return a new envelope with one signer record appended or replaced. */
