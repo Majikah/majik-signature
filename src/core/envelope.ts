@@ -206,6 +206,7 @@ export interface CanAnchorResult {
  * Cryptographic signing and verification remain in the higher-level
  * `MajikSignature` APIs.
  *
+ * Legacy v1 envelope model. New writes should use `MajikSignatureEnvelopeV2`.
  * Instances are immutable. Every `with*()` builder returns a new envelope;
  * the original instance is never mutated. Getter arrays are exposed as
  * read-only views, and serialization returns fresh data.
@@ -439,7 +440,9 @@ export class MajikSignatureEnvelope {
   }
 
   /**
-   * Append a new revision entry. Immutable. Validates the entry chains
+   * Append a new legacy v1 revision entry. Immutable. Validates the entry chains
+   *
+   * @deprecated Use `MajikSignatureEnvelopeV2.withFileVersion()`.
    * correctly onto the current last entry (sequential version number,
    * previousVersionHash matching the prior entry's hash) before accepting
    * it — a broken chain fails loudly here, not silently later.
@@ -962,7 +965,9 @@ export class MajikSignatureEnvelope {
    * by whoever calls this (matches existing seal() behavior in majik-embed.ts).
    */
   /**
-   * Return a new envelope with a cryptographic seal commitment.
+   * Return a new legacy v1 envelope with a cryptographic seal commitment.
+   *
+   * @deprecated Use `MajikSignatureEnvelopeV2.withSeal()`.
    *
    * @param sealedBy Fingerprint of the signer applying the seal.
    * @param sealTimestamp Optional ISO 8601 timestamp. Defaults to the
