@@ -26,7 +26,7 @@ export interface SignatureEntry {
 /** Signer identity and its complete algorithm-specific verification key set. */
 export interface ExpectedSignerV2 {
   signerId: MajikKeyFingerprint;
-  keys: SignerKeyEntry[];
+  keys: readonly SignerKeyEntry[];
 }
 
 /**
