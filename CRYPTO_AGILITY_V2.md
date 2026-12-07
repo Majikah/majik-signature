@@ -197,6 +197,30 @@ The TSA token's digest scope (`content` or `signature`) is carried with its
 HashEntry. This is a semantic property of the digest request and is included in
 the v2 TSA canonical payload.
 
+## V2 SignRoom/session workflows
+
+The session-aware file APIs have v2 counterparts:
+
+- `buildSessionContextHashV2()` returns a typed SHA-256 `MajikHash` under the
+  separate `majik-signature-session-context-v2:` domain.
+- `MajikSignature.signSessionFileV2()` binds the session ID, one-time
+  participant challenge, and immutable policy hash into each v2 signature.
+  Each participant appends an explicit v2 FileVersion checkpoint, even when
+  the underlying document bytes have not changed.
+- `MajikSignature.verifySessionFileV2()` requires caller-supplied,
+  signer-keyed session contexts and public keys. It enforces a common session
+  ID and policy hash, distinct one-time challenges, matching signer keys,
+  allowlist integrity, per-signer revision-chain commitments, and the latest
+  file bytes.
+- Historical revisions are verified as signed commitments when their original
+  bytes are not supplied. The current file bytes must match the latest
+  FileVersion and that revision must have a matching signer record.
+- V2 session verification can require TSA attestations and a caller-pinned TSA
+  identity; cryptographic validity and TSA trust remain separate results.
+
+The original v1 SignRoom/session methods remain available for compatibility.
+The v2 session APIs are additive and use the v2 envelope, hash, and TSA models.
+
 ## Remaining migration boundaries
 
 The v2 hash, handler, signature, envelope, file, MJKSMAP, and TSA APIs are
@@ -221,11 +245,10 @@ verification, and consuming v2 TSA tokens from the CLI remain to be migrated.
 The legacy folder/map/cosign workflows continue using the v1 SDK methods and
 v1 MJKSMAP model.
 
-The SignRoom/session-specific file APIs and CLI TSA-token consumption also
-remain v1 integrations. The low-level v2 timestamp issuance, attachment, and
-verification primitives are implemented, but those application-level flows
-must be migrated and tested separately before the whole ecosystem can claim
-end-to-end v2 support.
+The legacy SignRoom/session methods remain v1 for compatibility, but
+v2-specific SignRoom signing and verification APIs are now implemented. CLI
+TSA-token ingestion, SignRoom orchestration outside this SDK, and any external
+session service integration still need v2 adoption and compatibility testing.
 
 The PR should remain draft until those integration boundaries, the package
 major-version/API migration, and the relevant compatibility documentation are
