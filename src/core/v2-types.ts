@@ -72,6 +72,8 @@ export interface MajikTimestampV2 {
 
 /** Revision-history entry with algorithm-tagged digest commitments. */
 export interface FileVersionV2 {
+  /** Canonical revision-link payload version; v1 is retained for migrated history. */
+  hashVersion: 1 | 2;
   version: number;
   timestamp: string;
   contentHash: HashEntry;
