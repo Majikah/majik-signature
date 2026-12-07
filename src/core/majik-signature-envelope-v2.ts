@@ -1114,6 +1114,41 @@ export class MajikSignatureEnvelopeV2 {
         return { valid: false, reason: `fileVersions[${index}].previousVersionHash mismatch` };
       }
     }
+    for (const signature of this.#signatures) {
+      if (!signature.versionChainHash) continue;
+
+      let matchingVersionIndex = -1;
+      for (let index = 0; index < this.#fileVersions.length; index++) {
+        const revision = this.#fileVersions[index];
+        if (
+          revision.timestamp === signature.timestamp &&
+          revision.createdBy === signature.signerId &&
+          revision.contentHash.equals(signature.contentHash)
+        ) {
+          matchingVersionIndex = index;
+        }
+      }
+
+      if (matchingVersionIndex < 0) {
+        return {
+          valid: false,
+          reason: `No fileVersions entry matches the version-chain commitment for signer ${signature.signerId}`,
+        };
+      }
+
+      const expectedCommitment = MajikSignatureEnvelopeV2.hashFileVersionChain(
+        this.#fileVersions
+          .slice(0, matchingVersionIndex + 1)
+          .map(fileVersionJSON),
+      );
+      if (!expectedCommitment.equals(signature.versionChainHash)) {
+        return {
+          valid: false,
+          reason: `versionChainHash mismatch for signer ${signature.signerId}`,
+        };
+      }
+    }
+
     return { valid: true };
   }
 
