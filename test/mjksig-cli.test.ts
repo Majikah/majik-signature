@@ -1639,6 +1639,45 @@ describe("Majik Signature CLI", () => {
       expect(signatures).toHaveLength(1);
     });
 
+    it("executes v2 signing and verification flags through Commander", async () => {
+      const keyPath = await writeKeyFile(keyA, "commander/v2-alice.json");
+      const input = await createFixtureFile(
+        "commander/v2-cli.txt",
+        "Commander v2 signing",
+      );
+
+      await runCliArgs([
+        "sign",
+        input,
+        "--key",
+        keyPath,
+        "--v2",
+        "--algorithm",
+        KeyId.ML_DSA_87,
+        "--hash-algorithm",
+        HASH_ALGORITHM_ID.SHA3_512,
+      ]);
+
+      expect(process.exitCode).toBe(0);
+
+      const blob = new Blob([(await readBytes(input)) as BlobPart], {
+        type: "text/plain",
+      });
+      const extracted = await MajikSignature.extractEnvelopeV2(blob);
+      expect(extracted.envelope?.version).toBe(2);
+      expect(extracted.envelope?.alg).toEqual([KeyId.ML_DSA_87]);
+
+      resetExitCode();
+      await runCliArgs([
+        "verify",
+        input,
+        "--v2",
+        "--key",
+        keyPath,
+      ]);
+      expect(process.exitCode).toBe(0);
+    });
+
     it("executes verify through Commander", async () => {
       const keyPath = await writeKeyFile(keyA, "commander/verify-alice.json");
 
