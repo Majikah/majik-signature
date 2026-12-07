@@ -98,6 +98,9 @@ function normalizeSignOptions(
     timestamp: options.timestamp,
     validUntil: options.validUntil,
     allowKeyPaths: options.allowKey ?? [],
+    ...(options.v2 ? { schemaVersion: 2 as const } : {}),
+    ...(options.algorithm?.length ? { algorithms: options.algorithm } : {}),
+    ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
     continueOnError: Boolean(options.continueOnError),
     bundle: Boolean(options.bundle),
     seal: Boolean(options.seal),
@@ -134,6 +137,9 @@ export function createProgram(version = "test"): Command {
       "Majik Key JSON backup used for signing.",
     )
     .option("-o, --output <path>", "Output file or output directory.")
+    .option("--v2", "Write an algorithm-agile v2 signature/envelope (single-file modes only).")
+    .option("--algorithm <keyId>", "Signature algorithm ID; may be repeated with --v2.", collectValue, [])
+    .option("--hash-algorithm <hashId>", "Hash algorithm ID, e.g. hash:sha3-512.")
     .option("--detached")
     .option("--map")
     .option("--mjksmap")
