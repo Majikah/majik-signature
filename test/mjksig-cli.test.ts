@@ -749,6 +749,15 @@ describe("Majik Signature CLI", () => {
         expectedSigners: [trusted],
       });
       expect(verified.valid).toBe(true);
+
+      const cliVerification = await runVerify(
+        verifyOptions(input, {
+          schemaVersion: 2,
+          keyPath,
+        }),
+      );
+      expect(cliVerification.ok).toBe(true);
+      expect(cliVerification.trusted).toBe(true);
     });
 
     it("supports validUntil metadata", async () => {
@@ -858,6 +867,16 @@ describe("Majik Signature CLI", () => {
         },
       );
       expect(verified.valid).toBe(true);
+
+      const cliVerification = await runVerify(
+        verifyOptions(input, {
+          schemaVersion: 2,
+          detachedPath: output,
+          keyPath,
+        }),
+      );
+      expect(cliVerification.ok).toBe(true);
+      expect(cliVerification.trusted).toBe(true);
     });
 
     it("verifies a valid detached signature", async () => {
