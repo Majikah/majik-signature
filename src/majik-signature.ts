@@ -81,6 +81,9 @@ import type {
   VerificationResult,
 } from "./core/types.js";
 import { MajikSignatureEmbed } from "./core/embed/majik-embed.js";
+import { MajikSignatureV2 } from "./core/majik-signature-v2.js";
+import type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
+import type { ExpectedSignerV2, MajikSignatureV2JSON } from "./core/v2-types.js";
 
 // ── Stamp (image signing) imports ─────────────────────────────────────────────
 import { MajikImageSignature } from "./core/stamp/image-signature.js";
@@ -471,6 +474,59 @@ export class MajikSignature {
         mlDsaSecretKeyClone = undefined;
       }
     }
+  }
+
+  /**
+   * Create a v2 algorithm-agile signature record.
+   *
+   * This additive entry point leaves the v1 sign() method byte-compatible
+   * while envelope and embedded-file consumers migrate to the v2 schema.
+   */
+  static signV2(
+    content: Uint8Array | string,
+    key: MajikKey,
+    options: SignOptionsV2 = {},
+  ): Promise<MajikSignatureV2> {
+    return MajikSignatureV2.sign(content, key, options);
+  }
+
+  /** Sign a stream using the v2 algorithm-agile record format. */
+  static signStreamV2(
+    source: StreamingByteSource,
+    key: MajikKey,
+    options: SignOptionsV2 & { streaming?: StreamingHashOptions } = {},
+  ): Promise<MajikSignatureV2> {
+    return MajikSignatureV2.signStream(source, key, options);
+  }
+
+  /** Verify a v2 record against supplied content and trusted signer keys. */
+  static verifyV2(
+    content: Uint8Array | string,
+    signature: MajikSignatureV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> {
+    return MajikSignatureV2.verify(content, signature, expectedSigner, options);
+  }
+
+  /** Verify a streamed source against a v2 record. */
+  static verifyStreamV2(
+    source: StreamingByteSource,
+    signature: MajikSignatureV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 & { streaming?: StreamingHashOptions } = {},
+  ): Promise<VerificationResultV2> {
+    return MajikSignatureV2.verifyStream(source, signature, expectedSigner, options);
+  }
+
+  /** Convert a legacy v1 record into the v2 in-memory/wire representation without re-signing. */
+  static migrateV1ToV2(
+    signature: MajikSignature | MajikSignatureJSON,
+  ): MajikSignatureV2 {
+    const legacy = signature instanceof MajikSignature
+      ? signature.toJSON()
+      : signature;
+    return MajikSignatureV2.fromLegacyJSON(legacy);
   }
 
   // ── VERIFY ──────────────────────────────────────────────────────────────────
