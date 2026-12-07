@@ -31,6 +31,10 @@ import type {
 import {
   buildSigningPayload,
   buildSigningPayloadV2,
+  buildSignatureAttestationBytes,
+  buildSignatureAttestationBytesV2,
+  buildTSACanonicalBytes,
+  buildTSACanonicalBytesV2,
 } from "./payload.js";
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
 import { MajikSignatureValidator } from "./validator.js";
@@ -40,6 +44,10 @@ import type {
   ExpectedSignerV2,
   MajikSignatureV2JSON,
   MajikTimestampV2,
+  MajikTSARequestV2,
+  MajikTSAPayloadV2,
+  TSAVerificationResultV2,
+  SignTSAOptionsV2,
   SignerKeyEntry,
   SignatureEntry,
 } from "./v2-types.js";
@@ -160,7 +168,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   }
 
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
-  if (canonicalBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32) {
+  if (decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32) {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
   }
   if (
