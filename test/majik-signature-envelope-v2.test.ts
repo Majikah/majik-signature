@@ -60,7 +60,13 @@ describe("MajikSignatureEnvelopeV2", () => {
 
   it("seals the complete signer records and content hashes using MajikHash", async () => {
     const signature = await MajikSignatureV2.sign("content covered by seal", key);
-    const envelope = MajikSignatureEnvelopeV2.empty().withSignature(signature);
+    const secondSignature = await MajikSignatureV2.sign(
+      "content covered by seal",
+      secondKey,
+    );
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSignature(secondSignature);
     const sealed = envelope.withSeal(key.fingerprint, STAMP);
 
     expect(sealed.seal?.hash).toBeInstanceOf(MajikHash);
