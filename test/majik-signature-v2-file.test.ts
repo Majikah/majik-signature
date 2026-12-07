@@ -80,6 +80,38 @@ describe("MajikSignature v2 file workflows", () => {
     expect(verified.allowlistIntegrity.valid).toBe(true);
   });
 
+  it("reads a legacy embedded file and appends a v2 signer without re-signing v1", async () => {
+    const content = new Blob(
+      ["legacy embedded file migration"],
+      { type: "text/plain" },
+    );
+    const legacy = await MajikSignature.signFile(content, key, {
+      contentType: "text/plain",
+    });
+
+    const migratedVerification = await MajikSignature.verifyFileV2(legacy.blob, {
+      expectedSigners: [expectedSigner()],
+    });
+    expect(migratedVerification.valid).toBe(true);
+    expect(migratedVerification.envelope?.signatures[0].payloadVersion).toBe(1);
+
+    const appended = await MajikSignature.signFileV2(legacy.blob, secondKey, {
+      algorithms: [KeyId.ML_DSA_87],
+      contentType: "text/plain",
+    });
+    expect(appended.envelope.signatures.map((entry) => entry.payloadVersion))
+      .toEqual([1, 2]);
+
+    const verified = await MajikSignature.verifyFileV2(appended.blob, {
+      expectedSigners: [
+        expectedSigner(),
+        expectedSigner(secondKey, [KeyId.ML_DSA_87]),
+      ],
+    });
+    expect(verified.valid).toBe(true);
+    expect(verified.results).toHaveLength(2);
+  });
+
   it("signs detached v2 files, exports MJKSIG, and verifies with trusted keys", async () => {
     const content = new Blob(
       ["Majik Signature v2 detached workflow"],
