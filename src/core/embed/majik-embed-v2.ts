@@ -76,6 +76,8 @@ export interface SignFileV2Options extends SignOptionsV2 {
 }
 
 export interface VerifyFileV2Options extends VerifyOptionsV2 {
+  /** Verify non-listed signers with embedded keys while keeping their trust source explicit. */
+  allowEmbeddedSigners?: boolean;
   mimeType?: string;
   expectedSigners?: readonly ExpectedSignerV2[];
   forceFallback?: boolean;
@@ -502,7 +504,7 @@ export class MajikSignatureEmbedV2 {
           ...result,
           keySource: trusted ? "caller" : "embedded",
           handler,
-          ...(!trusted && options.expectedSigners
+          ...(!trusted && options.expectedSigners && !options.allowEmbeddedSigners
             ? {
                 valid: false,
                 reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
