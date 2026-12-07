@@ -145,6 +145,125 @@ function validIsoTimestamp(value: unknown, field: string): asserts value is stri
   }
 }
 
+function parseTimestampV2(value: unknown): MajikTimestampV2 {
+  if (!isRecord(value) ||
+      value.version !== 2 ||
+      (value.payloadVersion !== 1 && value.payloadVersion !== 2) ||
+      typeof value.id !== "string" ||
+      value.id.trim().length === 0 ||
+      !isRecord(value.payload) ||
+      !isRecord(value.payload.tsa) ||
+      typeof value.payload.tsa.id !== "string" ||
+      typeof value.payload.tsa.signerFingerprint !== "string" ||
+      typeof value.payload.nonce !== "string") {
+    throw new TypeError("V2 TSA record is malformed");
+  }
+
+  validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
+  if (canonicalBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32) {
+    throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
+  }
+  if (
+    canonicalBase64(
+      value.payload.tsa.signerFingerprint,
+      "tsa.payload.tsa.signerFingerprint",
+    ).byteLength !== 32
+  ) {
+    throw new TypeError("tsa.payload.tsa.signerFingerprint must encode a 32-byte fingerprint");
+  }
+
+  const digest = MajikHash.fromJSON(value.payload.digest);
+  const scope = value.payload.scope;
+  if (scope !== undefined && scope !== "content" && scope !== "signature") {
+    throw new TypeError("tsa.payload.scope must be content or signature");
+  }
+  if (
+    value.payloadVersion === 1 &&
+    digest.alg !== HASH_ALGORITHM_ID.SHA_256
+  ) {
+    throw new TypeError("Migrated v1 TSA payloads must retain SHA-256");
+  }
+  if (!isRecord(value.signature) || value.signature.version !== 2) {
+    throw new TypeError("V2 TSA record must contain a v2 signature schema");
+  }
+
+  return {
+    version: 2,
+    payloadVersion: value.payloadVersion,
+    id: value.id,
+    payload: {
+      digest: digest.toJSON(),
+      ...(scope !== undefined ? { scope } : {}),
+      nonce: value.payload.nonce,
+      timestamp: value.payload.timestamp,
+      tsa: {
+        id: value.payload.tsa.id,
+        signerFingerprint: value.payload.tsa.signerFingerprint,
+      },
+    },
+    signature: value.signature as unknown as MajikSignatureV2JSON,
+  };
+}
+
+function toLegacySignatureJSON(signature: MajikSignatureV2): MajikSignatureJSON {
+  if (signature.payloadVersion !== 1) {
+    throw new TypeError("Only migrated v1 signatures have a legacy payload representation");
+  }
+  const edKey = signature.keys.find((entry) => entry.id === "classic:ed25519");
+  const mlKey = signature.keys.find((entry) => entry.id === "pq:ml-dsa-87");
+  const edSignature = signature.signatures.find((entry) => entry.alg === "classic:ed25519");
+  const mlSignature = signature.signatures.find((entry) => entry.alg === "pq:ml-dsa-87");
+  if (!edKey || !mlKey || !edSignature || !mlSignature) {
+    throw new TypeError("Migrated v1 signature is missing a legacy hybrid component");
+  }
+  return {
+    version: 1,
+    signerId: signature.signerId,
+    signerEdPublicKey: edKey.publicKey,
+    signerMlDsaPublicKey: mlKey.publicKey,
+    contentHash: signature.contentHash.toBase64(),
+    ...(signature.contentType !== undefined
+      ? { contentType: signature.contentType }
+      : {}),
+    timestamp: signature.timestamp,
+    edSignature: edSignature.signature,
+    mlDsaSignature: mlSignature.signature,
+    ...(signature.allowlistHash
+      ? { allowlistHash: signature.allowlistHash.toBase64() }
+      : {}),
+    ...(signature.validUntil !== undefined
+      ? { validUntil: signature.validUntil }
+      : {}),
+    ...(signature.versionChainHash
+      ? { versionChainHash: signature.versionChainHash.toBase64() }
+      : {}),
+    ...(signature.sessionContextHash
+      ? { sessionContextHash: signature.sessionContextHash.toBase64() }
+      : {}),
+  };
+}
+
+function legacyTsaPayload(timestamp: InternalTimestampV2): MajikTSAPayload {
+  if (
+    timestamp.payloadVersion !== 1 ||
+    timestamp.payload.digest.alg !== HASH_ALGORITHM_ID.SHA_256
+  ) {
+    throw new TypeError("Timestamp is not a migrated v1 TSA payload");
+  }
+  return {
+    digest: {
+      algorithm: "SHA-256",
+      value: timestamp.payload.digest.toBase64(),
+      ...(timestamp.payload.scope !== undefined
+        ? { scope: timestamp.payload.scope }
+        : {}),
+    },
+    nonce: timestamp.payload.nonce,
+    timestamp: timestamp.payload.timestamp,
+    tsa: { ...timestamp.payload.tsa },
+  };
+}
+
 function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.payload)) {
     throw new TypeError("Legacy TSA record is malformed");
@@ -367,23 +486,29 @@ export class MajikSignatureV2 {
     this.#sessionContextHash = data.sessionContextHash
       ? MajikHash.fromJSON(data.sessionContextHash)
       : undefined;
-    this.#tsa = data.tsa
-      ? {
-          version: 2,
-          payloadVersion: data.tsa.payloadVersion,
-          id: data.tsa.id,
-          payload: {
-            digest: MajikHash.fromJSON(data.tsa.payload.digest),
-            ...(data.tsa.payload.scope !== undefined
-              ? { scope: data.tsa.payload.scope }
-              : {}),
-            nonce: data.tsa.payload.nonce,
-            timestamp: data.tsa.payload.timestamp,
-            tsa: { ...data.tsa.payload.tsa },
-          },
-          signature: MajikSignatureV2.fromJSON(data.tsa.signature, depth + 1),
-        }
-      : undefined;
+    if (data.tsa) {
+      const tsaSignature = MajikSignatureV2.fromJSON(data.tsa.signature, depth + 1);
+      if (tsaSignature.hasTSA) {
+        throw new TypeError("A TSA signing record must not contain a nested TSA token");
+      }
+      this.#tsa = {
+        version: 2,
+        payloadVersion: data.tsa.payloadVersion,
+        id: data.tsa.id,
+        payload: {
+          digest: MajikHash.fromJSON(data.tsa.payload.digest),
+          ...(data.tsa.payload.scope !== undefined
+            ? { scope: data.tsa.payload.scope }
+            : {}),
+          nonce: data.tsa.payload.nonce,
+          timestamp: data.tsa.payload.timestamp,
+          tsa: { ...data.tsa.payload.tsa },
+        },
+        signature: tsaSignature,
+      };
+    } else {
+      this.#tsa = undefined;
+    }
     Object.freeze(this);
   }
 
@@ -598,6 +723,7 @@ export class MajikSignatureV2 {
     if (input.contentType !== undefined) {
       MajikSignatureValidator.validateContentType(input.contentType);
     }
+    const tsa = input.tsa === undefined ? undefined : parseTimestampV2(input.tsa);
     const keys = input.keys as SignerKeyEntry[];
     const signatures = input.signatures as SignatureEntry[];
     if (keys.length === 0 || keys.length !== signatures.length) {
@@ -670,6 +796,7 @@ export class MajikSignatureV2 {
       ...(data.sessionContextHash
         ? { sessionContextHash: MajikHash.fromJSON(data.sessionContextHash).toJSON() }
         : {}),
+      ...(tsa ? { tsa } : {}),
     }, depth);
   }
 
