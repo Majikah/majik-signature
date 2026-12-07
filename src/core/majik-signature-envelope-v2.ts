@@ -847,7 +847,9 @@ export class MajikSignatureEnvelopeV2 {
 
   /** Browser-friendly MJKSIG container. */
   toMJKSIG(): Blob {
-    return new Blob([this.toMJKSIGBytes()], { type: MJKSIG_MEDIA_TYPE });
+    const bytes = this.toMJKSIGBytes();
+    const ownedBuffer = Uint8Array.from(bytes).buffer as ArrayBuffer;
+    return new Blob([ownedBuffer], { type: MJKSIG_MEDIA_TYPE });
   }
 
   /**
