@@ -54,7 +54,7 @@ export interface MajikSignatureV2JSON {
 
 /** V2 TSA digest and timestamp record; digest values use the common HashEntry type. */
 export interface MajikTSAPayloadV2 {
-  digest: HashEntry;
+  digest: HashEntry & { scope?: TSADigestScope };
   nonce: string;
   timestamp: string;
   tsa: {
@@ -64,7 +64,10 @@ export interface MajikTSAPayloadV2 {
 }
 
 export interface MajikTimestampV2 {
+  /** V2 timestamp schema; independent from the canonical TSA payload version. */
   version: 2;
+  /** Retains the original TSA canonical payload format for migrated tokens. */
+  payloadVersion: 1 | 2;
   id: string;
   payload: MajikTSAPayloadV2;
   signature: MajikSignatureV2JSON;
