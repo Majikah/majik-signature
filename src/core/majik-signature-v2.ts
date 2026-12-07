@@ -525,6 +525,218 @@ export class MajikSignatureV2 {
   get versionChainHash(): MajikHash | undefined { return this.#versionChainHash; }
   get sessionContextHash(): MajikHash | undefined { return this.#sessionContextHash; }
 
+  /** Optional v2 or migrated v1 TSA record; presence alone does not establish trust. */
+  get tsa(): MajikTimestampV2 | undefined {
+    if (!this.#tsa) return undefined;
+    return {
+      version: 2,
+      payloadVersion: this.#tsa.payloadVersion,
+      id: this.#tsa.id,
+      payload: {
+        digest: this.#tsa.payload.digest.toJSON(),
+        ...(this.#tsa.payload.scope !== undefined
+          ? { scope: this.#tsa.payload.scope }
+          : {}),
+        nonce: this.#tsa.payload.nonce,
+        timestamp: this.#tsa.payload.timestamp,
+        tsa: { ...this.#tsa.payload.tsa },
+      },
+      signature: this.#tsa.signature.toJSON(),
+    };
+  }
+
+  get hasTSA(): boolean {
+    return this.#tsa !== undefined;
+  }
+
+  /**
+   * Build the digest request sent to a TSA.
+   *
+   * Content scope reuses the record's already-computed content hash. Signature
+   * scope computes a separate digest over the canonical v2 signature
+   * attestation, excluding any already attached TSA token.
+   */
+  buildTSARequestPayload(
+    scope: TSADigestScope = "content",
+    signatureDigestAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
+  ): MajikTSARequestV2 {
+    if (scope !== "content" && scope !== "signature") {
+      throw new TypeError("TSA digest scope must be content or signature");
+    }
+
+    const digest = scope === "content"
+      ? this.#contentHash
+      : MajikHash.digest(
+          buildSignatureAttestationBytesV2(this.toJSON()),
+          signatureDigestAlgorithm,
+        );
+    return {
+      digest: {
+        ...digest.toJSON(),
+        scope,
+      },
+    };
+  }
+
+  /**
+   * Return a new signature value with a verified v2 TSA token attached.
+   * The original signature value is never mutated.
+   */
+  async withTSA(
+    timestamp: MajikTimestampV2,
+    trustedTsaSigner?: ExpectedSignerV2,
+  ): Promise<MajikSignatureV2> {
+    if (this.#tsa) {
+      throw new TypeError("A TSA token is already attached to this signature");
+    }
+    const parsed = parseTimestampV2(timestamp);
+    if (parsed.payloadVersion !== 2) {
+      throw new TypeError("withTSA() only attaches newly issued v2 TSA tokens");
+    }
+    const candidate = MajikSignatureV2.fromJSON({
+      ...this.toJSON(),
+      tsa: parsed,
+    });
+    const verification = await candidate.verifyTSA(trustedTsaSigner);
+    if (!verification.valid) {
+      throw new TypeError(
+        `TSA token validation failed: ${verification.reason ?? "unknown error"}`,
+      );
+    }
+    return candidate;
+  }
+
+  /**
+   * Verify the TSA token's digest binding, canonical payload, and signature.
+   *
+   * When trustedTsaSigner is omitted, the token is checked against its own
+   * embedded keys; valid then means internally consistent, not externally
+   * trusted. Migrated v1 tokens reconstruct the original v1 TSA payload bytes.
+   */
+  async verifyTSA(
+    trustedTsaSigner?: ExpectedSignerV2,
+  ): Promise<TSAVerificationResultV2> {
+    if (!this.#tsa) {
+      return { valid: false, trusted: false, reason: "No TSA token is attached" };
+    }
+
+    const timestamp = this.#tsa;
+    const tokenSigner = timestamp.signature;
+    if (timestamp.payload.tsa.signerFingerprint !== tokenSigner.signerId) {
+      return {
+        valid: false,
+        trusted: false,
+        tsaId: timestamp.payload.tsa.id,
+        signerId: tokenSigner.signerId,
+        timestamp: timestamp.payload.timestamp,
+        digest: {
+          ...timestamp.payload.digest.toJSON(),
+          ...(timestamp.payload.scope !== undefined
+            ? { scope: timestamp.payload.scope }
+            : {}),
+        },
+        reason: "TSA identity fingerprint does not match the embedded TSA signer",
+      };
+    }
+
+    let expectedDigest: MajikHash;
+    let canonicalBytes: Uint8Array;
+    try {
+      const scope = timestamp.payload.scope ?? "content";
+      if (timestamp.payloadVersion === 1) {
+        if (timestamp.payload.digest.alg !== HASH_ALGORITHM_ID.SHA_256) {
+          throw new TypeError("Migrated v1 TSA records must retain SHA-256");
+        }
+        expectedDigest = scope === "signature"
+          ? MajikHash.digest(
+              buildSignatureAttestationBytes(toLegacySignatureJSON(this)),
+              HASH_ALGORITHM_ID.SHA_256,
+            )
+          : this.#contentHash;
+        canonicalBytes = buildTSACanonicalBytes(legacyTsaPayload(timestamp));
+      } else {
+        expectedDigest = scope === "signature"
+          ? MajikHash.digest(
+              buildSignatureAttestationBytesV2(this.toJSON()),
+              timestamp.payload.digest.alg,
+            )
+          : this.#contentHash;
+        const payload: MajikTSAPayloadV2 = {
+          digest: {
+            ...timestamp.payload.digest.toJSON(),
+            ...(timestamp.payload.scope !== undefined
+              ? { scope: timestamp.payload.scope }
+              : {}),
+          },
+          nonce: timestamp.payload.nonce,
+          timestamp: timestamp.payload.timestamp,
+          tsa: { ...timestamp.payload.tsa },
+        };
+        canonicalBytes = buildTSACanonicalBytesV2(payload);
+      }
+    } catch (error) {
+      return {
+        valid: false,
+        trusted: false,
+        tsaId: timestamp.payload.tsa.id,
+        signerId: tokenSigner.signerId,
+        timestamp: timestamp.payload.timestamp,
+        digest: {
+          ...timestamp.payload.digest.toJSON(),
+          ...(timestamp.payload.scope !== undefined
+            ? { scope: timestamp.payload.scope }
+            : {}),
+        },
+        reason: error instanceof Error ? error.message : "TSA digest validation failed",
+      };
+    }
+
+    if (!expectedDigest.equals(timestamp.payload.digest)) {
+      return {
+        valid: false,
+        trusted: false,
+        tsaId: timestamp.payload.tsa.id,
+        signerId: tokenSigner.signerId,
+        timestamp: timestamp.payload.timestamp,
+        digest: {
+          ...timestamp.payload.digest.toJSON(),
+          ...(timestamp.payload.scope !== undefined
+            ? { scope: timestamp.payload.scope }
+            : {}),
+        },
+        reason: timestamp.payload.scope === "signature"
+          ? "TSA digest does not match the canonical signature attestation"
+          : "TSA digest does not match the signed content hash",
+      };
+    }
+
+    const expectedSigner = trustedTsaSigner ?? {
+      signerId: tokenSigner.signerId,
+      keys: tokenSigner.keys.map((entry) => ({ ...entry })),
+    };
+    const verification = await MajikSignatureV2.verify(
+      canonicalBytes,
+      tokenSigner,
+      expectedSigner,
+    );
+    return {
+      valid: verification.valid,
+      trusted: trustedTsaSigner !== undefined && verification.valid,
+      tsaId: timestamp.payload.tsa.id,
+      signerId: tokenSigner.signerId,
+      timestamp: timestamp.payload.timestamp,
+      digest: {
+        ...timestamp.payload.digest.toJSON(),
+        ...(timestamp.payload.scope !== undefined
+          ? { scope: timestamp.payload.scope }
+          : {}),
+      },
+      ...(!verification.valid
+        ? { reason: verification.reason ?? "TSA signature verification failed" }
+        : {}),
+    };
+  }
+
   /** Signature algorithm IDs, derived from the signed signature entries. */
   get algorithms(): readonly KeyId[] {
     return Object.freeze(this.#signatures.map((entry) => entry.alg));
@@ -857,6 +1069,78 @@ export class MajikSignatureV2 {
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureV2 {
     const decoded = decodeCBOR(input);
     return MajikSignatureV2.fromJSON(signatureFromCborModel(decoded));
+  }
+
+  /**
+   * Issue a v2 TSA token for a previously prepared digest request.
+   * Intended for TSA services using their own unlocked MajikKey.
+   */
+  static async signTSA(
+    request: MajikTSARequestV2,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string },
+    options: SignTSAOptionsV2 = {},
+  ): Promise<MajikTimestampV2> {
+    if (!key || typeof key.getKeypair !== "function") {
+      throw new TypeError("A MajikKey instance is required for TSA signing");
+    }
+    if (key.isLocked) {
+      throw new Error("MajikKey is locked. Unlock it before TSA signing.");
+    }
+    if (
+      !tsa ||
+      typeof tsa.id !== "string" ||
+      tsa.id.trim().length === 0 ||
+      tsa.signerFingerprint !== key.fingerprint
+    ) {
+      throw new TypeError("TSA identity must match the TSA signing key fingerprint");
+    }
+
+    const digest = MajikHash.fromJSON(request?.digest);
+    const scope = request.digest.scope;
+    if (scope !== undefined && scope !== "content" && scope !== "signature") {
+      throw new TypeError("TSA digest scope must be content or signature");
+    }
+    const nonce = options.nonce ??
+      bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
+    if (decodeBase64(nonce, "tsa.nonce").byteLength !== 32) {
+      throw new TypeError("TSA nonce must encode exactly 32 bytes");
+    }
+    const timestamp = options.timestamp ?? new Date().toISOString();
+    validIsoTimestamp(timestamp, "tsa.timestamp");
+    const id = options.id ?? crypto.randomUUID();
+    if (typeof id !== "string" || id.trim().length === 0) {
+      throw new TypeError("TSA token id must be a non-empty string");
+    }
+
+    const payload: MajikTSAPayloadV2 = {
+      digest: {
+        ...digest.toJSON(),
+        ...(scope !== undefined ? { scope } : {}),
+      },
+      nonce,
+      timestamp,
+      tsa: {
+        id: tsa.id,
+        signerFingerprint: tsa.signerFingerprint,
+      },
+    };
+    const canonicalBytes = buildTSACanonicalBytesV2(payload);
+    const signature = await MajikSignatureV2.sign(canonicalBytes, key, {
+      ...(options.algorithms ? { algorithms: options.algorithms } : {}),
+      ...(options.hashAlgorithm
+        ? { hashAlgorithm: options.hashAlgorithm }
+        : {}),
+      timestamp,
+    });
+
+    return {
+      version: 2,
+      payloadVersion: 2,
+      id,
+      payload,
+      signature: signature.toJSON(),
+    };
   }
 
   /** Verify content bytes, signer identity, and every declared algorithm. */
