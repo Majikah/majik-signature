@@ -47,7 +47,7 @@ export interface SessionFileSignOptionsV2 {
   mimeType?: string;
   expectedSigners?: readonly ExpectedSignerV2[];
   validUntil?: string;
-  existingEnvelope?: MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
+  existingEnvelope?: import("./majik-signature-envelope-v2.js").MajikSignatureEnvelopeV2 | MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
   fileVersion?: Omit<FileVersionV2, "hashVersion">;
   message?: string;
   tsa?: MajikTimestampV2;
