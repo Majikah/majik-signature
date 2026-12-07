@@ -375,17 +375,7 @@ export class MajikSignatureEnvelopeV2 {
 
   /** Deterministic hash of a complete revision entry. */
   static hashFileVersionEntry(entry: FileVersionV2): MajikHash {
-    const normalized = {
-      version: entry.version,
-      timestamp: entry.timestamp,
-      contentHash: MajikHash.fromJSON(entry.contentHash).toJSON(),
-      ...(entry.previousVersionHash
-        ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toJSON() }
-        : {}),
-      ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
-      ...(entry.message !== undefined ? { message: entry.message } : {}),
-    };
-      if (entry.hashVersion === 1) {
+    if (entry.hashVersion === 1) {
       const legacy = {
         version: entry.version,
         timestamp: entry.timestamp,
@@ -398,26 +388,50 @@ export class MajikSignatureEnvelopeV2 {
       };
       return MajikHash.digest(JSON.stringify(legacy), HASH_ALGORITHM_ID.SHA_256);
     }
+
+    const canonical = {
+      hashVersion: 2,
+      version: entry.version,
+      timestamp: entry.timestamp,
+      contentHash: MajikHash.fromJSON(entry.contentHash).toJSON(),
+      ...(entry.previousVersionHash
+        ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toJSON() }
+        : {}),
+      ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
+      ...(entry.message !== undefined ? { message: entry.message } : {}),
+    };
     return MajikHash.digest(
-      JSON.stringify({ hashVersion: 2, ...normalized }),
+      JSON.stringify(canonical),
       HASH_ALGORITHM_ID.SHA_256,
     );
   }
 
-  /** Deterministic commitment to an ordered v2 file-version chain. */
+  /** Deterministic commitment to an ordered chain with mixed legacy/v2 link versions. */
   static hashFileVersionChain(chain: readonly FileVersionV2[]): MajikHash {
+    const canonical = chain.map((entry) => entry.hashVersion === 1
+      ? {
+          version: entry.version,
+          timestamp: entry.timestamp,
+          contentHash: MajikHash.fromJSON(entry.contentHash).toBase64(),
+          ...(entry.previousVersionHash
+            ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toBase64() }
+            : {}),
+          ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
+          ...(entry.message !== undefined ? { message: entry.message } : {}),
+        }
+      : {
+          hashVersion: 2,
+          version: entry.version,
+          timestamp: entry.timestamp,
+          contentHash: MajikHash.fromJSON(entry.contentHash).toJSON(),
+          ...(entry.previousVersionHash
+            ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toJSON() }
+            : {}),
+          ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
+          ...(entry.message !== undefined ? { message: entry.message } : {}),
+        });
     return MajikHash.digest(
-      JSON.stringify(chain.map((entry) => ({
-        hashVersion: entry.hashVersion,
-        version: entry.version,
-        timestamp: entry.timestamp,
-        contentHash: MajikHash.fromJSON(entry.contentHash).toJSON(),
-        ...(entry.previousVersionHash
-          ? { previousVersionHash: MajikHash.fromJSON(entry.previousVersionHash).toJSON() }
-          : {}),
-        ...(entry.createdBy !== undefined ? { createdBy: entry.createdBy } : {}),
-        ...(entry.message !== undefined ? { message: entry.message } : {}),
-      }))),
+      JSON.stringify(canonical),
       HASH_ALGORITHM_ID.SHA_256,
     );
   }
