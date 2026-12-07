@@ -34,6 +34,7 @@ import type {
   EnvelopeSealV2,
   ExpectedSignerV2,
   FileVersionV2,
+  FileVersionV2Input,
   MajikSignatureV2JSON,
   MultiSigEnvelopeV2JSON,
   SignerKeyEntry,
@@ -984,7 +985,7 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   /** Append a hash-linked file revision; previousVersionHash is a SHA-256 HashEntry. */
-  withFileVersion(entry: FileVersionV2): MajikSignatureEnvelopeV2 {
+  withFileVersion(entry: FileVersionV2Input): MajikSignatureEnvelopeV2 {
     if (this.isSealed) {
       throw new Error("Cannot add a file version to a sealed v2 envelope");
     }
@@ -1078,7 +1079,7 @@ export class MajikSignatureEnvelopeV2 {
     const expected = issuer.payloadVersion === 1
       ? MajikHash.digest(
           JSON.stringify([...this.#allowlist]
-            .sort((a, b) => compareText(a.signerId, b.signerId))
+            .sort((a, b) => a.signerId.localeCompare(b.signerId))
             .map((entry) => ({
               signerId: entry.signerId,
               edPublicKey: entry.keys.find((key) => key.id === "classic:ed25519")?.publicKey ?? "",
@@ -1167,7 +1168,7 @@ export class MajikSignatureEnvelopeV2 {
 
   #computeV1SealHash(timestamp: string): MajikHash {
     const signatories = [...this.#signatures]
-      .sort((a, b) => compareText(a.signerId, b.signerId))
+      .sort((a, b) => a.signerId.localeCompare(b.signerId))
       .map((signature) => ({
         signerId: signature.signerId,
         edPublicKey: signature.keys.find((key) => key.id === "classic:ed25519")?.publicKey ?? "",
