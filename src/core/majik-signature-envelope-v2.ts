@@ -10,11 +10,9 @@ import { sha3_512 } from "@noble/hashes/sha3.js";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
-  type HashAlgorithmId,
   type MajikHashJSON,
 } from "./majik-hash.js";
 import { MajikSignatureV2 } from "./majik-signature-v2.js";
-import { resolveSignatureAlgorithms } from "./signature-algorithms.js";
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
 import { envelopeFromCBOR } from "./cbor/cbor-wire.js";
 import { bytesToBase64, base64ToBytes } from "./hash.js";
@@ -24,7 +22,6 @@ import {
   MJKSIG_MAGIC_LEN,
   MJKSIG_HEADER_LEN,
   MJKSIG_JSON_VERSION,
-  MJKSIG_CBOR_VERSION,
   MJKSIG_SUPPORTED_VERSIONS,
   MJKSIG_VERSION,
   MJKSIG_MEDIA_TYPE,
@@ -37,7 +34,6 @@ import type {
   FileVersionV2Input,
   MajikSignatureV2JSON,
   MultiSigEnvelopeV2JSON,
-  SignerKeyEntry,
 } from "./v2-types.js";
 import type { MultiSigEnvelope } from "./types.js";
 
