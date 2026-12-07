@@ -1208,7 +1208,9 @@ export class MajikSignature {
   // ── FILE-AWARE METHODS ────────────────────────────────────────────────────
 
   /**
-   * Sign a file and embed the signature.
+   * Sign a file and embed a legacy v1 signature.
+   *
+   * @deprecated Writes the fixed v1 schema. Use `signFileV2()` for new files.
    *
    * On first sign: pass options.expectedSigners to restrict future signers.
    * On re-sign: the signer's existing entry is overwritten; others untouched.
@@ -1354,7 +1356,9 @@ export class MajikSignature {
   }
 
   /**
-   * Sign a file and return the signature envelope detached.
+   * Sign a file and return a legacy v1 signature envelope detached.
+   *
+   * @deprecated Writes the fixed v1 schema. Use `signFileDetachedV2()` for new files.
    *
    * Strips the file of any embedded envelopes, incorporates your new signature
    * into the multi-sig structure, but does NOT embed it back.
