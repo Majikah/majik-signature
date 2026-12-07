@@ -1,0 +1,174 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { MajikKey } from "@majikah/majik-key";
+import { KeyId } from "@majikah/majik-key";
+import { getTestKey } from "./helpers/crypto.js";
+import { MajikSignature } from "../src/majik-signature.js";
+import { MajikSignatureEnvelope } from "../src/core/envelope.js";
+import { MajikSignatureV2 } from "../src/core/majik-signature-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
+import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
+import { bytesToBase64 } from "../src/core/hash.js";
+import type { ExpectedSignerV2, FileVersionV2 } from "../src/core/v2-types.js";
+
+const STAMP = "2026-12-07T12:00:00.000Z";
+
+function expectedSigner(
+  key: MajikKey,
+  ids: readonly KeyId[] = [KeyId.ED25519, KeyId.ML_DSA_87],
+): ExpectedSignerV2 {
+  return {
+    signerId: key.fingerprint,
+    keys: [...ids]
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((id) => ({ id, publicKey: bytesToBase64(key.getPublicKey(id)) })),
+  };
+}
+
+describe("MajikSignatureEnvelopeV2", () => {
+  let key: MajikKey;
+
+  beforeAll(async () => {
+    key = await getTestKey();
+  }, 120000);
+
+  it("derives the envelope alg set from all contained signatures", async () => {
+    const hybrid = await MajikSignatureV2.sign("hybrid signer", key);
+    const pqOnly = await MajikSignatureV2.sign("pq-only signer", key, {
+      algorithms: [KeyId.ML_DSA_87],
+    });
+
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(hybrid)
+      .withSignature(pqOnly);
+
+    expect(envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
+    expect(envelope.toJSON().alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
+  });
+
+  it("seals the complete signer records and content hashes using MajikHash", async () => {
+    const signature = await MajikSignatureV2.sign("content covered by seal", key);
+    const envelope = MajikSignatureEnvelopeV2.empty().withSignature(signature);
+    const sealed = envelope.withSeal(key.fingerprint, STAMP);
+
+    expect(sealed.seal?.hash).toBeInstanceOf(MajikHash);
+    expect(sealed.seal?.hash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
+    expect(sealed.verifySeal().valid).toBe(true);
+
+    const tampered = sealed.toJSON();
+    tampered.signatures[0].contentHash.hash =
+      MajikHash.digest("different content").toHex();
+    const parsedTampered = MajikSignatureEnvelopeV2.fromJSON(tampered);
+    expect(parsedTampered.verifySeal().valid).toBe(false);
+  });
+
+  it("produces different seals when the signed content changes", async () => {
+    const first = await MajikSignatureV2.sign("first content", key);
+    const second = await MajikSignatureV2.sign("second content", key);
+
+    const firstSeal = MajikSignatureEnvelopeV2.empty()
+      .withSignature(first)
+      .withSeal(key.fingerprint, STAMP);
+    const secondSeal = MajikSignatureEnvelopeV2.empty()
+      .withSignature(second)
+      .withSeal(key.fingerprint, STAMP);
+
+    expect(firstSeal.seal?.hash.equals(secondSeal.seal?.hash)).toBe(false);
+  });
+
+  it("hash-links revisions using MajikHash and supports mixed revision versions", () => {
+    const first: FileVersionV2 = {
+      hashVersion: 2,
+      version: 1,
+      timestamp: STAMP,
+      contentHash: MajikHash.digest("revision one").toJSON(),
+    };
+    const previous = MajikSignatureEnvelopeV2.hashFileVersionEntry(first);
+    const second: FileVersionV2 = {
+      hashVersion: 2,
+      version: 2,
+      timestamp: "2026-12-07T12:05:00.000Z",
+      contentHash: MajikHash.digest("revision two").toJSON(),
+      previousVersionHash: previous.toJSON(),
+    };
+
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withFileVersion(first)
+      .withFileVersion(second);
+
+    expect(envelope.fileVersions[0].contentHash).toBeInstanceOf(MajikHash);
+    expect(envelope.fileVersions[1].previousVersionHash).toBeInstanceOf(MajikHash);
+    expect(envelope.verifyVersionChainIntegrity().valid).toBe(true);
+  });
+
+  it("round-trips hashes as hex JSON and native CBOR byte strings", async () => {
+    const signature = await MajikSignatureV2.sign("CBOR envelope content", key, {
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+    });
+    const sealed = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSeal(key.fingerprint, STAMP);
+
+    const json = sealed.toJSON();
+    expect(json.signatures[0].contentHash.hash).toMatch(/^[0-9a-f]{128}$/);
+    expect(json.seal?.hash.hash).toMatch(/^[0-9a-f]{128}$/);
+
+    const fromJSON = MajikSignatureEnvelopeV2.fromJSON(json);
+    expect(fromJSON.seal?.hash).toBeInstanceOf(MajikHash);
+    expect(fromJSON.signatures[0].contentHash).toBeInstanceOf(MajikHash);
+
+    const fromCBOR = MajikSignatureEnvelopeV2.fromCBOR(sealed.toCBOR());
+    expect(fromCBOR.seal?.hash.equals(sealed.seal?.hash)).toBe(true);
+    expect(fromCBOR.verifySeal().valid).toBe(true);
+  });
+
+  it("retains legacy v1 seal verification and legacy revision links", async () => {
+    const content = new TextEncoder().encode("legacy envelope content");
+    const legacySignature = await MajikSignature.sign(content, key);
+    const legacyVersion = {
+      version: 1,
+      timestamp: STAMP,
+      contentHash: bytesToBase64(MajikHash.digest("legacy revision").toBytes()),
+    };
+    const legacyEnvelope = MajikSignatureEnvelope.empty()
+      .withFileVersion(legacyVersion)
+      .withSignature(legacySignature.toJSON())
+      .withSeal(key.fingerprint, STAMP);
+
+    const migrated = MajikSignatureEnvelopeV2.fromLegacyJSON(
+      legacyEnvelope.toJSON(),
+    );
+
+    expect(migrated.signatures[0].payloadVersion).toBe(1);
+    expect(migrated.seal?.payloadVersion).toBe(1);
+    expect(migrated.fileVersions[0].contentHash).toBeInstanceOf(MajikHash);
+    expect(migrated.verifyVersionChainIntegrity().valid).toBe(true);
+    expect(migrated.verifySeal().valid).toBe(true);
+  });
+
+  it("anchors only a matching seal digest", async () => {
+    const signature = await MajikSignatureV2.sign("anchor target", key);
+    const sealed = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSeal(key.fingerprint, STAMP);
+    const anchor = {
+      version: 2 as const,
+      id: "anchor-1",
+      chain: "solana",
+      network: "devnet",
+      digest: sealed.seal!.hash,
+      memo: `majik-notary-v-2:${sealed.seal!.hash.toHex()}`,
+      txSignature: "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4f1zLh2m7xJ",
+      slot: 42,
+      blockTime: 1_796_700_000,
+      confirmedAt: STAMP,
+      status: "confirmed" as const,
+    };
+
+    const anchored = sealed.withChainAnchor(anchor);
+    expect(anchored.chainAnchors[0].digest).toBeInstanceOf(MajikHash);
+    expect(() => sealed.withChainAnchor({
+      ...anchor,
+      digest: MajikHash.digest("not the seal"),
+    })).toThrow(/does not match/i);
+  });
+});
