@@ -4,6 +4,7 @@ import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   getSignatureAlgorithm,
   knownSignatureAlgorithms,
+  MajikSignatureHandler,
   resolveSignatureAlgorithms,
   signatureAlgorithmIds,
 } from "../src/core/signature-algorithms";
@@ -21,13 +22,13 @@ describe("Majik Signature algorithm registry", () => {
   });
 
   it("only exposes implemented signature-purpose entries from the Majik Key registry", () => {
-    for (const algorithm of knownSignatureAlgorithms()) {
-      expect(KEY_ALGORITHMS[algorithm.id].purpose).toBe("signature");
-      expect(KEY_ALGORITHMS[algorithm.id].implemented).toBe(true);
+    for (const handler of knownSignatureAlgorithms()) {
+      expect(KEY_ALGORITHMS[handler.keyId].purpose).toBe("signature");
+      expect(KEY_ALGORITHMS[handler.keyId].implemented).toBe(true);
       expect(["stable", "experimental"]).toContain(
-        KEY_ALGORITHMS[algorithm.id].status,
+        KEY_ALGORITHMS[handler.keyId].status,
       );
-      expect(getSignatureAlgorithm(algorithm.id)).toBe(algorithm);
+      expect(getSignatureAlgorithm(handler.keyId)).toBe(handler);
     }
 
     expect(getSignatureAlgorithm(KeyId.ML_KEM_768)).toBeUndefined();
@@ -62,19 +63,43 @@ describe("Majik Signature algorithm registry", () => {
     ).toThrow(/unknown/i);
   });
 
-  it("provides known FIPS profile sizes through adapters", () => {
+  it("provides known algorithm sizes through uniform handlers", () => {
     const ed = getSignatureAlgorithm(KeyId.ED25519)!;
     const ml = getSignatureAlgorithm(KeyId.ML_DSA_87)!;
     const slh = getSignatureAlgorithm(KeyId.SLH_DSA_SHA2_128S)!;
 
-    expect([ed.publicKeyLength, ed.secretKeyLength, ed.signatureLength]).toEqual([
+    expect(ed).toBeInstanceOf(MajikSignatureHandler);
+    expect([ed.sizes.publicKey, ed.sizes.privateKey, ed.sizes.signature]).toEqual([
       32, 64, 64,
     ]);
-    expect([ml.publicKeyLength, ml.secretKeyLength, ml.signatureLength]).toEqual([
+    expect([ml.sizes.publicKey, ml.sizes.privateKey, ml.sizes.signature]).toEqual([
       2592, 4896, 4627,
     ]);
-    expect([slh.publicKeyLength, slh.secretKeyLength, slh.signatureLength]).toEqual([
+    expect([slh.sizes.publicKey, slh.sizes.privateKey, slh.sizes.signature]).toEqual([
       32, 64, 7856,
     ]);
+  });
+
+  it("enforces a uniform contract and rejects malformed key/signature lengths", async () => {
+    const handler = getSignatureAlgorithm(KeyId.ED25519)!;
+    const keySeed = new Uint8Array(32);
+    const { publicKey, secretKey } = await import("@stablelib/ed25519").then(
+      (ed) => ed.generateKeyPairFromSeed(keySeed),
+    );
+    const message = new TextEncoder().encode("handler contract test");
+    const signature = await handler.sign({ message, privateKey: secretKey });
+
+    expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+    expect(await handler.verify({
+      message: new TextEncoder().encode("tampered"),
+      signature,
+      publicKey,
+    })).toBe(false);
+    await expect(
+      handler.sign({ message, privateKey: new Uint8Array(3) }),
+    ).rejects.toThrow(/privateKey must be 64 bytes/i);
+    await expect(
+      handler.verify({ message, signature: new Uint8Array(2), publicKey }),
+    ).rejects.toThrow(/signature must be 64 bytes/i);
   });
 });
