@@ -1,9 +1,9 @@
 /**
  * signature-algorithms.ts
  *
- * Majik Signature's operation registry. Majik Key owns the permanent KeyId
- * namespace and key lifecycle; this registry adds the signature primitive
- * adapters used by the signing protocol.
+ * Majik Signature's algorithm adapter registry. Majik Key owns the permanent
+ * KeyId namespace and key lifecycle; this registry adds vetted sign/verify
+ * primitive adapters for the IDs whose purpose is "signature".
  */
 
 import * as ed25519 from "@stablelib/ed25519";
@@ -32,26 +32,22 @@ import {
   KeyId,
   type KeyId as MajikKeyId,
 } from "@majikah/majik-key";
-import type { KeyStatus } from "@majikah/majik-key";
+import {
+  MajikSignatureHandler,
+  type SignatureHandler,
+} from "./signature-handler.js";
 
-/** Public metadata and operation contract for a supported signature algorithm. */
-export interface SignatureAlgorithm {
-  readonly id: MajikKeyId;
-  readonly name: string;
-  readonly standard: string;
-  readonly status: KeyStatus;
-  readonly publicKeyLength: number;
-  readonly secretKeyLength: number;
-  readonly signatureLength: number;
-  /** Sign the exact canonical payload bytes with this algorithm's secret key. */
-  sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array;
-  /** Verify a signature over the exact canonical payload bytes. */
-  verify(
-    signature: Uint8Array,
-    message: Uint8Array,
-    publicKey: Uint8Array,
-  ): boolean;
-}
+export {
+  MajikSignatureHandler,
+  type SignatureHandler,
+  type SignatureHandlerSizes,
+  type SignatureByteLength,
+  type SignatureSignInput,
+  type SignatureVerifyInput,
+} from "./signature-handler.js";
+
+/** Backward-compatible name for the registry handler contract. */
+export type SignatureAlgorithm = SignatureHandler;
 
 interface NobleSignaturePrimitive {
   readonly lengths: {
@@ -68,80 +64,42 @@ interface NobleSignaturePrimitive {
 }
 
 function nobleAdapter(
-  id: MajikKeyId,
+  keyId: MajikKeyId,
   name: string,
   primitive: NobleSignaturePrimitive,
-): SignatureAlgorithm {
-  const keyDefinition = KEY_ALGORITHMS[id];
-  if (!keyDefinition || keyDefinition.purpose !== "signature") {
-    throw new TypeError(`Majik Key registry does not classify ${id} as a signature algorithm`);
-  }
-
-  return Object.freeze({
-    id,
+): SignatureHandler {
+  return new MajikSignatureHandler({
+    keyId,
     name,
-    standard: keyDefinition.standard,
-    status: keyDefinition.status,
-    publicKeyLength: primitive.lengths.publicKey,
-    secretKeyLength: primitive.lengths.secretKey,
-    signatureLength: primitive.lengths.signature,
-    sign: (message: Uint8Array, secretKey: Uint8Array) => {
-      assertLength(secretKey, primitive.lengths.secretKey, `${id} secret key`);
-      return Uint8Array.from(primitive.sign(message, secretKey));
+    sizes: {
+      publicKey: primitive.lengths.publicKey,
+      privateKey: primitive.lengths.secretKey,
+      signature: primitive.lengths.signature,
     },
-    verify: (
-      signature: Uint8Array,
-      message: Uint8Array,
-      publicKey: Uint8Array,
-    ) => {
-      assertLength(publicKey, primitive.lengths.publicKey, `${id} public key`);
-      assertLength(signature, primitive.lengths.signature, `${id} signature`);
-      return primitive.verify(signature, message, publicKey);
-    },
+    sign: ({ message, privateKey }) =>
+      primitive.sign(message, privateKey),
+    verify: ({ message, signature, publicKey }) =>
+      primitive.verify(signature, message, publicKey),
   });
 }
 
-function assertLength(
-  bytes: Uint8Array,
-  expected: number,
-  field: string,
-): void {
-  if (!(bytes instanceof Uint8Array) || bytes.byteLength !== expected) {
-    throw new TypeError(
-      `${field} must be ${expected} bytes${bytes instanceof Uint8Array ? `; received ${bytes.byteLength}` : ""}`,
-    );
-  }
-}
-
-function ed25519Adapter(): SignatureAlgorithm {
-  const id = KeyId.ED25519;
-  const keyDefinition = KEY_ALGORITHMS[id];
-
-  return Object.freeze({
-    id,
+function ed25519Adapter(): SignatureHandler {
+  return new MajikSignatureHandler({
+    keyId: KeyId.ED25519,
     name: "Ed25519",
-    standard: keyDefinition.standard,
-    status: keyDefinition.status,
-    publicKeyLength: 32,
-    secretKeyLength: 64,
-    signatureLength: 64,
-    sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array {
-      assertLength(secretKey, 64, "classic:ed25519 secret key");
-      return ed25519.sign(secretKey, message);
+    sizes: {
+      publicKey: 32,
+      privateKey: 64,
+      signature: 64,
     },
-    verify(
-      signature: Uint8Array,
-      message: Uint8Array,
-      publicKey: Uint8Array,
-    ): boolean {
-      assertLength(publicKey, 32, "classic:ed25519 public key");
-      assertLength(signature, 64, "classic:ed25519 signature");
-      return ed25519.verify(publicKey, message, signature);
-    },
+    sign: ({ message, privateKey }) =>
+      ed25519.sign(privateKey, message),
+    verify: ({ message, signature, publicKey }) =>
+      ed25519.verify(publicKey, message, signature),
   });
 }
 
-const ALGORITHMS: readonly SignatureAlgorithm[] = Object.freeze([
+const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   ed25519Adapter(),
   nobleAdapter(KeyId.ML_DSA_44, "ML-DSA-44", ml_dsa44),
   nobleAdapter(KeyId.ML_DSA_65, "ML-DSA-65", ml_dsa65),
@@ -162,8 +120,8 @@ const ALGORITHMS: readonly SignatureAlgorithm[] = Object.freeze([
   nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3)", falcon1024),
 ]);
 
-const BY_ID: ReadonlyMap<MajikKeyId, SignatureAlgorithm> = new Map(
-  ALGORITHMS.map((algorithm) => [algorithm.id, algorithm]),
+const BY_ID: ReadonlyMap<MajikKeyId, SignatureHandler> = new Map(
+  ALGORITHMS.map((handler) => [handler.keyId, handler]),
 );
 
 /** Default signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
@@ -173,14 +131,14 @@ export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze
 ]);
 
 /** All signature primitives implemented by this package, including experimental entries. */
-export function knownSignatureAlgorithms(): readonly SignatureAlgorithm[] {
+export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
   return ALGORITHMS;
 }
 
 /** Resolve one algorithm, rejecting unknown, reserved, unsupported, or non-signature identifiers. */
 export function getSignatureAlgorithm(
   id: string,
-): SignatureAlgorithm | undefined {
+): SignatureHandler | undefined {
   const definition = KEY_ALGORITHMS[id as MajikKeyId];
   if (
     !definition ||
@@ -197,22 +155,24 @@ export function getSignatureAlgorithm(
  * Resolve and canonicalize a requested algorithm set.
  *
  * The set is non-empty, duplicate-free, restricted to signature-purpose IDs,
- * and deterministically ordered by code point. This does not silently append
- * a fallback algorithm: callers get exactly the policy they requested.
+ * and deterministically ordered by code point. No fallback algorithm is ever
+ * silently added to a caller's explicit policy.
  */
 export function resolveSignatureAlgorithms(
   requested: readonly string[] = DEFAULT_SIGNATURE_ALGORITHMS,
-): readonly SignatureAlgorithm[] {
+): readonly SignatureHandler[] {
   if (!Array.isArray(requested) || requested.length === 0) {
     throw new TypeError("At least one signature algorithm must be selected");
   }
 
   const seen = new Set<string>();
-  const resolved: SignatureAlgorithm[] = [];
+  const resolved: SignatureHandler[] = [];
 
   for (const id of requested) {
     if (typeof id !== "string" || seen.has(id)) {
-      throw new TypeError(`Signature algorithms must be unique strings; invalid or duplicate id: ${String(id)}`);
+      throw new TypeError(
+        `Signature algorithms must be unique strings; invalid or duplicate id: ${String(id)}`,
+      );
     }
     seen.add(id);
 
@@ -221,29 +181,39 @@ export function resolveSignatureAlgorithms(
       throw new TypeError(`Unknown Majik Key algorithm: ${id}`);
     }
     if (definition.purpose !== "signature") {
-      throw new TypeError(`${id} is a ${definition.purpose} key, not a signature algorithm`);
+      throw new TypeError(
+        `${id} is a ${definition.purpose} key, not a signature algorithm`,
+      );
     }
     if (definition.status === "reserved" || definition.status === "unsupported") {
-      throw new TypeError(`${id} is ${definition.status} and cannot be used for signing`);
+      throw new TypeError(
+        `${id} is ${definition.status} and cannot be used for signing`,
+      );
     }
     if (!definition.implemented) {
-      throw new TypeError(`${id} is registered by Majik Key but not implemented`);
+      throw new TypeError(
+        `${id} is registered by Majik Key but not implemented`,
+      );
     }
 
-    const adapter = BY_ID.get(id as MajikKeyId);
-    if (!adapter) {
-      throw new TypeError(`${id} is not implemented by Majik Signature`);
+    const handler = BY_ID.get(id as MajikKeyId);
+    if (!handler) {
+      throw new TypeError(
+        `${id} is not implemented by Majik Signature`,
+      );
     }
-    resolved.push(adapter);
+    resolved.push(handler);
   }
 
-  resolved.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  resolved.sort((a, b) =>
+    a.keyId < b.keyId ? -1 : a.keyId > b.keyId ? 1 : 0,
+  );
   return Object.freeze(resolved);
 }
 
-/** Canonical, sorted algorithm IDs represented by a resolved signature set. */
+/** Canonical, sorted algorithm IDs represented by a resolved handler set. */
 export function signatureAlgorithmIds(
-  algorithms: readonly SignatureAlgorithm[],
+  handlers: readonly SignatureHandler[],
 ): readonly MajikKeyId[] {
-  return Object.freeze(algorithms.map((algorithm) => algorithm.id));
+  return Object.freeze(handlers.map((handler) => handler.keyId));
 }
