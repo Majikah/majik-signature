@@ -172,7 +172,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
   }
   if (
-    decodeBase64
+    decodeBase64(
       value.payload.tsa.signerFingerprint,
       "tsa.payload.tsa.signerFingerprint",
     ).byteLength !== 32
@@ -180,8 +180,11 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     throw new TypeError("tsa.payload.tsa.signerFingerprint must encode a 32-byte fingerprint");
   }
 
-  const digest = MajikHash.fromJSON(value.payload.digest);
-  const scope = digest.scope;
+  const scope = value.payload.digest.scope;
+  const digest = MajikHash.fromJSON({
+    alg: value.payload.digest.alg,
+    hash: value.payload.digest.hash,
+  });
   if (scope !== undefined && scope !== "content" && scope !== "signature") {
     throw new TypeError("tsa.payload.scope must be content or signature");
   }
