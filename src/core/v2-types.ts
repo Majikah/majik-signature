@@ -9,6 +9,7 @@
 import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { HashEntry, HashAlgorithmId } from "./majik-hash.js";
 import type { TSADigestScope } from "./types.js";
+import type { VerificationResultV2 } from "./majik-signature-v2.js";
 
 /** Public key material associated with one registered signature algorithm. */
 export interface SignerKeyEntry {
