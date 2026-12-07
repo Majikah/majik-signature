@@ -35,7 +35,7 @@ import {
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
 import { MajikSignatureValidator } from "./validator.js";
 import { MAX_TSA_SIGNATURE_NESTING } from "./constants.js";
-import type { MajikSignatureJSON } from "./types.js";
+import type { MajikSignatureJSON, MajikTSAPayload, TSADigestScope } from "./types.js";
 import type {
   ExpectedSignerV2,
   MajikSignatureV2JSON,
@@ -76,9 +76,11 @@ export interface VerificationResultV2 {
 
 interface InternalTimestampV2 {
   version: 2;
+  payloadVersion: 1 | 2;
   id: string;
   payload: {
     digest: MajikHash;
+    scope?: TSADigestScope;
     nonce: string;
     timestamp: string;
     tsa: {
@@ -166,12 +168,14 @@ function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
   );
   return {
     version: 2,
+    payloadVersion: 1,
     id: value.id,
     payload: {
       digest: MajikHash.fromLegacyBase64(
         digest.value,
         HASH_ALGORITHM_ID.SHA_256,
       ).toJSON(),
+      ...(digest.scope !== undefined ? { scope: digest.scope as TSADigestScope } : {}),
       nonce: value.payload.nonce,
       timestamp: value.payload.timestamp,
       tsa: {
@@ -224,9 +228,13 @@ function signatureToCborModel(value: MajikSignatureV2JSON): Record<string, unkno
       ? {
           tsa: {
             version: 2,
+            payloadVersion: value.tsa.payloadVersion,
             id: value.tsa.id,
             payload: {
               digest: hashJsonToCbor(value.tsa.payload.digest),
+              ...(value.tsa.payload.scope !== undefined
+                ? { scope: value.tsa.payload.scope }
+                : {}),
               nonce: decodeBase64(value.tsa.payload.nonce, "tsa.payload.nonce"),
               timestamp: value.tsa.payload.timestamp,
               tsa: {
@@ -275,9 +283,13 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     }
     tsa = {
       version: 2,
+      payloadVersion: value.tsa.payloadVersion as 1 | 2,
       id: String(value.tsa.id),
       payload: {
         digest: hashCborToJson(value.tsa.payload.digest),
+        ...(value.tsa.payload.scope !== undefined
+          ? { scope: value.tsa.payload.scope as TSADigestScope }
+          : {}),
         nonce: encodeUtf8Base64(value.tsa.payload.nonce as Uint8Array),
         timestamp: String(value.tsa.payload.timestamp),
         tsa: {
@@ -358,9 +370,13 @@ export class MajikSignatureV2 {
     this.#tsa = data.tsa
       ? {
           version: 2,
+          payloadVersion: data.tsa.payloadVersion,
           id: data.tsa.id,
           payload: {
             digest: MajikHash.fromJSON(data.tsa.payload.digest),
+            ...(data.tsa.payload.scope !== undefined
+              ? { scope: data.tsa.payload.scope }
+              : {}),
             nonce: data.tsa.payload.nonce,
             timestamp: data.tsa.payload.timestamp,
             tsa: { ...data.tsa.payload.tsa },
@@ -411,9 +427,13 @@ export class MajikSignatureV2 {
         ? {
             tsa: {
               version: 2,
+              payloadVersion: this.#tsa.payloadVersion,
               id: this.#tsa.id,
               payload: {
                 digest: this.#tsa.payload.digest.toJSON(),
+                ...(this.#tsa.payload.scope !== undefined
+                  ? { scope: this.#tsa.payload.scope }
+                  : {}),
                 nonce: this.#tsa.payload.nonce,
                 timestamp: this.#tsa.payload.timestamp,
                 tsa: { ...this.#tsa.payload.tsa },
