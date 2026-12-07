@@ -300,7 +300,7 @@ export class MajikSignatureMapV2 {
       );
     }
     validateTimestamp(parsed.createdAt);
-    return new MajikSignatureMapV2(parsed as MjksMapV2JSON);
+    return new MajikSignatureMapV2(parsed as unknown as MjksMapV2JSON);
   }
 
   /** Normalize a legacy logical schema-v1 manifest into the v2 runtime model. */
@@ -502,10 +502,10 @@ export class MajikSignatureMapV2 {
           );
         }
         return {
-          path: entry.path,
+          path: entry.path as string,
           contentHash: hash,
-          ...(entry.size !== undefined ? { size: entry.size } : {}),
-          ...(entry.mimeType !== undefined ? { mimeType: entry.mimeType } : {}),
+          ...(entry.size !== undefined ? { size: entry.size as number } : {}),
+          ...(entry.mimeType !== undefined ? { mimeType: entry.mimeType as string } : {}),
           envelope,
         };
       });
