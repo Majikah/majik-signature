@@ -31,6 +31,8 @@ import {
   buildTSACanonicalBytes,
 } from "./core/payload.js";
 import { hashContent, bytesToBase64, base64ToBytes } from "./core/hash.js";
+import { MajikHash, HASH_ALGORITHM_ID } from "./core/majik-hash.js";
+
 import { hashSource } from "./core/streaming/index.js";
 import type {
   StreamingByteSource,
@@ -155,15 +157,15 @@ export class MajikSignature {
   private readonly _signerId: MajikKeyFingerprint;
   private readonly _signerEdPublicKey: string;
   private readonly _signerMlDsaPublicKey: string;
-  private readonly _contentHash: string;
+  private readonly _contentHash: MajikHash;
   private readonly _contentType?: string;
   private readonly _timestamp: ISODateString;
   private readonly _edSignature: ED25519Signature;
   private readonly _mlDsaSignature: MLDSA87Signature;
-  private readonly _allowlistHash?: string;
+  private readonly _allowlistHash?: MajikHash;
   private readonly _validUntil?: ISODateString;
-  private readonly _versionChainHash?: string;
-  private readonly _sessionContextHash?: string;
+  private readonly _versionChainHash?: MajikHash;
+  private readonly _sessionContextHash?: MajikHash;
   private _tsa?: MajikTimestamp;
 
   private constructor(data: MajikSignatureJSON) {
@@ -171,15 +173,24 @@ export class MajikSignature {
     this._signerId = data.signerId;
     this._signerEdPublicKey = data.signerEdPublicKey;
     this._signerMlDsaPublicKey = data.signerMlDsaPublicKey;
-    this._contentHash = data.contentHash;
+    this._contentHash = MajikHash.fromLegacyBase64(
+      data.contentHash,
+      HASH_ALGORITHM_ID.SHA_256,
+    );
     this._contentType = data.contentType;
     this._timestamp = data.timestamp;
     this._edSignature = data.edSignature;
     this._mlDsaSignature = data.mlDsaSignature;
-    this._allowlistHash = data.allowlistHash;
+    this._allowlistHash = data.allowlistHash
+      ? MajikHash.fromLegacyBase64(data.allowlistHash, HASH_ALGORITHM_ID.SHA_256)
+      : undefined;
     this._validUntil = data.validUntil;
-    this._versionChainHash = data.versionChainHash;
-    this._sessionContextHash = data.sessionContextHash;
+    this._versionChainHash = data.versionChainHash
+      ? MajikHash.fromLegacyBase64(data.versionChainHash, HASH_ALGORITHM_ID.SHA_256)
+      : undefined;
+    this._sessionContextHash = data.sessionContextHash
+      ? MajikHash.fromLegacyBase64(data.sessionContextHash, HASH_ALGORITHM_ID.SHA_256)
+      : undefined;
     this._tsa = data.tsa;
   }
 
@@ -203,6 +214,10 @@ export class MajikSignature {
   }
   /** Canonical Base64 SHA-256 digest of the signed content bytes. */
   get contentHash(): string {
+    return this._contentHash.toBase64();
+  }
+  /** Immutable digest value object for new integrations. */
+  get contentHashValue(): MajikHash {
     return this._contentHash;
   }
   /** Optional advisory content type included in the signed canonical payload. */
@@ -228,6 +243,10 @@ export class MajikSignature {
    * Undefined on all other signers and on pre-allowlist signatures.
    */
   get allowlistHash(): string | undefined {
+    return this._allowlistHash?.toBase64();
+  }
+  /** Immutable allowlist commitment, when present. */
+  get allowlistHashValue(): MajikHash | undefined {
     return this._allowlistHash;
   }
 
@@ -242,11 +261,19 @@ export class MajikSignature {
 
   /** Optional signed commitment to the revision-chain prefix current when this signer signed. */
   get versionChainHash(): string | undefined {
+    return this._versionChainHash?.toBase64();
+  }
+  /** Immutable revision-chain commitment, when present. */
+  get versionChainHashValue(): MajikHash | undefined {
     return this._versionChainHash;
   }
 
   /** Signed commitment to the SignRoom session, challenge, and policy. */
   get sessionContextHash(): string | undefined {
+    return this._sessionContextHash?.toBase64();
+  }
+  /** Immutable SignRoom session-context commitment, when present. */
+  get sessionContextHashValue(): MajikHash | undefined {
     return this._sessionContextHash;
   }
 
@@ -877,7 +904,7 @@ export class MajikSignature {
       signerId: this._signerId,
       signerEdPublicKey: this._signerEdPublicKey,
       signerMlDsaPublicKey: this._signerMlDsaPublicKey,
-      contentHash: this._contentHash,
+      contentHash: this._contentHash.toBase64(),
       timestamp: this._timestamp,
       edSignature: this._edSignature,
       mlDsaSignature: this._mlDsaSignature,
@@ -885,17 +912,17 @@ export class MajikSignature {
         ? { contentType: this._contentType }
         : {}),
       ...(this._allowlistHash !== undefined
-        ? { allowlistHash: this._allowlistHash }
+        ? { allowlistHash: this._allowlistHash.toBase64() }
         : {}),
       ...(this._validUntil !== undefined
         ? { validUntil: this._validUntil }
         : {}),
       ...(this._tsa !== undefined ? { tsa: this._tsa } : {}),
       ...(this._versionChainHash !== undefined
-        ? { versionChainHash: this._versionChainHash }
+        ? { versionChainHash: this._versionChainHash.toBase64() }
         : {}),
       ...(this._sessionContextHash !== undefined
-        ? { sessionContextHash: this._sessionContextHash }
+        ? { sessionContextHash: this._sessionContextHash.toBase64() }
         : {}),
     };
   }
@@ -2447,7 +2474,7 @@ export class MajikSignature {
     return {
       digest: {
         algorithm: "SHA-256",
-        value: this._contentHash,
+        value: this._contentHash.toBase64(),
       },
     };
   }
@@ -2474,7 +2501,7 @@ export class MajikSignature {
         ? bytesToBase64(
             hashContent(buildSignatureAttestationBytes(this.toJSON())),
           )
-        : this._contentHash;
+        : this._contentHash.toBase64();
 
     if (tsa.payload.digest.value !== expectedDigest)
       throw new MajikSignatureError(
@@ -2681,7 +2708,7 @@ export class MajikSignature {
     return {
       v: this._version,
       signerId: this._signerId,
-      contentHash: this._contentHash,
+      contentHash: this._contentHash.toBase64(),
       contentType: this._contentType,
       timestamp: this._timestamp,
       edSignature: this._edSignature,
