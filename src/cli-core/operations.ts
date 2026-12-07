@@ -34,6 +34,7 @@ import { MajikSignature } from "../majik-signature.js";
 import { MajikSignatureEnvelope } from "../core/envelope.js";
 
 import { MajikSignatureMap } from "../core/mjksmap.js";
+import { MajikSignatureEnvelopeV2 } from "../core/majik-signature-envelope-v2.js";
 import { DEFAULT_SIGNATURE_ALGORITHMS } from "../core/signature-algorithms.js";
 import type { ExpectedSignerV2 } from "../core/v2-types.js";
 
@@ -1572,8 +1573,130 @@ async function verifyMapFolder(
 }
 
 /** Execute CLI verification and return per-file signer results and an aggregate summary. */
+async function verifyV2File(
+  inputPath: string,
+  options: VerifyCliOptions,
+  trustedKey?: MajikKey,
+): Promise<CliResult> {
+  if (options.mapPath || options.order.length > 0) {
+    throw new Error(
+      "CLI v2 verification currently supports single embedded or detached files; v2 map verification and signing-order verification are not wired into this CLI operation yet.",
+    );
+  }
+
+  const file = await readBlob(inputPath);
+  const expectedEnvelope = options.detachedPath
+    ? await MajikSignatureEnvelopeV2.fromMJKSIG(
+        await readBlob(resolveCliPath(options.detachedPath)),
+      )
+    : (await MajikSignature.extractEnvelopeV2(file, {
+        mimeType: mimeTypeForPath(inputPath),
+      })).envelope;
+
+  if (!expectedEnvelope) {
+    return result(
+      "verify",
+      {
+        input: inputPath,
+        detached: options.detachedPath,
+        schemaVersion: 2,
+        verdict: "unsigned",
+        signatures: [],
+        reason: "No embedded v2 or migrated signature envelope was found.",
+      },
+      false,
+      "File is unsigned.",
+    );
+  }
+
+  let expectedSigners: ExpectedSignerV2[] | undefined;
+  if (trustedKey) {
+    const trustedRecord = expectedEnvelope.signatures.find(
+      (entry) => entry.signerId === trustedKey.fingerprint,
+    );
+    if (!trustedRecord) {
+      return result(
+        "verify",
+        {
+          input: inputPath,
+          detached: options.detachedPath,
+          schemaVersion: 2,
+          verdict: "invalid",
+          signatures: [],
+          reason: "The supplied trusted key does not identify a signer in the envelope.",
+        },
+        false,
+        "Trusted signer was not found.",
+      );
+    }
+    expectedSigners = [
+      MajikSignature.expectedSignerFromKeyV2(
+        trustedKey,
+        trustedRecord.keys.map((entry) => entry.id),
+      ),
+    ];
+  }
+
+  const verification = options.detachedPath
+    ? await MajikSignature.verifyFileDetachedV2(
+        file,
+        expectedEnvelope,
+        {
+          mimeType: mimeTypeForPath(inputPath),
+          expectedSigners,
+          allowEmbeddedSigners: Boolean(trustedKey),
+        },
+      )
+    : await MajikSignature.verifyFileV2(file, {
+        mimeType: mimeTypeForPath(inputPath),
+        expectedSigners,
+        allowEmbeddedSigners: Boolean(trustedKey),
+      });
+
+  const allIdentityTrusted =
+    verification.results.length > 0 &&
+    verification.results.every((entry) => entry.keySource === "caller");
+  return result(
+    "verify",
+    {
+      input: inputPath,
+      detached: options.detachedPath,
+      schemaVersion: 2,
+      verdict: verification.valid ? "valid" : "invalid",
+      valid: verification.valid,
+      trusted: allIdentityTrusted,
+      algorithms: verification.envelope?.alg ?? [],
+      signatures: verification.results,
+      allowlistIntegrity: verification.allowlistIntegrity,
+      versionChainIntegrity: verification.versionChainIntegrity,
+      sealIntegrity: verification.sealIntegrity,
+      sealed: verification.envelope?.isSealed ?? false,
+      reason: verification.reason,
+    },
+    verification.valid,
+    verification.valid
+      ? allIdentityTrusted
+        ? "V2 signature verification passed with trusted signer keys."
+        : "V2 cryptographic verification passed; one or more signer identities rely on embedded keys."
+      : "V2 signature verification failed.",
+  );
+}
+
 export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
   const inputPath = resolveCliPath(options.input);
+
+  if (options.schemaVersion === 2) {
+    const kind = await getPathKind(inputPath);
+    assertFolder(kind, "file");
+    const trustedKey = options.keyPath
+      ? await loadMajikKey(options.keyPath)
+      : undefined;
+    try {
+      return await verifyV2File(inputPath, options, trustedKey);
+    } finally {
+      if (trustedKey?.isUnlocked) lockKey(trustedKey);
+    }
+  }
 
   const kind = await getPathKind(inputPath);
 
