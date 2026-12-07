@@ -12,6 +12,8 @@ export { MajikSignature } from "./majik-signature.js";
 export type * from "./core/types.js";
 export type * from "./core/v2-types.js";
 export { MajikSignatureV2 } from "./core/majik-signature-v2.js";
+export { MajikSignatureEnvelopeV2 } from "./core/majik-signature-envelope-v2.js";
+export type { SealVerificationV2 } from "./core/majik-signature-envelope-v2.js";
 export type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
 /** Public file-handler and file-embedding option/result contracts. */
 export type * from "./core/embed/types.js";
