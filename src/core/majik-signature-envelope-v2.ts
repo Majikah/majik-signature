@@ -14,6 +14,7 @@ import {
   type MajikHashJSON,
 } from "./majik-hash.js";
 import { MajikSignatureV2 } from "./majik-signature-v2.js";
+import { resolveSignatureAlgorithms } from "./signature-algorithms.js";
 import { encodeCBOR, decodeCBOR } from "./cbor/index.js";
 import { bytesToBase64, base64ToBytes } from "./hash.js";
 import { MAJIK_SEAL_DOMAIN } from "./constants.js";
@@ -510,6 +511,15 @@ export class MajikSignatureEnvelopeV2 {
       }
     }
 
+    if (seal) {
+      if (!signatures.some((signature) => signature.signerId === seal!.sealedBy)) {
+        throw new TypeError("The recorded sealer must be one of the envelope signers");
+      }
+      if (allowlistSignerId && seal.sealedBy !== allowlistSignerId) {
+        throw new TypeError("Only the allowlist issuer may seal a restricted envelope");
+      }
+    }
+
     const fileVersions = input.fileVersions === undefined
       ? []
       : Array.isArray(input.fileVersions)
@@ -521,6 +531,16 @@ export class MajikSignatureEnvelopeV2 {
       : Array.isArray(input.chainAnchors)
         ? input.chainAnchors.map((entry, index) => parseAnchor(entry, index))
         : (() => { throw new TypeError("chainAnchors must be an array"); })();
+
+    if (chainAnchors.length > 0 && !seal) {
+      throw new TypeError("Chain anchors require a sealed envelope");
+    }
+    if (new Set(chainAnchors.map((anchor) => anchor.id)).size !== chainAnchors.length) {
+      throw new TypeError("Chain anchor IDs must be unique");
+    }
+    if (seal && chainAnchors.some((anchor) => !anchor.digest.equals(seal!.hash))) {
+      throw new TypeError("Every chain anchor must reference the current envelope seal");
+    }
 
     const envelope = new MajikSignatureEnvelopeV2({
       signatures,
