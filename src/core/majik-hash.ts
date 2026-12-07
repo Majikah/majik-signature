@@ -7,12 +7,15 @@
  * digests. CBOR uses the same algorithm ID and a native byte string.
  */
 
-import { sha256 } from "@noble/hashes/sha2.js";
-import { sha3_512 } from "@noble/hashes/sha3.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+import { sha3_256, sha3_512 } from "@noble/hashes/sha3.js";
 
 /** Stable, namespaced identifiers for registered digest algorithms. */
 export const HASH_ALGORITHM_ID = {
   SHA_256: "hash:sha-256",
+  SHA_384: "hash:sha-384",
+  SHA_512: "hash:sha-512",
+  SHA3_256: "hash:sha3-256",
   SHA3_512: "hash:sha3-512",
 } as const;
 
@@ -65,6 +68,27 @@ const REGISTRY: Readonly<Record<HashAlgorithmId, HashAlgorithmDefinition>> = {
     digestLengthBytes: 32,
     digest: (input) => sha256(input),
     create: () => sha256.create(),
+  },
+  [HASH_ALGORITHM_ID.SHA_384]: {
+    id: HASH_ALGORITHM_ID.SHA_384,
+    name: "SHA-384",
+    digestLengthBytes: 48,
+    digest: (input) => sha384(input),
+    create: () => sha384.create(),
+  },
+  [HASH_ALGORITHM_ID.SHA_512]: {
+    id: HASH_ALGORITHM_ID.SHA_512,
+    name: "SHA-512",
+    digestLengthBytes: 64,
+    digest: (input) => sha512(input),
+    create: () => sha512.create(),
+  },
+  [HASH_ALGORITHM_ID.SHA3_256]: {
+    id: HASH_ALGORITHM_ID.SHA3_256,
+    name: "SHA3-256",
+    digestLengthBytes: 32,
+    digest: (input) => sha3_256(input),
+    create: () => sha3_256.create(),
   },
   [HASH_ALGORITHM_ID.SHA3_512]: {
     id: HASH_ALGORITHM_ID.SHA3_512,
