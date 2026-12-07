@@ -82,6 +82,9 @@ export interface FileVersionV2 {
   message?: string;
 }
 
+/** Input for appending a new v2 revision; the wire hashVersion is set by the builder. */
+export type FileVersionV2Input = Omit<FileVersionV2, "hashVersion">;
+
 /** Algorithm-agile integrity seal for a complete v2 envelope. */
 export interface EnvelopeSealV2 {
   hash: HashEntry;
