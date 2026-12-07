@@ -162,6 +162,7 @@ function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
 
   const legacySignature = MajikSignatureV2.fromLegacyJSON(
     value.signature as unknown as MajikSignatureJSON,
+    depth + 1,
   );
   return {
     version: 2,
@@ -649,11 +650,11 @@ export class MajikSignatureV2 {
       ...(data.sessionContextHash
         ? { sessionContextHash: MajikHash.fromJSON(data.sessionContextHash).toJSON() }
         : {}),
-    });
+    }, depth);
   }
 
   /** Normalize a validated v1 record into the v2 schema without re-signing. */
-  static fromLegacyJSON(input: MajikSignatureJSON): MajikSignatureV2 {
+  static fromLegacyJSON(input: MajikSignatureJSON, depth = 0): MajikSignatureV2 {
     MajikSignatureValidator.validateJSON(input);
     return MajikSignatureV2.fromJSON({
       version: 2,
@@ -698,8 +699,8 @@ export class MajikSignatureV2 {
             ).toJSON(),
           }
         : {}),
-      ...(input.tsa ? { tsa: legacyTimestampToV2(input.tsa) } : {}),
-    });
+      ...(input.tsa ? { tsa: legacyTimestampToV2(input.tsa, depth) } : {}),
+    }, depth);
   }
 
   toCBOR(): Uint8Array {
