@@ -209,9 +209,17 @@ and its compact Ed25519-only DCT proof. It needs its own format revision and
 capacity/compatibility review before it can adopt a v2 full envelope without
 changing its on-image wire contract.
 
-The CLI command surface still calls the v1 SDK methods and v1 MJKSMAP model.
-It needs an explicit algorithm/hash selection contract and v2 serialization
-support for embedded, detached, folder, map, and cosign flows.
+The CLI now exposes opt-in `--v2` single-file embedded and detached signing,
+plus `verify --v2`. Signing accepts repeatable `--algorithm` values and an
+optional `--hash-algorithm`; v2 allowlists are built with the selected
+signature-key profile. CLI verification distinguishes caller-pinned signer
+keys from signatures checked only against embedded public keys.
+
+The CLI v2 path is intentionally limited to single-file embedded and detached
+modes. Folder signing, MJKSMAP creation/verification/cosign, v2 signing-order
+verification, and consuming v2 TSA tokens from the CLI remain to be migrated.
+The legacy folder/map/cosign workflows continue using the v1 SDK methods and
+v1 MJKSMAP model.
 
 The SignRoom/session-specific file APIs and CLI TSA-token consumption also
 remain v1 integrations. The low-level v2 timestamp issuance, attachment, and
