@@ -146,6 +146,35 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(migrated.verifySeal().valid).toBe(true);
   });
 
+  it("emits and reads the v2 MJKSIG container while retaining v1-container migration", async () => {
+    const signature = await MajikSignatureV2.sign("MJKSIG v2 container", key, {
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+    });
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSeal(key.fingerprint, STAMP);
+
+    const bytes = envelope.toMJKSIGBytes();
+    expect(bytes[6]).toBe(2);
+    const parsed = await MajikSignatureEnvelopeV2.fromMJKSIG(bytes);
+    expect(parsed.verifySeal().valid).toBe(true);
+    expect(parsed.signatures[0].contentHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
+
+    const blobParsed = await MajikSignatureEnvelopeV2.fromMJKSIG(envelope.toMJKSIG());
+    expect(blobParsed.verifySeal().valid).toBe(true);
+
+    const legacy = await MajikSignature.sign("legacy MJKSIG CBOR schema", key);
+    const legacyEnvelope = MajikSignatureEnvelope.empty()
+      .withSignature(legacy.toJSON())
+      .withSeal(key.fingerprint, STAMP);
+    const migrated = await MajikSignatureEnvelopeV2.fromMJKSIG(
+      legacyEnvelope.toMJKSIGBytes(),
+    );
+    expect(migrated.signatures[0].payloadVersion).toBe(1);
+    expect(migrated.seal?.payloadVersion).toBe(1);
+    expect(migrated.verifySeal().valid).toBe(true);
+  });
+
   it("anchors only a matching seal digest", async () => {
     const signature = await MajikSignatureV2.sign("anchor target", key);
     const sealed = MajikSignatureEnvelopeV2.empty()
