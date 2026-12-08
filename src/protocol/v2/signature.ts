@@ -57,6 +57,8 @@ import type {
   MajikSignatureCompactV2JSON,
 } from "./types.js";
 import { MajikSignatureValidator } from "../v1/validator.js";
+import { HashValidator } from "../../core/hash/validator.js";
+import { SignatureValidator } from "../../core/signature/validator.js";
 
 export interface SignOptionsV2 {
   /** Selected Majik Key signature IDs; defaults to Ed25519 + ML-DSA-87. */
@@ -1351,18 +1353,11 @@ export class MajikSignatureRecordV2 {
           "Each v2 key entry must contain a KeyId and Base64 publicKey",
         );
       }
-      const handler = resolveSignatureAlgorithms([entry.id])[0];
-      const publicKey = decodeBase64(
+      SignatureValidator.validatePublicKey(
+        entry.id,
         entry.publicKey,
         `keys[${entry.id}].publicKey`,
       );
-      assertByteLength(
-        publicKey,
-        handler.sizes.publicKey,
-        `keys[${entry.id}].publicKey`,
-      );
-      if (handler.keyId !== entry.id)
-        throw new TypeError("KeyId/handler mismatch");
     }
     for (const entry of signatures) {
       if (
@@ -1374,14 +1369,9 @@ export class MajikSignatureRecordV2 {
           "Each v2 signature entry must contain a KeyId and Base64 signature",
         );
       }
-      const handler = resolveSignatureAlgorithms([entry.alg])[0];
-      const raw = decodeBase64(
+      SignatureValidator.validateSignature(
+        entry.alg,
         entry.signature,
-        `signatures[${entry.alg}].signature`,
-      );
-      assertByteLength(
-        raw,
-        handler.sizes.signature,
         `signatures[${entry.alg}].signature`,
       );
     }
@@ -1621,8 +1611,7 @@ export class MajikSignatureRecordV2 {
       signature instanceof MajikSignatureRecordV2
         ? signature
         : MajikSignatureRecordV2.fromJSON(signature);
-    const recomputed = MajikHash.digest(bytes, record.#contentHash.alg);
-    if (!recomputed.equals(record.#contentHash)) {
+    if (!HashValidator.verify(bytes, record.#contentHash.toJSON())) {
       return record.#invalid("Content hash does not match");
     }
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
@@ -1643,7 +1632,8 @@ export class MajikSignatureRecordV2 {
       ...options.streaming,
       algorithm: record.#contentHash.alg,
     });
-    if (!streamed.hash || !streamed.hash.equals(record.#contentHash)) {
+    if (!streamed.hash ||
+        !HashValidator.matchesBytes(streamed.hash.toBytes(), record.#contentHash.toJSON())) {
       return record.#invalid("Streamed content hash does not match");
     }
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
@@ -1748,16 +1738,17 @@ export class MajikSignatureRecordV2 {
     }
 
     for (const signatureEntry of record.#signatures) {
-      const handler = resolveSignatureAlgorithms([signatureEntry.alg])[0];
       const keyEntry = record.#keys.find(
         (entry) => entry.id === signatureEntry.alg,
       )!;
-      const valid = await handler.verify({
+      const valid = await SignatureValidator.verify({
+        keyId: signatureEntry.alg,
         message: payload,
-        signature: decodeBase64(signatureEntry.signature, "signature"),
-        publicKey: decodeBase64(keyEntry.publicKey, "publicKey"),
+        signature: signatureEntry.signature,
+        publicKey: keyEntry.publicKey,
       });
       if (!valid) {
+        const handler = resolveSignatureAlgorithms([signatureEntry.alg])[0];
         return record.#invalid(`Invalid ${handler.name} signature`);
       }
     }

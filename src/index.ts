@@ -96,7 +96,7 @@ export {
   bytesToBase64,
   base64ToBytes,
 } from "./core/hash/index.js";
-export { MajikHash, HASH_ALGORITHM_ID, HASH_HANDLER_REGISTRY, HashHandlerRegistry, MajikHashHandler } from "./core/hash/index.js";
+export { MajikHash, HASH_ALGORITHM_ID, HASH_HANDLER_REGISTRY, HashHandlerRegistry, MajikHashHandler, HashValidator } from "./core/hash/index.js";
 export {
   DEFAULT_SIGNATURE_ALGORITHMS,
   knownSignatureAlgorithms,
@@ -106,6 +106,7 @@ export {
   MajikSignatureHandler,
   SignatureHandlerRegistry,
   SIGNATURE_HANDLER_REGISTRY,
+  SignatureValidator,
 } from "./core/signature/index.js";
 export type {
   SignatureAlgorithm,

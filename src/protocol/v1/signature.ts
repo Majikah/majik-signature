@@ -31,6 +31,8 @@ import {
   buildTSACanonicalBytes,
 } from "../../core/payload.js";
 import { hashContent, bytesToBase64, base64ToBytes } from "../../core/hash/index.js";
+import { HashValidator } from "../../core/hash/validator.js";
+import { HASH_ALGORITHM_ID } from "../../core/hash/registry.js";
 import { MajikHash, HASH_ALGORITHM_ID } from "../../core/hash/majik-hash.js";
 
 import { hashSource } from "../../core/hash/streaming/index.js";
@@ -581,8 +583,9 @@ export class MajikSignatureRecordV1 {
         );
       }
 
-      const recomputedHash = bytesToBase64(digest);
-      if (recomputedHash !== env.contentHash) return invalid();
+      if (!HashValidator.matchesBase64(digest, HASH_ALGORITHM_ID.SHA_256, env.contentHash, "contentHash")) {
+        return invalid();
+      }
 
       const payload = buildSigningPayload({
         signerId: env.signerId,
@@ -806,19 +809,9 @@ export class MajikSignatureRecordV1 {
       return invalid("Expected content hash must be a base64 SHA-256 digest");
     }
     try {
-      const digestBytes = base64ToBytes(expectedContentHash);
-      if (
-        digestBytes.length !== 32 ||
-        bytesToBase64(digestBytes) !== expectedContentHash
-      ) {
-        return invalid(
-          "Expected content hash is not a canonical SHA-256 digest",
-        );
-      }
+      HashValidator.validateBase64(expectedContentHash, HASH_ALGORITHM_ID.SHA_256, "expectedContentHash");
     } catch {
-      return invalid(
-        "Expected content hash is not a valid base64 SHA-256 digest",
-      );
+      return invalid("Expected content hash is not a canonical Base64 SHA-256 digest");
     }
 
     if (env.contentHash !== expectedContentHash) {
