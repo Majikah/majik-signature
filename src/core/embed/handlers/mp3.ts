@@ -23,6 +23,7 @@ export class Mp3Handler implements FormatHandler {
   readonly name = "MP3";
   readonly supportedMimeTypes = ["audio/mpeg", "audio/mp3"] as const;
 
+  /** Detect MPEG audio from a MIME hint, ID3 header, or MPEG frame sync. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType === "audio/mpeg" || mimeType === "audio/mp3") return true;
     // ID3 header
@@ -39,6 +40,7 @@ export class Mp3Handler implements FormatHandler {
     return false;
   }
 
+  /** Store signature JSON in the dedicated ID3v2 TXXX user-text frame. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
 
@@ -59,6 +61,7 @@ export class Mp3Handler implements FormatHandler {
     }
   }
 
+  /** Read the Majik TXXX value from an ID3v2 tag, or return null when absent. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     if (bytes.length < 10) return null;
@@ -81,6 +84,7 @@ export class Mp3Handler implements FormatHandler {
     }
   }
 
+  /** Remove only the Majik TXXX frame and preserve other ID3 frames and audio bytes. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     if (bytes.length < 10) return bytes;
@@ -115,6 +119,7 @@ export class Mp3Handler implements FormatHandler {
 
   // ─── ID3v2 Helpers ──────────────────────────────────────────────────────────
 
+  /** Decode a four-byte ID3 syncsafe integer at the supplied byte offset. */
   private _readSyncsafeInt(bytes: Uint8Array, offset: number): number {
     return (
       ((bytes[offset] & 0x7f) << 21) |
@@ -124,6 +129,7 @@ export class Mp3Handler implements FormatHandler {
     );
   }
 
+  /** Encode a non-negative integer using the ID3 four-byte syncsafe representation. */
   private _writeSyncsafeInt(value: number): Uint8Array {
     return new Uint8Array([
       (value >> 21) & 0x7f,
@@ -133,6 +139,7 @@ export class Mp3Handler implements FormatHandler {
     ]);
   }
 
+  /** Parse ID3v2 frame headers and retain each frame's raw serialized bytes. */
   private _parseID3v2Frames(
     bytes: Uint8Array,
   ): Array<{ id: string; data: Uint8Array; raw: Uint8Array }> {
@@ -167,6 +174,7 @@ export class Mp3Handler implements FormatHandler {
     return frames;
   }
 
+  /** Encode a UTF-8 TXXX user-text frame with the supplied description and value. */
   private _buildTXXXFrame(description: string, value: string): Uint8Array {
     const encoding = new Uint8Array([0x03]); // UTF-8
     const desc = textEncode(description);
@@ -186,6 +194,7 @@ export class Mp3Handler implements FormatHandler {
     return concatBytes(frameId, frameSize, frameFlags, frameData);
   }
 
+  /** Decode a TXXX frame into its description/value pair when structurally valid. */
   private _readTXXXFrame(
     data: Uint8Array,
   ): { description: string; value: string } | null {
@@ -202,10 +211,12 @@ export class Mp3Handler implements FormatHandler {
     }
   }
 
+  /** Build an ID3v2.3 header around the supplied serialized frames. */
   private _buildID3v2Header(framesData: Uint8Array): Uint8Array {
     return this._buildID3v2HeaderFromFrames(framesData);
   }
 
+  /** Build an ID3v2.3 tag header with the size derived from its frame payload. */
   private _buildID3v2HeaderFromFrames(framesData: Uint8Array): Uint8Array {
     const id3 = textEncode("ID3");
     const version = new Uint8Array([0x03, 0x00]); // ID3v2.3
@@ -214,6 +225,7 @@ export class Mp3Handler implements FormatHandler {
     return concatBytes(id3, version, flags, size, framesData);
   }
 
+  /** Insert a serialized frame into an existing ID3v2 tag and rebuild its header. */
   private _injectFrame(bytes: Uint8Array, frame: Uint8Array): Uint8Array {
     const tagSize = this._readSyncsafeInt(bytes, 6);
     const tagEnd = 10 + tagSize;

@@ -36,6 +36,7 @@ export class MsixHandler implements FormatHandler {
 
   readonly supportedMimeTypes = MSIX_MIME_TYPES as unknown as readonly string[];
 
+  /** Detect MSIX/AppX packages and apply package-specific format checks. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     /*
      * First make sure this is actually a ZIP-based container.
@@ -93,6 +94,7 @@ export class MsixHandler implements FormatHandler {
    *
    * Use detached signatures / MJKS Maps instead.
    */
+  /** MSIX embedding is intentionally unsupported; callers should use a detached envelope. */
   async embed(_bytes: Uint8Array, _signatureJson: string): Promise<Uint8Array> {
     throw new Error(
       "MsixHandler does not support embedded signatures. " +
@@ -105,6 +107,7 @@ export class MsixHandler implements FormatHandler {
    * No embedded Majik Signature is extracted from MSIX packages because
    * this handler does not write one.
    */
+  /** MSIX does not currently expose embedded Majik metadata; always returns null. */
   async extract(_bytes: Uint8Array): Promise<string | null> {
     return null;
   }
@@ -116,10 +119,12 @@ export class MsixHandler implements FormatHandler {
    *
    * The exact bytes on disk are the bytes that get hashed/signed.
    */
+  /** MSIX files are returned unchanged because this handler does not embed metadata. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     return bytes;
   }
 
+  /** Check for the ZIP local-file-header marker used by MSIX packages. */
   private _isZip(bytes: Uint8Array): boolean {
     return (
       bytes.length >= 4 &&

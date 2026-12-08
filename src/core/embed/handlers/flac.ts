@@ -16,6 +16,7 @@ import { concatBytes, textDecode, textEncode } from "../utils.js";
 const FLAC_MAGIC = textEncode("fLaC");
 const APPLICATION_ID = textEncode("MAJK"); // 4-byte custom Application ID
 
+/** FLAC metadata block identifiers used when reading and writing application metadata. */
 enum FlacBlockType {
   STREAMINFO = 0,
   PADDING = 1,
@@ -26,6 +27,7 @@ enum FlacBlockType {
   PICTURE = 6,
 }
 
+/** Parsed FLAC metadata block, retaining its decoded fields and original bytes. */
 interface MetadataBlock {
   isLast: boolean;
   type: number;
@@ -38,6 +40,7 @@ export class FlacHandler implements FormatHandler {
   readonly name = "FLAC";
   readonly supportedMimeTypes = ["audio/flac", "audio/x-flac"] as const;
 
+  /** Detect FLAC using its optional MIME hint or the native fLaC marker. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType === "audio/flac" || mimeType === "audio/x-flac") return true;
     if (bytes.length < 4) return false;
@@ -49,6 +52,7 @@ export class FlacHandler implements FormatHandler {
     );
   }
 
+  /** Embed the signature JSON in a FLAC APPLICATION metadata block with the MAJK identifier. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
     const { blocks, audioData } = this._parseMetadata(clean);
@@ -73,6 +77,7 @@ export class FlacHandler implements FormatHandler {
     return concatBytes(FLAC_MAGIC, ...updatedBlocks, sigBlock, audioData);
   }
 
+  /** Extract the first MAJK APPLICATION payload, or null when absent or malformed. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
 
@@ -103,6 +108,7 @@ export class FlacHandler implements FormatHandler {
     }
   }
 
+  /** Remove MAJK APPLICATION blocks while preserving unrelated metadata and audio bytes. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
 
@@ -142,6 +148,7 @@ export class FlacHandler implements FormatHandler {
 
   // ─── Helpers ─────────────────────────────────────────────────────────────
 
+  /** Parse FLAC metadata blocks and return the remaining audio stream and byte offset. */
   private _parseMetadata(bytes: Uint8Array): {
     blocks: MetadataBlock[];
     audioData: Uint8Array;
@@ -186,6 +193,7 @@ export class FlacHandler implements FormatHandler {
     return { blocks, audioData, endOffset: offset };
   }
 
+  /** Encode one FLAC metadata block, including its last-block flag and 24-bit length. */
   private _buildMetadataBlock(
     type: number,
     data: Uint8Array,
@@ -203,6 +211,7 @@ export class FlacHandler implements FormatHandler {
     return concatBytes(header, data);
   }
 
+  /** Check the expected audio-data length and its initial FLAC frame sync when present. */
   private _validateAudioStream(
     audioData: Uint8Array,
     expectedAudioBytes: number,

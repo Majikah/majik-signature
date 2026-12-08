@@ -37,6 +37,7 @@ export class Mp4Handler implements FormatHandler {
     "video/m4v",
   ] as const;
 
+  /** Detect ISO Base Media/MP4 input from its MIME hint or top-level box types. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (this.supportedMimeTypes.includes(mimeType as any)) return true;
     if (bytes.length < 12) return false;
@@ -46,6 +47,7 @@ export class Mp4Handler implements FormatHandler {
     return false;
   }
 
+  /** Embed signature JSON in the movie's moov/udta metadata, with trailer fallback when needed. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
     const majkBox = this._buildBox(MP4_BOX_TYPE, textEncode(signatureJson));
@@ -114,6 +116,7 @@ export class Mp4Handler implements FormatHandler {
     return concatBytes(...parts, topTrailing);
   }
 
+  /** Extract the Majik metadata box or fallback trailer from an MP4 file. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     try {
@@ -149,6 +152,7 @@ export class Mp4Handler implements FormatHandler {
     }
   }
 
+  /** Remove the Majik metadata box and recognized fallback trailer while preserving other boxes. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     try {
@@ -213,6 +217,7 @@ export class Mp4Handler implements FormatHandler {
 
   // ─── Box Parser ─────────────────────────────────────────────────────────────
 
+  /** Parse ISO BMFF boxes in the specified byte range, retaining opaque trailing bytes. */
   private _parseBoxes(
     bytes: Uint8Array,
     start: number,
@@ -252,6 +257,7 @@ export class Mp4Handler implements FormatHandler {
     return { boxes, trailing };
   }
 
+  /** Serialize an ISO BMFF box with an eight-byte header and its payload. */
   private _buildBox(type: string, data: Uint8Array): Uint8Array {
     const size = 8 + data.length;
     return concatBytes(writeUint32BE(size), textEncode(type), data);
