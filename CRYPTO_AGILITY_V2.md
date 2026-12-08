@@ -142,9 +142,9 @@ not the same thing as the application-level signature/envelope schema version.
 
 `MajikSignatureEmbedV2` reuses the existing format handlers for embedded and
 detached files while keeping the v1 and v2 envelope models separate. The
-public `MajikSignature` facade exposes `signFileV2()`,
-`signFileDetachedV2()`, `verifyFileV2()`, `verifyFileDetachedV2()`,
-`extractEnvelopeV2()`, `sealFileV2()`, and `expectedSignerFromKeyV2()`.
+the unsuffixed root `MajikSignature` facade delegates to V2. Use
+`MajikSignature.v1` or `MajikSignature.v2` for explicit version-specific
+handler calls; the root does not expose suffixes such as `signFileV2()`.
 
 The embedded transport uses the existing `MJKSIG:CBOR:2:` marker and
 version-2 CBOR payload. Parsing normalizes older unprefixed JSON and
@@ -157,6 +157,45 @@ cryptographic consistency but does not establish an externally trusted signer
 identity. Applications that require identity authentication must supply
 `expectedSigners` or another trusted key source.
 
+## V2 envelope policy
+
+New V2 envelopes carry one versioned `policy` object. Its schema version is
+independent of the signature protocol version and groups related rules under
+one issuer-controlled commitment:
+
+```ts
+policy: {
+  version: 1,
+  issuerSignerId: issuer.fingerprint,
+  signers: { mode: "open" },
+  algorithms: { mode: "issuer" },
+}
+```
+
+`signers` controls who may append signatures. Use `mode: "open"` when signer
+admission is governed by the application's trust model, or `mode: "allowlist"`
+with `allowedSigners` to pin signer fingerprints and their public-key sets.
+
+`algorithms` controls the cryptographic profile. The default is
+`mode: "issuer"`, which requires every succeeding signer to use the exact
+algorithm set selected by the issuer. Use `mode: "allowlist"` with
+`allowedAlgorithms` to permit any non-empty subset of registered algorithms,
+or `mode: "open"` when later signers may select any registered profile.
+
+The issuer selects its own algorithm set through `SignFileV2Options.algorithms`.
+Leaving it undefined uses Ed25519 + ML-DSA-87. Passing one algorithm, such as
+`[KeyId.ML_DSA_87]`, signs with only that algorithm.
+
+The first signature carries one `policyHash` over the complete policy and the
+issuer's selected algorithm set. The policy cannot be replaced after the first
+signature. JSON, CBOR, envelope seals, file verification, and SignRoom
+verification all process the same policy object and expose one
+`policyIntegrity` result.
+
+Older V2 envelopes that contained a standalone signer allowlist are normalized
+as read-only policy schema version 0. Their original `allowlistHash` payloads
+are still verified. New V2 envelopes write schema version 1 and the unified
+`policy` property.
 ## V2 batch manifests
 
 `MajikSignatureMapV2` introduces logical MJKSMAP schema version 2. Each entry
@@ -228,12 +267,20 @@ The v2 session APIs are additive and use the v2 envelope, hash, and TSA models.
 Each version implements the same instance-level `ProtocolHandler` operation names:
 `sign`, `signStream`, `verify`, `verifyStream`, `fromJSON`,
 `expectedSignerFromKey`, `signFile`, `signFileDetached`, `verifyFile`,
-`verifyFileDetached`, `sealFile`, and `signTSA`.
+`verifyFileDetached`, `sealFile`, and `signTSA`. Operations use named input
+objects (for example, `sign({ content, key, options })`) so new fields can be
+added without changing positional argument order. Deprecated positional
+overloads remain available on concrete handlers for existing callers.
 
 The contract is generic over each protocol's file type, record and input types,
 signer identity, options, verification result, and timestamp model. This keeps
 the call surface consistent without pretending that v1 and v2 wire records or
 trust models are interchangeable.
+
+The V2 record also provides `toCompact()`, `fromCompact()`, and
+`verifyCompact()`. Compact records preserve algorithm and digest descriptors,
+plus all signed commitments, but omit public keys. Resolve the exact public-key
+set from a trusted source before rehydrating or verifying compact data.
 
 `MajikSignature.v1` and `MajikSignature.v2` are handler instances. Root
 `MajikSignature` methods are unsuffixed and delegate to `v2`; explicit
