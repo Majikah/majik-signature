@@ -127,7 +127,7 @@ import type {
 } from "../src/cli-core/types";
 
 import { getTestKey } from "./helpers/crypto";
-import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 import { MajikSignatureEnvelope, MajikSignatureMap } from "../src/protocol/v1/index.js";
 
 // ============================================================================

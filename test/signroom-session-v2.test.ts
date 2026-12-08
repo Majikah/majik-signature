@@ -3,7 +3,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
 
-import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 import { buildSessionContextHashV2 } from "../src/core/session-context.js";
 import {
   bytesToBase64,

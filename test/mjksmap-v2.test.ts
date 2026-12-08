@@ -3,9 +3,9 @@ import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 
-import { MajikSignatureMapV2 } from "../src/protocol/v2/mjksmap-v2.js";
+import { MajikSignatureMapV2 } from "../src/protocol/v2/mjksmap.js";
 import { MajikSignatureV2 } from "../src/protocol/v2/handler.js";
-import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 
 import {
   bytesToBase64,

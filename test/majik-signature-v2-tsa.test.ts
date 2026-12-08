@@ -3,7 +3,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
+import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
 
 const TSA_ID = "tsa.majikah.solutions";
