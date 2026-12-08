@@ -1012,10 +1012,14 @@ export class MajikSignatureEnvelopeV2 {
     return MajikSignatureEnvelopeV2.fromJSON({
       version: 2,
       alg: derivedAlg,
-      ...(allowlist ? { allowlist } : {}),
-      ...(input.allowlistSignerId
-        ? { allowlistSignerId: input.allowlistSignerId }
-        : {}),
+      ...(allowlist ? {
+        policy: {
+          version: 0 as const,
+          issuerSignerId: input.allowlistSignerId!,
+          signers: { mode: "allowlist" as const, allowedSigners: allowlist },
+          algorithms: { mode: "open" as const },
+        },
+      } : {}),
       signatures: signatures.map((signature) => signature.toJSON()),
       ...(seal ? { seal } : {}),
       ...(chainAnchors ? { chainAnchors } : {}),
@@ -1027,14 +1031,7 @@ export class MajikSignatureEnvelopeV2 {
     return {
       version: 2,
       alg: [...this.alg],
-      ...(this.#allowlist
-        ? { allowlist: this.#allowlist.map(copySigner) }
-        : {}),
-      ...(this.#allowlistSignerId
-        ? { allowlistSignerId: this.#allowlistSignerId }
-        : {}),
-      ...(this.#algorithmPolicy ? { algorithmPolicy: canonicalAlgorithmPolicy(this.#algorithmPolicy) } : {}),
-      ...(this.#algorithmPolicyIssuerId ? { algorithmPolicyIssuerId: this.#algorithmPolicyIssuerId } : {}),
+      ...(this.#policy ? { policy: canonicalEnvelopePolicy(this.#policy) } : {}),
       signatures: this.#signatures.map((signature) => signature.toJSON()),
       ...(this.#seal ? { seal: sealJSON(this.#seal) } : {}),
       ...(this.#chainAnchors.length > 0
@@ -1051,24 +1048,7 @@ export class MajikSignatureEnvelopeV2 {
     const cbor = {
       version: 2,
       alg: [...json.alg],
-      ...(json.allowlist
-        ? {
-            allowlist: json.allowlist.map((signer) => ({
-              signerId: canonicalBase64(signer.signerId, "allowlist.signerId"),
-              keys: signer.keys.map((entry) => ({
-                id: entry.id,
-                publicKey: canonicalBase64(entry.publicKey, "allowlist.publicKey"),
-              })),
-            })),
-          }
-        : {}),
-      ...(json.allowlistSignerId
-        ? { allowlistSignerId: canonicalBase64(json.allowlistSignerId, "allowlistSignerId") }
-        : {}),
-      ...(json.algorithmPolicy ? { algorithmPolicy: json.algorithmPolicy } : {}),
-      ...(json.algorithmPolicyIssuerId
-        ? { algorithmPolicyIssuerId: canonicalBase64(json.algorithmPolicyIssuerId, "algorithmPolicyIssuerId") }
-        : {}),
+      ...(json.policy ? { policy: policyToCBOR(json.policy) } : {}),
       signatures: json.signatures.map((signature) => decodeCBOR(
         MajikSignatureRecordV2.fromJSON(signature).toCBOR(),
       )),
@@ -1163,12 +1143,11 @@ export class MajikSignatureEnvelopeV2 {
       ...(value.allowlistSignerId instanceof Uint8Array
         ? { allowlistSignerId: bytesToBase64(value.allowlistSignerId) }
         : {}),
-      ...(value.algorithmPolicy
-        ? { algorithmPolicy: value.algorithmPolicy as EnvelopeAlgorithmPolicyV2 }
-        : {}),
+      ...(value.algorithmPolicy ? { algorithmPolicy: value.algorithmPolicy } : {}),
       ...(value.algorithmPolicyIssuerId instanceof Uint8Array
         ? { algorithmPolicyIssuerId: bytesToBase64(value.algorithmPolicyIssuerId) }
         : {}),
+      ...(value.policy ? { policy: policyFromCBOR(value.policy) } : {}),
       signatures,
       ...(seal ? { seal } : {}),
       ...(chainAnchors ? { chainAnchors } : {}),
@@ -1385,10 +1364,11 @@ export class MajikSignatureEnvelopeV2 {
     validTimestamp(timestamp, "seal.timestamp");
     canonicalBase64(sealedBy, "seal.sealedBy");
     if (
-      this.#allowlistSignerId !== undefined &&
-      this.#allowlistSignerId !== sealedBy
+      this.#policy &&
+      (this.#policy.signers.mode === "allowlist" || this.#policy.algorithms.mode !== "open") &&
+      this.#policy.issuerSignerId !== sealedBy
     ) {
-      throw new Error("Only the allowlist issuer may seal a restricted envelope");
+      throw new Error("Only the envelope policy issuer may seal a restricted envelope");
     }
     if (!this.#signatures.some((signature) => signature.signerId === sealedBy)) {
       throw new Error("The sealer must be one of the envelope's signers");
@@ -1711,14 +1691,7 @@ export class MajikSignatureEnvelopeV2 {
       signatures: [...this.#signatures]
         .sort((a, b) => compareText(a.signerId, b.signerId))
         .map((signature) => signature.toJSON()),
-      ...(this.#allowlist
-        ? { allowlist: this.#allowlist.map(copySigner) }
-        : {}),
-      ...(this.#allowlistSignerId
-        ? { allowlistSignerId: this.#allowlistSignerId }
-        : {}),
-      ...(this.#algorithmPolicy ? { algorithmPolicy: canonicalAlgorithmPolicy(this.#algorithmPolicy) } : {}),
-      ...(this.#algorithmPolicyIssuerId ? { algorithmPolicyIssuerId: this.#algorithmPolicyIssuerId } : {}),
+      ...(this.#policy ? { policy: canonicalEnvelopePolicy(this.#policy) } : {}),
       fileVersions: this.#fileVersions.map(fileVersionJSON),
     });
     const domain = new TextEncoder().encode(MAJIK_SEAL_V2_DOMAIN);
