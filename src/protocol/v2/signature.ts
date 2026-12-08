@@ -1336,6 +1336,14 @@ export class MajikSignatureRecordV2 {
   }
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
+  static isRecordInstance(value: unknown): value is MajikSignatureRecordV2 {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      #version in value
+    );
+  }
+
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
     if (
       !Number.isSafeInteger(depth) ||
@@ -1346,7 +1354,7 @@ export class MajikSignatureRecordV2 {
         "TSA signature nesting exceeds the supported maximum",
       );
     }
-    if (input instanceof MajikSignatureRecordV2) return input;
+    if (MajikSignatureRecordV2.isRecordInstance(input)) return input;
     if (
       !isRecord(input) ||
       input.version !== 2 ||
