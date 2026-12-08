@@ -97,8 +97,6 @@ export const MAX_TIMESTAMP_CHARS = 64;
 export const MAX_TSA_FIELD_CHARS = 256;
 /** Maximum registered signature algorithms permitted in one signer profile. */
 export const MAX_SIGNATURE_ALGORITHMS_PER_RECORD = 32;
-/** Maximum size of a directly supplied serialized signature record. */
-export const MAX_SIGNATURE_RECORD_JSON_BYTES = MAX_ENVELOPE_BYTES;
 /** Maximum per-signer records accepted in one multi-signature envelope. */
 export const MAX_SIGNATURES_PER_ENVELOPE = 1024;
 /** Maximum number of signer public-key entries accepted in an allowlist. */
@@ -205,6 +203,8 @@ export const MJKSMAP_DEFAULT_FILENAME = "signatures.mjksmap";
 // ─── Untrusted envelope parsing limits ──────────────────────────────────────
 /** Maximum serialized envelope/CBOR payload size accepted by the parser. */
 export const MAX_ENVELOPE_BYTES = 16 * 1024 * 1024;
+/** Maximum size of a directly supplied serialized signature record. */
+export const MAX_SIGNATURE_RECORD_JSON_BYTES = MAX_ENVELOPE_BYTES;
 /** Maximum serialized MJKSMAP binary payload (header excluded). */
 export const MAX_MJKSMAP_BYTES = 16 * 1024 * 1024;
 /**
