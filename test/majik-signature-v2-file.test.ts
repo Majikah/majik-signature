@@ -22,14 +22,17 @@ describe("MajikSignature v2 file workflows", () => {
     return MajikSignature.expectedSignerFromKey(signerKey, algorithms);
   }
 
-  it("signs and embeds v2 signatures using the existing format handlers", async () => {
+  it("signs and embeds v2 signatures using the unified envelope policy", async () => {
     const content = new Blob(
       ["Majik Signature v2 embedded file workflow"],
       { type: "text/plain" },
     );
-    const allowlist = [expectedSigner()];
+    const allowedSigners = [expectedSigner()];
     const signed = await MajikSignature.signFile(content, key, {
-      expectedSigners: allowlist,
+      policy: {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "issuer" },
+      },
       contentType: "text/plain",
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
@@ -39,29 +42,31 @@ describe("MajikSignature v2 file workflows", () => {
     expect(signed.envelope.fileVersions).toHaveLength(1);
     expect(signed.envelope.fileVersions[0].contentHash.alg)
       .toBe(HASH_ALGORITHM_ID.SHA3_512);
-    expect(signed.envelope.algorithmPolicy).toEqual({ mode: "issuer" });
+    expect(signed.envelope.policy?.version).toBe(1);
+    expect(signed.envelope.policy?.algorithms).toEqual({ mode: "issuer" });
 
     const verified = await MajikSignature.verifyFile(signed.blob, {
-      expectedSigners: allowlist,
+      expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
     expect(verified.results).toHaveLength(1);
     expect(verified.results[0].keySource).toBe("caller");
-    expect(verified.allowlistIntegrity.valid).toBe(true);
-    expect(verified.algorithmPolicyIntegrity.valid).toBe(true);
+    expect(verified.policyIntegrity.valid).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
   });
 
-  it("supports multiple signers, distinct algorithms, and per-signer revision commitments", async () => {
+  it("supports multiple signers with different algorithms under an explicit open algorithm rule", async () => {
     const content = new Blob(
       ["Majik Signature v2 multi-signer revision workflow"],
       { type: "text/plain" },
     );
-    const expectedSigners = [expectedSigner(), expectedSigner(secondKey, [KeyId.ML_DSA_87])];
+    const allowedSigners = [expectedSigner(), expectedSigner(secondKey, [KeyId.ML_DSA_87])];
 
     const first = await MajikSignature.signFile(content, key, {
-      expectedSigners,
-      algorithmPolicy: { mode: "open" },
+      policy: {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "open" },
+      },
       contentType: "text/plain",
     });
     const second = await MajikSignature.signFile(first.blob, secondKey, {
@@ -70,42 +75,45 @@ describe("MajikSignature v2 file workflows", () => {
     });
 
     expect(second.envelope.signatures).toHaveLength(2);
-    expect(second.envelope.algorithmPolicy).toEqual({ mode: "open" });
+    expect(second.envelope.policy?.algorithms).toEqual({ mode: "open" });
     expect(second.envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
     expect(second.envelope.fileVersions).toHaveLength(2);
 
     const verified = await MajikSignature.verifyFile(second.blob, {
-      expectedSigners,
+      expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
     expect(verified.results).toHaveLength(2);
     expect(verified.results.every((result) => result.valid)).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
-    expect(verified.allowlistIntegrity.valid).toBe(true);
+    expect(verified.policyIntegrity.valid).toBe(true);
   });
 
-  it("defaults to issuer-exact matching and permits explicitly allowlisted algorithm subsets", async () => {
+  it("defaults to issuer-exact matching and permits subsets of an explicit algorithm allowlist", async () => {
     const content = new Blob(["issuer algorithm rules"], { type: "text/plain" });
     const first = await MajikSignature.signFile(content, key, {
       contentType: "text/plain",
     });
 
-    expect(first.envelope.algorithmPolicy).toEqual({ mode: "issuer" });
+    expect(first.envelope.policy?.algorithms).toEqual({ mode: "issuer" });
     await expect(MajikSignature.signFile(first.blob, secondKey, {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     })).rejects.toThrow(/exact algorithm set/i);
 
+    const allowedSigners = [
+      expectedSigner(key, [KeyId.ML_DSA_87]),
+      expectedSigner(secondKey, [KeyId.ML_DSA_87]),
+    ];
     const allowlisted = await MajikSignature.signFile(content, key, {
       algorithms: [KeyId.ML_DSA_87],
-      algorithmPolicy: {
-        mode: "allowlist",
-        algorithms: [KeyId.ML_DSA_87],
+      policy: {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [KeyId.ML_DSA_87],
+        },
       },
-      expectedSigners: [
-        expectedSigner(key, [KeyId.ML_DSA_87]),
-        expectedSigner(secondKey, [KeyId.ML_DSA_87]),
-      ],
       contentType: "text/plain",
     });
     const appended = await MajikSignature.signFile(allowlisted.blob, secondKey, {
@@ -113,19 +121,16 @@ describe("MajikSignature v2 file workflows", () => {
       contentType: "text/plain",
     });
     expect(appended.envelope.signatures).toHaveLength(2);
-    expect(appended.envelope.algorithmPolicy).toEqual({
+    expect(appended.envelope.policy?.algorithms).toEqual({
       mode: "allowlist",
-      algorithms: [KeyId.ML_DSA_87],
+      allowedAlgorithms: [KeyId.ML_DSA_87],
     });
 
     const verified = await MajikSignature.verifyFile(appended.blob, {
-      expectedSigners: [
-        expectedSigner(key, [KeyId.ML_DSA_87]),
-        expectedSigner(secondKey, [KeyId.ML_DSA_87]),
-      ],
+      expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
-    expect(verified.algorithmPolicyIntegrity.valid).toBe(true);
+    expect(verified.policyIntegrity.valid).toBe(true);
   });
 
   it("reads a legacy embedded file and appends a v2 signer without re-signing v1", async () => {
