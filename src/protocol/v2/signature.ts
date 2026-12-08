@@ -7,22 +7,21 @@
  */
 
 import type { KeyId, MajikKey, MajikKeyFingerprint } from "@majikah/majik-key";
-import {
-  HASH_ALGORITHM_ID,
-  MajikHash,
-  type HashAlgorithmId,
-  type MajikHashJSON,
-} from "../../core/majik-hash.js";
+
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   resolveSignatureAlgorithms,
   type SignatureHandler,
   type SignatureByteLength,
-} from "../../core/signature-algorithms.js";
+} from "../../core/signature/index.js";
 import {
   base64ToBytes,
   bytesToBase64,
-} from "../../core/hash.js";
+  HASH_ALGORITHM_ID,
+  MajikHash,
+  type HashAlgorithmId,
+  type MajikHashJSON,
+} from "../../core/hash/index.js";
 import { hashSource } from "../../core/streaming/sha256-stream.js";
 import type {
   StreamingByteSource,
@@ -39,10 +38,16 @@ import {
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 import { MajikSignatureValidator } from "../../core/validator.js";
 import { MAX_TSA_SIGNATURE_NESTING } from "../../core/constants.js";
-import type { MajikSignatureJSON, MajikTimestamp, MajikTSAPayload, TSADigestScope } from "../v1/types.js";
+import type {
+  MajikSignatureJSON,
+  MajikTimestamp,
+  MajikTSAPayload,
+  TSADigestScope,
+} from "../v1/types.js";
 import type {
   ExpectedSignerV2,
-  MajikSignatureV2JSON,  MajikTimestampV2,
+  MajikSignatureV2JSON,
+  MajikTimestampV2,
   MajikTSARequestV2,
   MajikTSAPayloadV2,
   TSAVerificationResultV2,
@@ -134,18 +139,26 @@ function assertByteLength(
   constraint: SignatureByteLength,
   field: string,
 ): void {
-  const valid = typeof constraint === "number"
-    ? bytes.byteLength === constraint
-    : bytes.byteLength >= constraint.min && bytes.byteLength <= constraint.max;
+  const valid =
+    typeof constraint === "number"
+      ? bytes.byteLength === constraint
+      : bytes.byteLength >= constraint.min &&
+        bytes.byteLength <= constraint.max;
   if (!valid) {
-    const expected = typeof constraint === "number"
-      ? `${constraint} bytes`
-      : `${constraint.min}–${constraint.max} bytes`;
-    throw new TypeError(`${field} must be ${expected}; received ${bytes.byteLength} bytes`);
+    const expected =
+      typeof constraint === "number"
+        ? `${constraint} bytes`
+        : `${constraint.min}–${constraint.max} bytes`;
+    throw new TypeError(
+      `${field} must be ${expected}; received ${bytes.byteLength} bytes`,
+    );
   }
 }
 
-function validIsoTimestamp(value: unknown, field: string): asserts value is string {
+function validIsoTimestamp(
+  value: unknown,
+  field: string,
+): asserts value is string {
   if (
     typeof value !== "string" ||
     !Number.isFinite(Date.parse(value)) ||
@@ -156,16 +169,18 @@ function validIsoTimestamp(value: unknown, field: string): asserts value is stri
 }
 
 function parseTimestampV2(value: unknown): MajikTimestampV2 {
-  if (!isRecord(value) ||
-      value.version !== 2 ||
-      (value.payloadVersion !== 1 && value.payloadVersion !== 2) ||
-      typeof value.id !== "string" ||
-      value.id.trim().length === 0 ||
-      !isRecord(value.payload) ||
-      !isRecord(value.payload.tsa) ||
-      typeof value.payload.tsa.id !== "string" ||
-      typeof value.payload.tsa.signerFingerprint !== "string" ||
-      typeof value.payload.nonce !== "string") {
+  if (
+    !isRecord(value) ||
+    value.version !== 2 ||
+    (value.payloadVersion !== 1 && value.payloadVersion !== 2) ||
+    typeof value.id !== "string" ||
+    value.id.trim().length === 0 ||
+    !isRecord(value.payload) ||
+    !isRecord(value.payload.tsa) ||
+    typeof value.payload.tsa.id !== "string" ||
+    typeof value.payload.tsa.signerFingerprint !== "string" ||
+    typeof value.payload.nonce !== "string"
+  ) {
     throw new TypeError("V2 TSA record is malformed");
   }
 
@@ -173,7 +188,9 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     throw new TypeError("tsa.payload.digest must be a hash entry");
   }
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
-  if (decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32) {
+  if (
+    decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32
+  ) {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
   }
   if (
@@ -182,7 +199,9 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
       "tsa.payload.tsa.signerFingerprint",
     ).byteLength !== 32
   ) {
-    throw new TypeError("tsa.payload.tsa.signerFingerprint must encode a 32-byte fingerprint");
+    throw new TypeError(
+      "tsa.payload.tsa.signerFingerprint must encode a 32-byte fingerprint",
+    );
   }
 
   const scope = value.payload.digest.scope;
@@ -193,10 +212,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   if (scope !== undefined && scope !== "content" && scope !== "signature") {
     throw new TypeError("tsa.payload.scope must be content or signature");
   }
-  if (
-    value.payloadVersion === 1 &&
-    digest.alg !== HASH_ALGORITHM_ID.SHA_256
-  ) {
+  if (value.payloadVersion === 1 && digest.alg !== HASH_ALGORITHM_ID.SHA_256) {
     throw new TypeError("Migrated v1 TSA payloads must retain SHA-256");
   }
   if (!isRecord(value.signature) || value.signature.version !== 2) {
@@ -223,16 +239,26 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   };
 }
 
-function toLegacySignatureJSON(signature: MajikSignatureRecordV2): MajikSignatureJSON {
+function toLegacySignatureJSON(
+  signature: MajikSignatureRecordV2,
+): MajikSignatureJSON {
   if (signature.payloadVersion !== 1) {
-    throw new TypeError("Only migrated v1 signatures have a legacy payload representation");
+    throw new TypeError(
+      "Only migrated v1 signatures have a legacy payload representation",
+    );
   }
   const edKey = signature.keys.find((entry) => entry.id === "classic:ed25519");
   const mlKey = signature.keys.find((entry) => entry.id === "pq:ml-dsa-87");
-  const edSignature = signature.signatures.find((entry) => entry.alg === "classic:ed25519");
-  const mlSignature = signature.signatures.find((entry) => entry.alg === "pq:ml-dsa-87");
+  const edSignature = signature.signatures.find(
+    (entry) => entry.alg === "classic:ed25519",
+  );
+  const mlSignature = signature.signatures.find(
+    (entry) => entry.alg === "pq:ml-dsa-87",
+  );
   if (!edKey || !mlKey || !edSignature || !mlSignature) {
-    throw new TypeError("Migrated v1 signature is missing a legacy hybrid component");
+    throw new TypeError(
+      "Migrated v1 signature is missing a legacy hybrid component",
+    );
   }
   return {
     version: 1,
@@ -287,15 +313,27 @@ function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
     throw new TypeError("Legacy TSA record is malformed");
   }
   const digest = value.payload.digest;
-  if (!isRecord(digest) || digest.algorithm !== "SHA-256" || typeof digest.value !== "string") {
+  if (
+    !isRecord(digest) ||
+    digest.algorithm !== "SHA-256" ||
+    typeof digest.value !== "string"
+  ) {
     throw new TypeError("Legacy TSA digest must be SHA-256 Base64");
   }
   const tsa = value.payload.tsa;
-  if (!isRecord(tsa) || typeof tsa.id !== "string" || typeof tsa.signerFingerprint !== "string") {
+  if (
+    !isRecord(tsa) ||
+    typeof tsa.id !== "string" ||
+    typeof tsa.signerFingerprint !== "string"
+  ) {
     throw new TypeError("Legacy TSA identity is malformed");
   }
-  if (typeof value.id !== "string" || typeof value.payload.nonce !== "string" ||
-      typeof value.payload.timestamp !== "string" || !isRecord(value.signature)) {
+  if (
+    typeof value.id !== "string" ||
+    typeof value.payload.nonce !== "string" ||
+    typeof value.payload.timestamp !== "string" ||
+    !isRecord(value.signature)
+  ) {
     throw new TypeError("Legacy TSA record fields are malformed");
   }
 
@@ -313,7 +351,9 @@ function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
           digest.value,
           HASH_ALGORITHM_ID.SHA_256,
         ).toJSON(),
-        ...(digest.scope !== undefined ? { scope: digest.scope as TSADigestScope } : {}),
+        ...(digest.scope !== undefined
+          ? { scope: digest.scope as TSADigestScope }
+          : {}),
       },
       nonce: value.payload.nonce,
       timestamp: value.payload.timestamp,
@@ -337,7 +377,9 @@ function hashCborToJson(value: unknown): MajikHashJSON {
   return MajikHash.fromCBOR(value).toJSON();
 }
 
-function signatureToCborModel(value: MajikSignatureV2JSON): Record<string, unknown> {
+function signatureToCborModel(
+  value: MajikSignatureV2JSON,
+): Record<string, unknown> {
   return {
     version: 2,
     payloadVersion: value.payloadVersion,
@@ -347,7 +389,9 @@ function signatureToCborModel(value: MajikSignatureV2JSON): Record<string, unkno
       publicKey: decodeBase64(entry.publicKey, `keys[${entry.id}].publicKey`),
     })),
     contentHash: hashJsonToCbor(value.contentHash),
-    ...(value.contentType !== undefined ? { contentType: value.contentType } : {}),
+    ...(value.contentType !== undefined
+      ? { contentType: value.contentType }
+      : {}),
     timestamp: value.timestamp,
     signatures: value.signatures.map((entry) => ({
       alg: entry.alg,
@@ -395,12 +439,21 @@ function signatureToCborModel(value: MajikSignatureV2JSON): Record<string, unkno
 }
 
 function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
-  if (!isRecord(value) || value.version !== 2 || !Array.isArray(value.keys) ||
-      !Array.isArray(value.signatures) || !(value.signerId instanceof Uint8Array)) {
+  if (
+    !isRecord(value) ||
+    value.version !== 2 ||
+    !Array.isArray(value.keys) ||
+    !Array.isArray(value.signatures) ||
+    !(value.signerId instanceof Uint8Array)
+  ) {
     throw new TypeError("V2 CBOR signature record is malformed");
   }
   const keys = value.keys.map((entry, index) => {
-    if (!isRecord(entry) || typeof entry.id !== "string" || !(entry.publicKey instanceof Uint8Array)) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== "string" ||
+      !(entry.publicKey instanceof Uint8Array)
+    ) {
       throw new TypeError(`CBOR keys[${index}] is malformed`);
     }
     return {
@@ -409,7 +462,11 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     };
   });
   const signatures = value.signatures.map((entry, index) => {
-    if (!isRecord(entry) || typeof entry.alg !== "string" || !(entry.signature instanceof Uint8Array)) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.alg !== "string" ||
+      !(entry.signature instanceof Uint8Array)
+    ) {
       throw new TypeError(`CBOR signatures[${index}] is malformed`);
     }
     return {
@@ -419,8 +476,12 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
   });
   let tsa: MajikTimestampV2 | undefined;
   if (value.tsa !== undefined) {
-    if (!isRecord(value.tsa) || value.tsa.version !== 2 || !isRecord(value.tsa.payload) ||
-        !isRecord(value.tsa.payload.tsa)) {
+    if (
+      !isRecord(value.tsa) ||
+      value.tsa.version !== 2 ||
+      !isRecord(value.tsa.payload) ||
+      !isRecord(value.tsa.payload.tsa)
+    ) {
       throw new TypeError("CBOR TSA record is malformed");
     }
     tsa = {
@@ -453,13 +514,17 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     signerId: encodeUtf8Base64(value.signerId),
     keys,
     contentHash: hashCborToJson(value.contentHash),
-    ...(typeof value.contentType === "string" ? { contentType: value.contentType } : {}),
+    ...(typeof value.contentType === "string"
+      ? { contentType: value.contentType }
+      : {}),
     timestamp: String(value.timestamp),
     signatures,
     ...(value.allowlistHash !== undefined
       ? { allowlistHash: hashCborToJson(value.allowlistHash) }
       : {}),
-    ...(typeof value.validUntil === "string" ? { validUntil: value.validUntil } : {}),
+    ...(typeof value.validUntil === "string"
+      ? { validUntil: value.validUntil }
+      : {}),
     ...(value.versionChainHash !== undefined
       ? { versionChainHash: hashCborToJson(value.versionChainHash) }
       : {}),
@@ -496,15 +561,19 @@ export class MajikSignatureRecordV2 {
   private constructor(data: MajikSignatureV2JSON, depth = 0) {
     this.#payloadVersion = data.payloadVersion;
     this.#signerId = data.signerId;
-    this.#keys = Object.freeze(data.keys.map((entry) =>
-      Object.freeze({ id: entry.id, publicKey: entry.publicKey }),
-    ));
+    this.#keys = Object.freeze(
+      data.keys.map((entry) =>
+        Object.freeze({ id: entry.id, publicKey: entry.publicKey }),
+      ),
+    );
     this.#contentHash = MajikHash.fromJSON(data.contentHash);
     this.#contentType = data.contentType;
     this.#timestamp = data.timestamp;
-    this.#signatures = Object.freeze(data.signatures.map((entry) =>
-      Object.freeze({ alg: entry.alg, signature: entry.signature }),
-    ));
+    this.#signatures = Object.freeze(
+      data.signatures.map((entry) =>
+        Object.freeze({ alg: entry.alg, signature: entry.signature }),
+      ),
+    );
     this.#allowlistHash = data.allowlistHash
       ? MajikHash.fromJSON(data.allowlistHash)
       : undefined;
@@ -519,9 +588,14 @@ export class MajikSignatureRecordV2 {
       ? MajikHash.fromJSON(data.policyHash)
       : undefined;
     if (data.tsa) {
-      const tsaSignature = MajikSignatureRecordV2.fromJSON(data.tsa.signature, depth + 1);
+      const tsaSignature = MajikSignatureRecordV2.fromJSON(
+        data.tsa.signature,
+        depth + 1,
+      );
       if (tsaSignature.hasTSA) {
-        throw new TypeError("A TSA signing record must not contain a nested TSA token");
+        throw new TypeError(
+          "A TSA signing record must not contain a nested TSA token",
+        );
       }
       this.#tsa = {
         version: 2,
@@ -544,19 +618,45 @@ export class MajikSignatureRecordV2 {
     Object.freeze(this);
   }
 
-  get version(): 2 { return this.#version; }
-  get payloadVersion(): 1 | 2 { return this.#payloadVersion; }
-  get signerId(): MajikKeyFingerprint { return this.#signerId; }
-  get keys(): readonly SignerKeyEntry[] { return this.#keys; }
-  get contentHash(): MajikHash { return this.#contentHash; }
-  get contentType(): string | undefined { return this.#contentType; }
-  get timestamp(): string { return this.#timestamp; }
-  get signatures(): readonly SignatureEntry[] { return this.#signatures; }
-  get allowlistHash(): MajikHash | undefined { return this.#allowlistHash; }
-  get validUntil(): string | undefined { return this.#validUntil; }
-  get versionChainHash(): MajikHash | undefined { return this.#versionChainHash; }
-  get sessionContextHash(): MajikHash | undefined { return this.#sessionContextHash; }
-  get policyHash(): MajikHash | undefined { return this.#policyHash; }
+  get version(): 2 {
+    return this.#version;
+  }
+  get payloadVersion(): 1 | 2 {
+    return this.#payloadVersion;
+  }
+  get signerId(): MajikKeyFingerprint {
+    return this.#signerId;
+  }
+  get keys(): readonly SignerKeyEntry[] {
+    return this.#keys;
+  }
+  get contentHash(): MajikHash {
+    return this.#contentHash;
+  }
+  get contentType(): string | undefined {
+    return this.#contentType;
+  }
+  get timestamp(): string {
+    return this.#timestamp;
+  }
+  get signatures(): readonly SignatureEntry[] {
+    return this.#signatures;
+  }
+  get allowlistHash(): MajikHash | undefined {
+    return this.#allowlistHash;
+  }
+  get validUntil(): string | undefined {
+    return this.#validUntil;
+  }
+  get versionChainHash(): MajikHash | undefined {
+    return this.#versionChainHash;
+  }
+  get sessionContextHash(): MajikHash | undefined {
+    return this.#sessionContextHash;
+  }
+  get policyHash(): MajikHash | undefined {
+    return this.#policyHash;
+  }
 
   /** Optional v2 or migrated v1 TSA record; presence alone does not establish trust. */
   get tsa(): MajikTimestampV2 | undefined {
@@ -599,12 +699,13 @@ export class MajikSignatureRecordV2 {
       throw new TypeError("TSA digest scope must be content or signature");
     }
 
-    const digest = scope === "content"
-      ? this.#contentHash
-      : MajikHash.digest(
-          buildSignatureAttestationBytesV2(this.toJSON()),
-          signatureDigestAlgorithm,
-        );
+    const digest =
+      scope === "content"
+        ? this.#contentHash
+        : MajikHash.digest(
+            buildSignatureAttestationBytesV2(this.toJSON()),
+            signatureDigestAlgorithm,
+          );
     return {
       digest: {
         ...digest.toJSON(),
@@ -628,7 +729,8 @@ export class MajikSignatureRecordV2 {
     const parsed = parseTimestampV2(timestamp);
     if (
       parsed.payloadVersion === 1 &&
-      (parsed.payload.digest.scope === "signature" || this.#contentHash.alg !== HASH_ALGORITHM_ID.SHA_256)
+      (parsed.payload.digest.scope === "signature" ||
+        this.#contentHash.alg !== HASH_ALGORITHM_ID.SHA_256)
     ) {
       throw new TypeError(
         "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",
@@ -658,7 +760,11 @@ export class MajikSignatureRecordV2 {
     trustedTsaSigner?: ExpectedSignerV2,
   ): Promise<TSAVerificationResultV2> {
     if (!this.#tsa) {
-      return { valid: false, trusted: false, reason: "No TSA token is attached" };
+      return {
+        valid: false,
+        trusted: false,
+        reason: "No TSA token is attached",
+      };
     }
 
     const timestamp = this.#tsa;
@@ -676,7 +782,8 @@ export class MajikSignatureRecordV2 {
             ? { scope: timestamp.payload.scope }
             : {}),
         },
-        reason: "TSA identity fingerprint does not match the embedded TSA signer",
+        reason:
+          "TSA identity fingerprint does not match the embedded TSA signer",
       };
     }
 
@@ -688,20 +795,22 @@ export class MajikSignatureRecordV2 {
         if (timestamp.payload.digest.alg !== HASH_ALGORITHM_ID.SHA_256) {
           throw new TypeError("Migrated v1 TSA records must retain SHA-256");
         }
-        expectedDigest = scope === "signature"
-          ? MajikHash.digest(
-              buildSignatureAttestationBytes(toLegacySignatureJSON(this)),
-              HASH_ALGORITHM_ID.SHA_256,
-            )
-          : this.#contentHash;
+        expectedDigest =
+          scope === "signature"
+            ? MajikHash.digest(
+                buildSignatureAttestationBytes(toLegacySignatureJSON(this)),
+                HASH_ALGORITHM_ID.SHA_256,
+              )
+            : this.#contentHash;
         canonicalBytes = buildTSACanonicalBytes(legacyTsaPayload(timestamp));
       } else {
-        expectedDigest = scope === "signature"
-          ? MajikHash.digest(
-              buildSignatureAttestationBytesV2(this.toJSON()),
-              timestamp.payload.digest.alg,
-            )
-          : this.#contentHash;
+        expectedDigest =
+          scope === "signature"
+            ? MajikHash.digest(
+                buildSignatureAttestationBytesV2(this.toJSON()),
+                timestamp.payload.digest.alg,
+              )
+            : this.#contentHash;
         const payload: MajikTSAPayloadV2 = {
           digest: {
             ...timestamp.payload.digest.toJSON(),
@@ -728,7 +837,10 @@ export class MajikSignatureRecordV2 {
             ? { scope: timestamp.payload.scope }
             : {}),
         },
-        reason: error instanceof Error ? error.message : "TSA digest validation failed",
+        reason:
+          error instanceof Error
+            ? error.message
+            : "TSA digest validation failed",
       };
     }
 
@@ -745,9 +857,10 @@ export class MajikSignatureRecordV2 {
             ? { scope: timestamp.payload.scope }
             : {}),
         },
-        reason: timestamp.payload.scope === "signature"
-          ? "TSA digest does not match the canonical signature attestation"
-          : "TSA digest does not match the signed content hash",
+        reason:
+          timestamp.payload.scope === "signature"
+            ? "TSA digest does not match the canonical signature attestation"
+            : "TSA digest does not match the signed content hash",
       };
     }
 
@@ -790,20 +903,24 @@ export class MajikSignatureRecordV2 {
       signerId: this.#signerId,
       keys: this.#keys.map((entry) => ({ ...entry })),
       contentHash: this.#contentHash.toJSON(),
-      ...(this.#contentType !== undefined ? { contentType: this.#contentType } : {}),
+      ...(this.#contentType !== undefined
+        ? { contentType: this.#contentType }
+        : {}),
       timestamp: this.#timestamp,
       signatures: this.#signatures.map((entry) => ({ ...entry })),
-      ...(this.#allowlistHash ? { allowlistHash: this.#allowlistHash.toJSON() } : {}),
-      ...(this.#validUntil !== undefined ? { validUntil: this.#validUntil } : {}),
+      ...(this.#allowlistHash
+        ? { allowlistHash: this.#allowlistHash.toJSON() }
+        : {}),
+      ...(this.#validUntil !== undefined
+        ? { validUntil: this.#validUntil }
+        : {}),
       ...(this.#versionChainHash
         ? { versionChainHash: this.#versionChainHash.toJSON() }
         : {}),
       ...(this.#sessionContextHash
         ? { sessionContextHash: this.#sessionContextHash.toJSON() }
         : {}),
-      ...(this.#policyHash
-        ? { policyHash: this.#policyHash.toJSON() }
-        : {}),
+      ...(this.#policyHash ? { policyHash: this.#policyHash.toJSON() } : {}),
       ...(this.#tsa
         ? {
             tsa: {
@@ -835,13 +952,23 @@ export class MajikSignatureRecordV2 {
       payloadVersion: this.#payloadVersion,
       signerId: this.#signerId,
       contentHash: this.#contentHash.toJSON(),
-      ...(this.#contentType !== undefined ? { contentType: this.#contentType } : {}),
+      ...(this.#contentType !== undefined
+        ? { contentType: this.#contentType }
+        : {}),
       timestamp: this.#timestamp,
       signatures: this.#signatures.map((entry) => ({ ...entry })),
-      ...(this.#allowlistHash ? { allowlistHash: this.#allowlistHash.toJSON() } : {}),
-      ...(this.#validUntil !== undefined ? { validUntil: this.#validUntil } : {}),
-      ...(this.#versionChainHash ? { versionChainHash: this.#versionChainHash.toJSON() } : {}),
-      ...(this.#sessionContextHash ? { sessionContextHash: this.#sessionContextHash.toJSON() } : {}),
+      ...(this.#allowlistHash
+        ? { allowlistHash: this.#allowlistHash.toJSON() }
+        : {}),
+      ...(this.#validUntil !== undefined
+        ? { validUntil: this.#validUntil }
+        : {}),
+      ...(this.#versionChainHash
+        ? { versionChainHash: this.#versionChainHash.toJSON() }
+        : {}),
+      ...(this.#sessionContextHash
+        ? { sessionContextHash: this.#sessionContextHash.toJSON() }
+        : {}),
       ...(this.#policyHash ? { policyHash: this.#policyHash.toJSON() } : {}),
     };
   }
@@ -856,7 +983,9 @@ export class MajikSignatureRecordV2 {
 
   /** Serialize the full JSON record as canonical Base64-encoded UTF-8 JSON. */
   serialize(): string {
-    return bytesToBase64(new TextEncoder().encode(JSON.stringify(this.toJSON())));
+    return bytesToBase64(
+      new TextEncoder().encode(JSON.stringify(this.toJSON())),
+    );
   }
 
   /** Alias for serialize(), matching the legacy record's string conversion. */
@@ -891,7 +1020,10 @@ export class MajikSignatureRecordV2 {
     if (!Number.isFinite(now.getTime())) {
       throw new TypeError("Expiry check time must be a valid Date");
     }
-    return this.#validUntil !== undefined && now.getTime() > Date.parse(this.#validUntil);
+    return (
+      this.#validUntil !== undefined &&
+      now.getTime() > Date.parse(this.#validUntil)
+    );
   }
 
   /**
@@ -902,19 +1034,39 @@ export class MajikSignatureRecordV2 {
     compact: MajikSignatureCompactV2JSON,
     expectedSigner: ExpectedSignerV2,
   ): MajikSignatureRecordV2 {
-    if (!compact || compact.v !== 2 || !expectedSigner ||
-        compact.signerId !== expectedSigner.signerId) {
-      throw new TypeError("V2 compact signature signer identity does not match the trusted key set");
+    if (
+      !compact ||
+      compact.v !== 2 ||
+      !expectedSigner ||
+      compact.signerId !== expectedSigner.signerId
+    ) {
+      throw new TypeError(
+        "V2 compact signature signer identity does not match the trusted key set",
+      );
     }
-    if (!Array.isArray(expectedSigner.keys) || expectedSigner.keys.length === 0) {
-      throw new TypeError("fromCompact() requires the signer's complete public-key set");
+    if (
+      !Array.isArray(expectedSigner.keys) ||
+      expectedSigner.keys.length === 0
+    ) {
+      throw new TypeError(
+        "fromCompact() requires the signer's complete public-key set",
+      );
     }
 
-    const keyIds = expectedSigner.keys.map((entry) => entry.id).sort(compareIds);
-    const signatureIds = compact.signatures?.map((entry) => entry.alg).sort(compareIds);
-    if (!signatureIds || keyIds.length !== signatureIds.length ||
-        keyIds.some((id, index) => id !== signatureIds[index])) {
-      throw new TypeError("V2 compact signature algorithms do not match the supplied trusted key set");
+    const keyIds = expectedSigner.keys
+      .map((entry) => entry.id)
+      .sort(compareIds);
+    const signatureIds = compact.signatures
+      ?.map((entry) => entry.alg)
+      .sort(compareIds);
+    if (
+      !signatureIds ||
+      keyIds.length !== signatureIds.length ||
+      keyIds.some((id, index) => id !== signatureIds[index])
+    ) {
+      throw new TypeError(
+        "V2 compact signature algorithms do not match the supplied trusted key set",
+      );
     }
 
     return MajikSignatureRecordV2.fromJSON({
@@ -923,13 +1075,23 @@ export class MajikSignatureRecordV2 {
       signerId: compact.signerId,
       keys: expectedSigner.keys.map((entry) => ({ ...entry })),
       contentHash: compact.contentHash,
-      ...(compact.contentType !== undefined ? { contentType: compact.contentType } : {}),
+      ...(compact.contentType !== undefined
+        ? { contentType: compact.contentType }
+        : {}),
       timestamp: compact.timestamp,
       signatures: compact.signatures.map((entry) => ({ ...entry })),
-      ...(compact.allowlistHash ? { allowlistHash: compact.allowlistHash } : {}),
-      ...(compact.validUntil !== undefined ? { validUntil: compact.validUntil } : {}),
-      ...(compact.versionChainHash ? { versionChainHash: compact.versionChainHash } : {}),
-      ...(compact.sessionContextHash ? { sessionContextHash: compact.sessionContextHash } : {}),
+      ...(compact.allowlistHash
+        ? { allowlistHash: compact.allowlistHash }
+        : {}),
+      ...(compact.validUntil !== undefined
+        ? { validUntil: compact.validUntil }
+        : {}),
+      ...(compact.versionChainHash
+        ? { versionChainHash: compact.versionChainHash }
+        : {}),
+      ...(compact.sessionContextHash
+        ? { sessionContextHash: compact.sessionContextHash }
+        : {}),
       ...(compact.policyHash ? { policyHash: compact.policyHash } : {}),
     });
   }
@@ -947,11 +1109,17 @@ export class MajikSignatureRecordV2 {
         signerId: compact?.signerId,
         contentHash: compact?.contentHash,
         timestamp: compact?.timestamp ?? "",
-        reason: "V2 compact signature signerId does not match the supplied trusted key set",
+        reason:
+          "V2 compact signature signerId does not match the supplied trusted key set",
       };
     }
     const full = MajikSignatureRecordV2.fromCompact(compact, expectedSigner);
-    return MajikSignatureRecordV2.verify(content, full, expectedSigner, options);
+    return MajikSignatureRecordV2.verify(
+      content,
+      full,
+      expectedSigner,
+      options,
+    );
   }
 
   /** Create a signature using selected registered handlers and MajikKey keypairs. */
@@ -960,9 +1128,8 @@ export class MajikSignatureRecordV2 {
     key: MajikKey,
     options: SignOptionsV2 = {},
   ): Promise<MajikSignatureRecordV2> {
-    const input = typeof content === "string"
-      ? new TextEncoder().encode(content)
-      : content;
+    const input =
+      typeof content === "string" ? new TextEncoder().encode(content) : content;
     if (!(input instanceof Uint8Array)) {
       throw new TypeError("Content must be a string or Uint8Array");
     }
@@ -1011,14 +1178,19 @@ export class MajikSignatureRecordV2 {
     }
 
     const keyEntries: SignerKeyEntry[] = [];
-    const signatureBytes: Array<{ handler: SignatureHandler; bytes: Uint8Array }> = [];
+    const signatureBytes: Array<{
+      handler: SignatureHandler;
+      bytes: Uint8Array;
+    }> = [];
     const secretCopies: Uint8Array[] = [];
 
     try {
       for (const handler of handlers) {
         const pair = key.getKeypair(handler.keyId);
         if (pair.purpose !== "signature" || pair.algorithm !== handler.keyId) {
-          throw new TypeError(`MajikKeypair purpose/ID mismatch for ${handler.keyId}`);
+          throw new TypeError(
+            `MajikKeypair purpose/ID mismatch for ${handler.keyId}`,
+          );
         }
 
         const publicKey = Uint8Array.from(pair.public);
@@ -1060,7 +1232,9 @@ export class MajikSignatureRecordV2 {
         signerId: key.fingerprint,
         keys: keyEntries,
         contentHash: contentHash.toJSON(),
-        ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
+        ...(options.contentType !== undefined
+          ? { contentType: options.contentType }
+          : {}),
         timestamp,
         signatures: signatureBytes.map(({ handler, bytes }) => ({
           alg: handler.keyId,
@@ -1069,7 +1243,9 @@ export class MajikSignatureRecordV2 {
         ...(options.allowlistHash
           ? { allowlistHash: options.allowlistHash.toJSON() }
           : {}),
-        ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.validUntil !== undefined
+          ? { validUntil: options.validUntil }
+          : {}),
         ...(options.versionChainHash
           ? { versionChainHash: options.versionChainHash.toJSON() }
           : {}),
@@ -1088,14 +1264,23 @@ export class MajikSignatureRecordV2 {
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
-    if (!Number.isSafeInteger(depth) || depth < 0 || depth > MAX_TSA_SIGNATURE_NESTING) {
-      throw new TypeError("TSA signature nesting exceeds the supported maximum");
+    if (
+      !Number.isSafeInteger(depth) ||
+      depth < 0 ||
+      depth > MAX_TSA_SIGNATURE_NESTING
+    ) {
+      throw new TypeError(
+        "TSA signature nesting exceeds the supported maximum",
+      );
     }
-    if (!isRecord(input) || input.version !== 2 ||
-        (input.payloadVersion !== 1 && input.payloadVersion !== 2) ||
-        typeof input.signerId !== "string" ||
-        !Array.isArray(input.keys) ||
-        !Array.isArray(input.signatures)) {
+    if (
+      !isRecord(input) ||
+      input.version !== 2 ||
+      (input.payloadVersion !== 1 && input.payloadVersion !== 2) ||
+      typeof input.signerId !== "string" ||
+      !Array.isArray(input.keys) ||
+      !Array.isArray(input.signatures)
+    ) {
       throw new TypeError("Invalid MajikSignature v2 JSON record");
     }
 
@@ -1106,93 +1291,167 @@ export class MajikSignatureRecordV2 {
     const contentHash = MajikHash.fromJSON(input.contentHash);
     const signerIdBytes = decodeBase64(input.signerId, "signerId");
     if (signerIdBytes.byteLength !== 32) {
-      throw new TypeError("signerId must encode a 32-byte Majik Key fingerprint");
+      throw new TypeError(
+        "signerId must encode a 32-byte Majik Key fingerprint",
+      );
     }
     if (input.contentType !== undefined) {
       MajikSignatureValidator.validateContentType(input.contentType);
     }
-    const tsa = input.tsa === undefined ? undefined : parseTimestampV2(input.tsa);
+    const tsa =
+      input.tsa === undefined ? undefined : parseTimestampV2(input.tsa);
     const keys = input.keys as SignerKeyEntry[];
     const signatures = input.signatures as SignatureEntry[];
     if (keys.length === 0 || keys.length !== signatures.length) {
-      throw new TypeError("V2 keys and signatures must be non-empty and have matching lengths");
+      throw new TypeError(
+        "V2 keys and signatures must be non-empty and have matching lengths",
+      );
     }
 
     const keyIds = keys.map((entry) => entry.id);
     const signatureIds = signatures.map((entry) => entry.alg);
-    if (new Set(keyIds).size !== keyIds.length || new Set(signatureIds).size !== signatureIds.length) {
+    if (
+      new Set(keyIds).size !== keyIds.length ||
+      new Set(signatureIds).size !== signatureIds.length
+    ) {
       throw new TypeError("V2 key and signature algorithm IDs must be unique");
     }
-    if (keyIds.some((id) => !signatureIds.includes(id)) ||
-        signatureIds.some((id) => !keyIds.includes(id))) {
-      throw new TypeError("V2 key IDs and signature algorithm IDs must match exactly");
+    if (
+      keyIds.some((id) => !signatureIds.includes(id)) ||
+      signatureIds.some((id) => !keyIds.includes(id))
+    ) {
+      throw new TypeError(
+        "V2 key IDs and signature algorithm IDs must match exactly",
+      );
     }
 
     const sortedKeys = [...keys].sort((a, b) => compareIds(a.id, b.id));
-    const sortedSignatures = [...signatures].sort((a, b) => compareIds(a.alg, b.alg));
-    if (keys.some((entry, index) => entry.id !== sortedKeys[index].id) ||
-        signatures.some((entry, index) => entry.alg !== sortedSignatures[index].alg)) {
-      throw new TypeError("V2 key and signature entries must be in canonical KeyId order");
+    const sortedSignatures = [...signatures].sort((a, b) =>
+      compareIds(a.alg, b.alg),
+    );
+    if (
+      keys.some((entry, index) => entry.id !== sortedKeys[index].id) ||
+      signatures.some(
+        (entry, index) => entry.alg !== sortedSignatures[index].alg,
+      )
+    ) {
+      throw new TypeError(
+        "V2 key and signature entries must be in canonical KeyId order",
+      );
     }
 
     for (const entry of keys) {
-      if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.publicKey !== "string") {
-        throw new TypeError("Each v2 key entry must contain a KeyId and Base64 publicKey");
+      if (
+        !isRecord(entry) ||
+        typeof entry.id !== "string" ||
+        typeof entry.publicKey !== "string"
+      ) {
+        throw new TypeError(
+          "Each v2 key entry must contain a KeyId and Base64 publicKey",
+        );
       }
       const handler = resolveSignatureAlgorithms([entry.id])[0];
-      const publicKey = decodeBase64(entry.publicKey, `keys[${entry.id}].publicKey`);
-      assertByteLength(publicKey, handler.sizes.publicKey, `keys[${entry.id}].publicKey`);
-      if (handler.keyId !== entry.id) throw new TypeError("KeyId/handler mismatch");
+      const publicKey = decodeBase64(
+        entry.publicKey,
+        `keys[${entry.id}].publicKey`,
+      );
+      assertByteLength(
+        publicKey,
+        handler.sizes.publicKey,
+        `keys[${entry.id}].publicKey`,
+      );
+      if (handler.keyId !== entry.id)
+        throw new TypeError("KeyId/handler mismatch");
     }
     for (const entry of signatures) {
-      if (!isRecord(entry) || typeof entry.alg !== "string" || typeof entry.signature !== "string") {
-        throw new TypeError("Each v2 signature entry must contain a KeyId and Base64 signature");
+      if (
+        !isRecord(entry) ||
+        typeof entry.alg !== "string" ||
+        typeof entry.signature !== "string"
+      ) {
+        throw new TypeError(
+          "Each v2 signature entry must contain a KeyId and Base64 signature",
+        );
       }
       const handler = resolveSignatureAlgorithms([entry.alg])[0];
-      const raw = decodeBase64(entry.signature, `signatures[${entry.alg}].signature`);
-      assertByteLength(raw, handler.sizes.signature, `signatures[${entry.alg}].signature`);
+      const raw = decodeBase64(
+        entry.signature,
+        `signatures[${entry.alg}].signature`,
+      );
+      assertByteLength(
+        raw,
+        handler.sizes.signature,
+        `signatures[${entry.alg}].signature`,
+      );
     }
 
     if (input.payloadVersion === 1) {
-      const required = [ "classic:ed25519", "pq:ml-dsa-87" ];
-      if (required.length !== keys.length ||
-          required.some((id) => !keyIds.includes(id as KeyId)) ||
-          contentHash.alg !== HASH_ALGORITHM_ID.SHA_256) {
-        throw new TypeError("Migrated v1 signature records must retain the original Ed25519 + ML-DSA-87 profile and SHA-256 content hash");
+      const required = ["classic:ed25519", "pq:ml-dsa-87"];
+      if (
+        required.length !== keys.length ||
+        required.some((id) => !keyIds.includes(id as KeyId)) ||
+        contentHash.alg !== HASH_ALGORITHM_ID.SHA_256
+      ) {
+        throw new TypeError(
+          "Migrated v1 signature records must retain the original Ed25519 + ML-DSA-87 profile and SHA-256 content hash",
+        );
       }
-      for (const hash of [input.allowlistHash, input.versionChainHash, input.sessionContextHash]) {
-        if (hash !== undefined && MajikHash.fromJSON(hash).alg !== HASH_ALGORITHM_ID.SHA_256) {
+      for (const hash of [
+        input.allowlistHash,
+        input.versionChainHash,
+        input.sessionContextHash,
+      ]) {
+        if (
+          hash !== undefined &&
+          MajikHash.fromJSON(hash).alg !== HASH_ALGORITHM_ID.SHA_256
+        ) {
           throw new TypeError("Migrated v1 commitments must retain SHA-256");
         }
       }
     }
 
-    if (input.allowlistHash !== undefined) MajikHash.fromJSON(input.allowlistHash);
-    if (input.versionChainHash !== undefined) MajikHash.fromJSON(input.versionChainHash);
-    if (input.sessionContextHash !== undefined) MajikHash.fromJSON(input.sessionContextHash);
+    if (input.allowlistHash !== undefined)
+      MajikHash.fromJSON(input.allowlistHash);
+    if (input.versionChainHash !== undefined)
+      MajikHash.fromJSON(input.versionChainHash);
+    if (input.sessionContextHash !== undefined)
+      MajikHash.fromJSON(input.sessionContextHash);
     if (input.policyHash !== undefined) MajikHash.fromJSON(input.policyHash);
     if (input.payloadVersion === 1 && input.policyHash !== undefined) {
-      throw new TypeError("Migrated v1 signatures cannot contain a v2 envelope-policy commitment");
+      throw new TypeError(
+        "Migrated v1 signatures cannot contain a v2 envelope-policy commitment",
+      );
     }
 
     const data = input as unknown as MajikSignatureV2JSON;
-    return new MajikSignatureRecordV2({
-      ...data,
-      contentHash: contentHash.toJSON(),
-      ...(data.allowlistHash
-        ? { allowlistHash: MajikHash.fromJSON(data.allowlistHash).toJSON() }
-        : {}),
-      ...(data.versionChainHash
-        ? { versionChainHash: MajikHash.fromJSON(data.versionChainHash).toJSON() }
-        : {}),
-      ...(data.sessionContextHash
-        ? { sessionContextHash: MajikHash.fromJSON(data.sessionContextHash).toJSON() }
-        : {}),
-      ...(data.policyHash
-        ? { policyHash: MajikHash.fromJSON(data.policyHash).toJSON() }
-        : {}),
-      ...(tsa ? { tsa } : {}),
-    }, depth);
+    return new MajikSignatureRecordV2(
+      {
+        ...data,
+        contentHash: contentHash.toJSON(),
+        ...(data.allowlistHash
+          ? { allowlistHash: MajikHash.fromJSON(data.allowlistHash).toJSON() }
+          : {}),
+        ...(data.versionChainHash
+          ? {
+              versionChainHash: MajikHash.fromJSON(
+                data.versionChainHash,
+              ).toJSON(),
+            }
+          : {}),
+        ...(data.sessionContextHash
+          ? {
+              sessionContextHash: MajikHash.fromJSON(
+                data.sessionContextHash,
+              ).toJSON(),
+            }
+          : {}),
+        ...(data.policyHash
+          ? { policyHash: MajikHash.fromJSON(data.policyHash).toJSON() }
+          : {}),
+        ...(tsa ? { tsa } : {}),
+      },
+      depth,
+    );
   }
 
   /** Normalize a validated v1 record into the v2 schema without re-signing. */
@@ -1201,53 +1460,63 @@ export class MajikSignatureRecordV2 {
     return legacyTimestampToV2(input);
   }
 
-  static fromLegacyJSON(input: MajikSignatureJSON, depth = 0): MajikSignatureRecordV2 {
+  static fromLegacyJSON(
+    input: MajikSignatureJSON,
+    depth = 0,
+  ): MajikSignatureRecordV2 {
     MajikSignatureValidator.validateJSON(input);
-    return MajikSignatureRecordV2.fromJSON({
-      version: 2,
-      payloadVersion: 1,
-      signerId: input.signerId,
-      keys: [
-        { id: "classic:ed25519", publicKey: input.signerEdPublicKey },
-        { id: "pq:ml-dsa-87", publicKey: input.signerMlDsaPublicKey },
-      ].sort((a, b) => compareIds(a.id, b.id)),
-      contentHash: MajikHash.fromLegacyBase64(
-        input.contentHash,
-        HASH_ALGORITHM_ID.SHA_256,
-      ).toJSON(),
-      ...(input.contentType !== undefined ? { contentType: input.contentType } : {}),
-      timestamp: input.timestamp,
-      signatures: [
-        { alg: "classic:ed25519", signature: input.edSignature },
-        { alg: "pq:ml-dsa-87", signature: input.mlDsaSignature },
-      ].sort((a, b) => compareIds(a.alg, b.alg)),
-      ...(input.allowlistHash
-        ? {
-            allowlistHash: MajikHash.fromLegacyBase64(
-              input.allowlistHash,
-              HASH_ALGORITHM_ID.SHA_256,
-            ).toJSON(),
-          }
-        : {}),
-      ...(input.validUntil !== undefined ? { validUntil: input.validUntil } : {}),
-      ...(input.versionChainHash
-        ? {
-            versionChainHash: MajikHash.fromLegacyBase64(
-              input.versionChainHash,
-              HASH_ALGORITHM_ID.SHA_256,
-            ).toJSON(),
-          }
-        : {}),
-      ...(input.sessionContextHash
-        ? {
-            sessionContextHash: MajikHash.fromLegacyBase64(
-              input.sessionContextHash,
-              HASH_ALGORITHM_ID.SHA_256,
-            ).toJSON(),
-          }
-        : {}),
-      ...(input.tsa ? { tsa: legacyTimestampToV2(input.tsa, depth) } : {}),
-    }, depth);
+    return MajikSignatureRecordV2.fromJSON(
+      {
+        version: 2,
+        payloadVersion: 1,
+        signerId: input.signerId,
+        keys: [
+          { id: "classic:ed25519", publicKey: input.signerEdPublicKey },
+          { id: "pq:ml-dsa-87", publicKey: input.signerMlDsaPublicKey },
+        ].sort((a, b) => compareIds(a.id, b.id)),
+        contentHash: MajikHash.fromLegacyBase64(
+          input.contentHash,
+          HASH_ALGORITHM_ID.SHA_256,
+        ).toJSON(),
+        ...(input.contentType !== undefined
+          ? { contentType: input.contentType }
+          : {}),
+        timestamp: input.timestamp,
+        signatures: [
+          { alg: "classic:ed25519", signature: input.edSignature },
+          { alg: "pq:ml-dsa-87", signature: input.mlDsaSignature },
+        ].sort((a, b) => compareIds(a.alg, b.alg)),
+        ...(input.allowlistHash
+          ? {
+              allowlistHash: MajikHash.fromLegacyBase64(
+                input.allowlistHash,
+                HASH_ALGORITHM_ID.SHA_256,
+              ).toJSON(),
+            }
+          : {}),
+        ...(input.validUntil !== undefined
+          ? { validUntil: input.validUntil }
+          : {}),
+        ...(input.versionChainHash
+          ? {
+              versionChainHash: MajikHash.fromLegacyBase64(
+                input.versionChainHash,
+                HASH_ALGORITHM_ID.SHA_256,
+              ).toJSON(),
+            }
+          : {}),
+        ...(input.sessionContextHash
+          ? {
+              sessionContextHash: MajikHash.fromLegacyBase64(
+                input.sessionContextHash,
+                HASH_ALGORITHM_ID.SHA_256,
+              ).toJSON(),
+            }
+          : {}),
+        ...(input.tsa ? { tsa: legacyTimestampToV2(input.tsa, depth) } : {}),
+      },
+      depth,
+    );
   }
 
   toCBOR(): Uint8Array {
@@ -1281,7 +1550,9 @@ export class MajikSignatureRecordV2 {
       tsa.id.trim().length === 0 ||
       tsa.signerFingerprint !== key.fingerprint
     ) {
-      throw new TypeError("TSA identity must match the TSA signing key fingerprint");
+      throw new TypeError(
+        "TSA identity must match the TSA signing key fingerprint",
+      );
     }
 
     const digest = MajikHash.fromJSON(request?.digest);
@@ -1289,7 +1560,8 @@ export class MajikSignatureRecordV2 {
     if (scope !== undefined && scope !== "content" && scope !== "signature") {
       throw new TypeError("TSA digest scope must be content or signature");
     }
-    const nonce = options.nonce ??
+    const nonce =
+      options.nonce ??
       bytesToBase64(crypto.getRandomValues(new Uint8Array(32)));
     if (decodeBase64(nonce, "tsa.nonce").byteLength !== 32) {
       throw new TypeError("TSA nonce must encode exactly 32 bytes");
@@ -1338,16 +1610,16 @@ export class MajikSignatureRecordV2 {
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 = {},
   ): Promise<VerificationResultV2> {
-    const bytes = typeof content === "string"
-      ? new TextEncoder().encode(content)
-      : content;
+    const bytes =
+      typeof content === "string" ? new TextEncoder().encode(content) : content;
     if (!(bytes instanceof Uint8Array)) {
       throw new TypeError("Content must be a string or Uint8Array");
     }
 
-    const record = signature instanceof MajikSignatureRecordV2
-      ? signature
-      : MajikSignatureRecordV2.fromJSON(signature);
+    const record =
+      signature instanceof MajikSignatureRecordV2
+        ? signature
+        : MajikSignatureRecordV2.fromJSON(signature);
     const recomputed = MajikHash.digest(bytes, record.#contentHash.alg);
     if (!recomputed.equals(record.#contentHash)) {
       return record.#invalid("Content hash does not match");
@@ -1362,9 +1634,10 @@ export class MajikSignatureRecordV2 {
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 & { streaming?: StreamingHashOptions } = {},
   ): Promise<VerificationResultV2> {
-    const record = signature instanceof MajikSignatureRecordV2
-      ? signature
-      : MajikSignatureRecordV2.fromJSON(signature);
+    const record =
+      signature instanceof MajikSignatureRecordV2
+        ? signature
+        : MajikSignatureRecordV2.fromJSON(signature);
     const streamed = await hashSource(source, {
       ...options.streaming,
       algorithm: record.#contentHash.alg,
@@ -1381,9 +1654,10 @@ export class MajikSignatureRecordV2 {
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 = {},
   ): Promise<VerificationResultV2> {
-    const record = signature instanceof MajikSignatureRecordV2
-      ? signature
-      : MajikSignatureRecordV2.fromJSON(signature);
+    const record =
+      signature instanceof MajikSignatureRecordV2
+        ? signature
+        : MajikSignatureRecordV2.fromJSON(signature);
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
@@ -1400,25 +1674,41 @@ export class MajikSignatureRecordV2 {
       return record.#invalid("Expected signer fingerprint does not match");
     }
 
-    const expectedKeys = new Map(expectedSigner.keys.map((entry) => [entry.id, entry.publicKey]));
-    if (expectedKeys.size !== record.#keys.length ||
-        record.#keys.some((entry) => expectedKeys.get(entry.id) !== entry.publicKey)) {
-      return record.#invalid("Trusted public keys do not match the signature record");
+    const expectedKeys = new Map(
+      expectedSigner.keys.map((entry) => [entry.id, entry.publicKey]),
+    );
+    if (
+      expectedKeys.size !== record.#keys.length ||
+      record.#keys.some(
+        (entry) => expectedKeys.get(entry.id) !== entry.publicKey,
+      )
+    ) {
+      return record.#invalid(
+        "Trusted public keys do not match the signature record",
+      );
     }
 
     const actualIds = record.#signatures.map((entry) => entry.alg);
     if (options.requiredAlgorithms) {
       const required = [...options.requiredAlgorithms].sort(compareIds);
-      if (required.length !== actualIds.length ||
-          required.some((id, index) => id !== actualIds[index])) {
-        return record.#invalid("Signature algorithm set does not satisfy the required policy");
+      if (
+        required.length !== actualIds.length ||
+        required.some((id, index) => id !== actualIds[index])
+      ) {
+        return record.#invalid(
+          "Signature algorithm set does not satisfy the required policy",
+        );
       }
     }
 
     let payload: Uint8Array;
     if (record.#payloadVersion === 1) {
-      const keyMap = new Map(record.#keys.map((entry) => [entry.id, entry.publicKey]));
-      const signatureMap = new Map(record.#signatures.map((entry) => [entry.alg, entry.signature]));
+      const keyMap = new Map(
+        record.#keys.map((entry) => [entry.id, entry.publicKey]),
+      );
+      const signatureMap = new Map(
+        record.#signatures.map((entry) => [entry.alg, entry.signature]),
+      );
       payload = buildSigningPayload({
         signerId: record.#signerId,
         timestamp: record.#timestamp as never,
@@ -1430,9 +1720,15 @@ export class MajikSignatureRecordV2 {
         sessionContextHash: record.#sessionContextHash?.toBase64(),
       });
       // Preserve exact legacy public-key/signature mapping and require both halves.
-      if (!keyMap.has("classic:ed25519") || !keyMap.has("pq:ml-dsa-87") ||
-          !signatureMap.has("classic:ed25519") || !signatureMap.has("pq:ml-dsa-87")) {
-        return record.#invalid("Migrated v1 signature is missing a legacy algorithm entry");
+      if (
+        !keyMap.has("classic:ed25519") ||
+        !keyMap.has("pq:ml-dsa-87") ||
+        !signatureMap.has("classic:ed25519") ||
+        !signatureMap.has("pq:ml-dsa-87")
+      ) {
+        return record.#invalid(
+          "Migrated v1 signature is missing a legacy algorithm entry",
+        );
       }
     } else {
       payload = buildSigningPayloadV2({
@@ -1452,7 +1748,9 @@ export class MajikSignatureRecordV2 {
 
     for (const signatureEntry of record.#signatures) {
       const handler = resolveSignatureAlgorithms([signatureEntry.alg])[0];
-      const keyEntry = record.#keys.find((entry) => entry.id === signatureEntry.alg)!;
+      const keyEntry = record.#keys.find(
+        (entry) => entry.id === signatureEntry.alg,
+      )!;
       const valid = await handler.verify({
         message: payload,
         signature: decodeBase64(signatureEntry.signature, "signature"),
@@ -1463,8 +1761,14 @@ export class MajikSignatureRecordV2 {
       }
     }
 
-    if (record.#validUntil !== undefined && now.getTime() > Date.parse(record.#validUntil)) {
-      return record.#invalid(`Signature expired at ${record.#validUntil}`, true);
+    if (
+      record.#validUntil !== undefined &&
+      now.getTime() > Date.parse(record.#validUntil)
+    ) {
+      return record.#invalid(
+        `Signature expired at ${record.#validUntil}`,
+        true,
+      );
     }
 
     return {
@@ -1473,7 +1777,9 @@ export class MajikSignatureRecordV2 {
       contentHash: record.#contentHash.toJSON(),
       algorithms: Object.freeze([...actualIds]),
       timestamp: record.#timestamp,
-      ...(record.#contentType !== undefined ? { contentType: record.#contentType } : {}),
+      ...(record.#contentType !== undefined
+        ? { contentType: record.#contentType }
+        : {}),
     };
   }
 
@@ -1484,7 +1790,9 @@ export class MajikSignatureRecordV2 {
       contentHash: this.#contentHash.toJSON(),
       algorithms: Object.freeze(this.#signatures.map((entry) => entry.alg)),
       timestamp: this.#timestamp,
-      ...(this.#contentType !== undefined ? { contentType: this.#contentType } : {}),
+      ...(this.#contentType !== undefined
+        ? { contentType: this.#contentType }
+        : {}),
       reason,
       ...(expired ? { expired: true } : {}),
     };
