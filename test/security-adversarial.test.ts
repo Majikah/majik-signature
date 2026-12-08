@@ -198,6 +198,22 @@ describe("adversarial protocol input hardening", () => {
     expect(digest.alg).toBe(HASH_ALGORITHM_ID.SHA_256);
   });
 
+  it("rejects undeclared hash JSON and CBOR fields", () => {
+    const digest = MajikHash.digest("hash schema confusion");
+    expect(() =>
+      MajikHash.fromJSON({
+        ...digest.toJSON(),
+        injected: "ignored by old readers",
+      }),
+    ).toThrow(/unsupported field/i);
+    expect(() =>
+      MajikHash.fromCBOR({
+        ...digest.toCBOR(),
+        injected: new Uint8Array([1]),
+      }),
+    ).toThrow(/unsupported field/i);
+  });
+
   it("rejects accessor-backed hash JSON without invoking attacker getters", () => {
     const digest = MajikHash.digest("hash parser hardening");
     const input = digest.toJSON();
@@ -340,7 +356,10 @@ describe("adversarial protocol input hardening", () => {
   });
 
   it("snapshots mutable message and private-key buffers before asynchronous signing", async () => {
-    const pair = key.getKeypair(KeyId.ED25519);
+    // Use an isolated key because this test intentionally mutates the caller's
+    // private buffer to simulate a race with an untrusted caller.
+    const isolatedKey = await getTestKey();
+    const pair = isolatedKey.getKeypair(KeyId.ED25519);
     const originalMessage = new TextEncoder().encode(
       "handler must sign the validated byte snapshot",
     );
