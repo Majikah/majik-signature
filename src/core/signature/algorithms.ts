@@ -213,12 +213,12 @@ export class SignatureHandlerRegistry {
 
   /** Resolve a caller-selected non-empty set and canonicalize its order. */
   resolve(keyIds: readonly string[]): readonly SignatureHandler[] {
-    if (
-      !isDenseDataArray(keyIds, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
-      keyIds.length === 0
-    ) {
+    if (!Array.isArray(keyIds) || keyIds.length === 0) {
+      throw new TypeError("At least one signature algorithm must be selected");
+    }
+    if (!isDenseDataArray(keyIds, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)) {
       throw new TypeError(
-        `Signature algorithms must be a dense array with 1 to ${MAX_SIGNATURE_ALGORITHMS_PER_RECORD} entries`,
+        `Signature algorithms must be a dense array with at most ${MAX_SIGNATURE_ALGORITHMS_PER_RECORD} entries`,
       );
     }
     const seen = new Set<string>();
