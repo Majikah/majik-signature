@@ -314,8 +314,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureSessionV2.verifyFile(inputOrFile, envelope, options);
   }
 
-  /** Static conveniences keep the established direct V2 record API. */
-  /** Direct static convenience for creating a V2 signature record. */
+  /** Create a V2 signature record through the handler's direct static convenience API. */
   static sign(content: Uint8Array | string, key: MajikKey, options: SignOptionsV2 = {}) {
     return MajikSignatureRecordV2.sign(content, key, options);
   }

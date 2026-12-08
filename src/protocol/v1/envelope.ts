@@ -1066,7 +1066,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
 
   // ── Seal queries ─────────────────────────────────────────────────────────────
 
-  /** Compute the V1 domain-separated SHA3-512 commitment over the envelope's seal payload. */
   /** Compute the V1 domain-separated SHA3-512 commitment over the envelope seal payload. */
   private computeSealHash(sealTimestamp: string): MajikHash {
     const signatories = [...this._signatures]

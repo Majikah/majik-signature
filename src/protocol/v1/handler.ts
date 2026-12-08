@@ -358,44 +358,37 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.signTSA(inputOrRequest, key, tsa, options);
   }
 
-  /** Extract legacy v1 signer records from an embedded file. */
-  /** Extract V1 signature records from a supported embedded file. */
+  /** Extract legacy V1 signature records from a supported embedded file; extraction does not verify signer signatures. */
   extractFrom(file: FileLike, options?: { mimeType?: string }): Promise<MajikSignatureRecordV1[]> {
     return MajikSignatureRecordV1.extractFrom(file, options);
   }
 
-  /** Remove the legacy v1 envelope while preserving canonical source bytes. */
-  /** Return a copy of the file with its embedded V1 signature metadata removed. */
+  /** Return a copy of the file with its embedded V1 signature metadata removed, preserving unrelated file data. */
   stripFrom(file: FileLike, options?: { mimeType?: string }): Promise<Blob> {
     return MajikSignatureRecordV1.stripFrom(file, options);
   }
 
-  /** Read the legacy v1 signer allowlist from an embedded file. */
-  /** Read the V1 signer allowlist without treating it as an identity trust source. */
+  /** Read the V1 signer allowlist from an embedded file; the allowlist is metadata, not an independent identity trust source. */
   getAllowlist(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getAllowlist(file, options);
   }
 
-  /** Read seal metadata from a legacy v1 embedded file. */
-  /** Read the V1 envelope seal metadata without verifying it. */
+  /** Read V1 envelope seal metadata without recomputing or verifying the seal. */
   getSealInfo(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getSealInfo(file, options);
   }
 
-  /** Verify the legacy v1 seal independently of its signer signatures. */
-  /** Recompute and compare the V1 envelope seal commitment. */
+  /** Recompute and compare the V1 envelope seal commitment; this is separate from verifying individual signer signatures. */
   verifySeal(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.verifySeal(file, options);
   }
 
-  /** Read general legacy v1 envelope metadata without performing verification. */
-  /** Summarize the V1 envelope and signer state for a file. */
+  /** Summarize the embedded V1 envelope and signer state without performing cryptographic verification. */
   getEnvelopeInfo(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getEnvelopeInfo(file, options);
   }
 
-  /** Structural signed-state check for the legacy v1 file format. */
-  /** Check for a structurally present V1 signature envelope; this does not verify it. */
+  /** Check whether a V1 signature envelope is structurally present; this does not verify its signatures. */
   isSigned(file: FileLike, options?: { mimeType?: string }): Promise<boolean> {
     return MajikSignatureRecordV1.isSigned(file, options);
   }

@@ -1384,20 +1384,10 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Verify a file's embedded signatures.
-   * Returns one VerificationResult per signer. Old single-sig files return a single-item array.
-   * Pass options.expectedSignerId to verify only a specific signer.
-   * Pass options.now to check expiry as of a specific time instead of the
-   * current time. Any signer whose validUntil has passed comes back with
-   * valid: false, expired: true, and a reason noting the expiry.
-   */
-  /**
-   * Sign a collection of exact byte streams as detached signatures without
-   * materializing their source contents. Files are consumed sequentially so
-   * memory use is bounded by the configured per-stream chunk size.
-   *
-   * Sources must provide the canonical bytes to sign. This low-level API does
-   * not parse or strip an existing embedded envelope from a stream.
+   * Sign exact byte streams as detached V1 signatures without materializing
+   * their complete source contents. Files are consumed sequentially so memory
+   * use is bounded by the configured per-stream chunk size. Sources must
+   * provide the canonical bytes to sign; embedded envelopes are not stripped.
    */
   static async signBatchDetachedStream(
     files: StreamingBatchFileInput[],
@@ -2237,11 +2227,10 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Normalize a mixed array of MajikKey instances / ExpectedSigner objects
-   * into a plain ExpectedSigner[]. Exposed standalone in case you want to
-   * cache/store the normalized order without immediately verifying.
+   * Normalize an ordered mixture of MajikKey instances and ExpectedSigner
+   * records into the verifier's ExpectedSigner[] shape. Exposed separately so
+   * callers can cache or store the normalized order without immediately verifying.
    */
-  /** Normalize an ordered mixture of MajikKey objects and ExpectedSigner records into the order verifier's expected-key shape. */
   static normalizeExpectedOrder(
     expectedOrder: readonly (MajikKey | ExpectedSigner)[],
   ): ExpectedSigner[] {

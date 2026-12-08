@@ -46,11 +46,10 @@ export interface MjksMapEntryV2 {
 }
 
 /**
- * Canonical payload committed by a schema-v2 MJKSMAP integrity hash.
- * The count is derived and must equal entries.length; the hash field itself
- * is deliberately excluded from this preimage.
+ * Canonical payload committed by the schema-v2 MJKSMAP integrity hash.
+ * The count must equal entries.length; the hash field itself is deliberately
+ * excluded from this preimage.
  */
-/** Canonical payload hashed to derive the manifest's root integrity commitment. */
 export interface MjksMapV2HashPayload {
   version: 2;
   createdAt: string;
@@ -66,8 +65,7 @@ export interface MjksMapV2JSON {
   hash: MajikHashJSON;
 }
 
-/** Read-only input compatibility for schema-v2 maps written before hash support. */
-/** V2 manifest input without a supplied root hash; parsing derives the hash. */
+/** Read-only V2 manifest input without a supplied root hash; parsing derives it. */
 export type MjksMapV2LegacyJSON = Omit<MjksMapV2JSON, "hash">;
 
 /** Result returned when resolving a path or content digest against the manifest. */
@@ -530,8 +528,7 @@ export class MajikSignatureMapV2 {
     };
   }
 
-  /** Write a schema-v2 manifest in the standard MJKSMAP v2 CBOR container. */
-  /** Serialize the manifest using the standard V2 CBOR MJKSMAP container. */
+  /** Serialize the schema-v2 manifest in the standard CBOR MJKSMAP container. */
   toMJKSMAPBytes(): Uint8Array {
     const payload = encodeCBOR({
       version: 2,
@@ -564,7 +561,6 @@ export class MajikSignatureMapV2 {
     return new Blob([owned], { type: MJKSMAP_MEDIA_TYPE });
   }
 
-  /** Parse JSON-v1 or CBOR-v2 MJKSMAP containers and normalize all maps to v2. */
   /** Parse a JSON-V1 or CBOR-V2 MJKSMAP container and normalize it to a V2 manifest. */
   static async fromMJKSMAP(
     input: Blob | Uint8Array,
