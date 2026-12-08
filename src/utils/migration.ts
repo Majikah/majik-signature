@@ -117,8 +117,7 @@ export async function migrateMjksmapV1ToV2(
   return MajikSignatureMapV2.fromLegacyJSON(legacy.toJSON());
 }
 
-/** Migrate a V1 MJKSMAP directly to the current CBOR container bytes. */
-/** Migrate a V1 MJKSMAP to its current CBOR container representation. */
+/** Migrate a V1 MJKSMAP directly to its current CBOR container bytes. */
 export async function migrateMjksmapV1ToV2Bytes(
   input: MjksMapV1Input,
 ): Promise<Uint8Array> {

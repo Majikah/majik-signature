@@ -270,14 +270,11 @@ async function validateModel(
 }
 
 /**
- * Inspect an artifact. Header-only mode does not claim the payload is valid;
- * set validate: true to parse and validate the complete logical structure.
- */
-/**
- * Identify a Majik Signature model or binary container.
- * In the default mode, binary inputs are checked using their fixed header only;
- * set validate to true to parse and structurally validate the full artifact.
- * This function does not verify signatures or establish trust.
+ * Identify a Majik Signature model or binary container. In the default mode,
+ * binary inputs are checked using their fixed header only; this does not claim
+ * the payload is structurally valid. Set validate: true to parse and validate
+ * the complete logical structure. This function does not verify signatures or
+ * establish signer trust.
  */
 export async function inspectMajikArtifact(
   input: unknown,

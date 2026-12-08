@@ -17,8 +17,8 @@ export interface MajikHashHandlerOptions<Id extends string = string> {
   readonly create: () => IncrementalHasher;
 }
 /**
- * Validating adapter for one digest implementation. It enforces the declared
- * algorithm ID metadata and verifies the output length for one-shot digests.
+ * Validating adapter for one digest implementation. It validates required
+ * handler metadata and verifies the output length for one-shot digests.
  */
 export class MajikHashHandler<Id extends string = string> implements HashHandler<Id> {
   readonly id: Id; readonly name: string; readonly digestLengthBytes: number;
