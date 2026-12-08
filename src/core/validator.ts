@@ -499,20 +499,29 @@ export class MajikSignatureValidator {
     }
 
     if (hasAllowlist) {
-      if (!isDenseDataArray(e.allowlist, MAX_ALLOWLIST_ENTRIES))
+      if (!Array.isArray(e.allowlist))
         throw new MajikSignatureValidationError(
-          "MultiSigEnvelope.allowlist must be a dense array within the supported limit",
+          "MultiSigEnvelope.allowlist must be an array",
           "allowlist",
         );
 
-      if ((e.allowlist as unknown[]).length === 0)
+      // Preserve the specific size-limit diagnostic before checking holes,
+      // accessors, or other malformed array structure.
+      if (e.allowlist.length > MAX_ALLOWLIST_ENTRIES)
+        throw new MajikSignatureValidationError(
+          `MultiSigEnvelope.allowlist exceeds the limit of ${MAX_ALLOWLIST_ENTRIES}`,
+          "allowlist",
+        );
+
+      if (e.allowlist.length === 0)
         throw new MajikSignatureValidationError(
           "MultiSigEnvelope.allowlist must not be empty if present — omit the field for open signing",
           "allowlist",
         );
-      if ((e.allowlist as unknown[]).length > MAX_ALLOWLIST_ENTRIES)
+
+      if (!isDenseDataArray(e.allowlist, MAX_ALLOWLIST_ENTRIES))
         throw new MajikSignatureValidationError(
-          `MultiSigEnvelope.allowlist exceeds the limit of ${MAX_ALLOWLIST_ENTRIES}`,
+          "MultiSigEnvelope.allowlist must be a dense array without accessors or holes",
           "allowlist",
         );
 
