@@ -32,7 +32,6 @@ import {
 } from "../../core/payload.js";
 import { hashContent, bytesToBase64, base64ToBytes } from "../../core/hash/index.js";
 import { HashValidator } from "../../core/hash/validator.js";
-import { HASH_ALGORITHM_ID } from "../../core/hash/registry.js";
 import { MajikHash, HASH_ALGORITHM_ID } from "../../core/hash/majik-hash.js";
 
 import { hashSource } from "../../core/hash/streaming/index.js";
