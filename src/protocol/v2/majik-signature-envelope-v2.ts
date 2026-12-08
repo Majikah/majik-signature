@@ -1565,18 +1565,25 @@ export class MajikSignatureEnvelopeV2 {
       : null;
   }
 
-  #assertCanSign(signature: MajikSignatureRecordV2): void {
+  #assertSignerKeysAllowed(
+    signerId: MajikKeyFingerprint,
+    keys: readonly { id: KeyId; publicKey: string }[],
+  ): void {
     const rule = this.#policy?.signers;
     if (!rule || rule.mode === "open") return;
 
-    const expected = rule.allowedSigners.find((entry) => entry.signerId === signature.signerId);
+    const expected = rule.allowedSigners.find((entry) => entry.signerId === signerId);
     if (!expected) throw new Error("Signer is not present in envelope.policy.signers.allowedSigners");
 
     const expectedKeys = new Map(expected.keys.map((entry) => [entry.id, entry.publicKey]));
-    if (expectedKeys.size !== signature.keys.length ||
-        signature.keys.some((entry) => expectedKeys.get(entry.id) !== entry.publicKey)) {
+    if (expectedKeys.size !== keys.length ||
+        keys.some((entry) => expectedKeys.get(entry.id) !== entry.publicKey)) {
       throw new Error("Signer public keys do not match envelope.policy.signers.allowedSigners");
     }
+  }
+
+  #assertCanSign(signature: MajikSignatureRecordV2): void {
+    this.#assertSignerKeysAllowed(signature.signerId, signature.keys);
   }
 
   #computeV1SealHash(timestamp: string): MajikHash {
