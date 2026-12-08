@@ -684,6 +684,8 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
  * all digest fields are MajikHash instances, and a v2 seal commits to complete
  * signer records plus revision history.
  */
+const V2_ENVELOPE_CONSTRUCTION_TOKEN = Symbol("V2 envelope construction");
+
 export class MajikSignatureEnvelopeV2 {
   readonly #version = 2 as const;
   readonly #signatures: readonly MajikSignatureRecordV2[];
@@ -692,13 +694,19 @@ export class MajikSignatureEnvelopeV2 {
   readonly #chainAnchors: readonly InternalChainAnchor[];
   readonly #fileVersions: readonly InternalFileVersion[];
 
-  private constructor(data: {
-    signatures: readonly MajikSignatureRecordV2[];
-    policy?: EnvelopePolicyDataV2;
-    seal?: InternalSeal;
-    chainAnchors?: readonly InternalChainAnchor[];
-    fileVersions?: readonly InternalFileVersion[];
-  }) {
+  private constructor(
+    data: {
+      signatures: readonly MajikSignatureRecordV2[];
+      policy?: EnvelopePolicyDataV2;
+      seal?: InternalSeal;
+      chainAnchors?: readonly InternalChainAnchor[];
+      fileVersions?: readonly InternalFileVersion[];
+    },
+    token: typeof V2_ENVELOPE_CONSTRUCTION_TOKEN,
+  ) {
+    if (token !== V2_ENVELOPE_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikSignatureEnvelopeV2.empty() or fromJSON() to create envelopes");
+    }
     this.#signatures = Object.freeze([...data.signatures]);
     this.#policy = data.policy
       ? canonicalEnvelopePolicy(data.policy)
@@ -791,7 +799,10 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   static empty(): MajikSignatureEnvelopeV2 {
-    return new MajikSignatureEnvelopeV2({ signatures: [] });
+    return new MajikSignatureEnvelopeV2(
+      { signatures: [] },
+      V2_ENVELOPE_CONSTRUCTION_TOKEN,
+    );
   }
 
   /** Establish the complete, immutable policy before the issuer signs. */
@@ -1312,13 +1323,16 @@ export class MajikSignatureEnvelopeV2 {
       );
     }
 
-    const envelope = new MajikSignatureEnvelopeV2({
-      signatures,
-      ...(policy ? { policy } : {}),
-      ...(seal ? { seal } : {}),
-      chainAnchors,
-      fileVersions,
-    });
+    const envelope = new MajikSignatureEnvelopeV2(
+      {
+        signatures,
+        ...(policy ? { policy } : {}),
+        ...(seal ? { seal } : {}),
+        chainAnchors,
+        fileVersions,
+      },
+      V2_ENVELOPE_CONSTRUCTION_TOKEN,
+    );
 
     const chain = envelope.verifyVersionChainIntegrity();
     if (!chain.valid) {
