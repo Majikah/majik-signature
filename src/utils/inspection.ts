@@ -28,15 +28,19 @@ import { MajikSignatureRecordV2 } from "../protocol/v2/signature.js";
 import { MajikSignatureEnvelopeV2 } from "../protocol/v2/envelope.js";
 import { MajikSignatureMapV2 } from "../protocol/v2/mjksmap.js";
 
+/** Logical kind recognized by the artifact inspector. */
 export type MajikArtifactKind =
   | "signature"
   | "envelope"
   | "mjksig"
   | "mjksmap"
   | "unknown";
+/** Input encoding or model form identified by the inspector. */
 export type MajikArtifactEncoding = "json" | "cbor" | "object" | "unknown";
+/** Whether full structural validation was skipped, passed, or failed. */
 export type MajikArtifactValidation = "not-requested" | "valid" | "invalid";
 
+/** Inspection result; support and structural validity are distinct from cryptographic trust. */
 export interface MajikArtifactInspection {
   kind: MajikArtifactKind;
   schemaVersion?: number;
@@ -48,6 +52,7 @@ export interface MajikArtifactInspection {
   error?: string;
 }
 
+/** Options controlling the depth of artifact inspection. */
 export interface InspectMajikArtifactOptions {
   /** Parse the entire artifact with its existing V1/V2 reader. Defaults to false. */
   validate?: boolean;
@@ -267,6 +272,12 @@ async function validateModel(
 /**
  * Inspect an artifact. Header-only mode does not claim the payload is valid;
  * set validate: true to parse and validate the complete logical structure.
+ */
+/**
+ * Identify a Majik Signature model or binary container.
+ * In the default mode, binary inputs are checked using their fixed header only;
+ * set validate to true to parse and structurally validate the full artifact.
+ * This function does not verify signatures or establish trust.
  */
 export async function inspectMajikArtifact(
   input: unknown,

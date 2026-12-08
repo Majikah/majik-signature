@@ -12,12 +12,15 @@ import { MajikSignatureMapV2 } from "../protocol/v2/mjksmap.js";
 import type { MjksMapEntryV2 } from "../protocol/v2/mjksmap.js";
 import type { MultiSigEnvelopeV2JSON } from "../protocol/v2/types.js";
 
+/** Text or streaming byte source used to compute a manifest entry's content digest. */
 export type MjksMapContentSource = string | StreamingByteSource;
+/** Streaming controls accepted by the entry builder; the digest algorithm and total length are derived. */
 export type MjksMapEntryHashOptions = Omit<
   StreamingHashOptions,
   "algorithm" | "totalBytes"
 >;
 
+/** Inputs required to build and verify a single V2 manifest entry. */
 export interface CreateMjksMapEntryV2Input {
   path: string;
   content: MjksMapContentSource;
@@ -30,6 +33,7 @@ export interface CreateMjksMapEntryV2Input {
   hashOptions?: MjksMapEntryHashOptions;
 }
 
+/** Inputs for constructing an immutable V2 manifest from validated entries. */
 export interface CreateMjksMapV2Input {
   entries: readonly MjksMapEntryV2[];
   createdAt?: string;
@@ -49,6 +53,11 @@ function getKnownByteLength(source: StreamingByteSource): number | undefined {
  * must commit to the same digest, and the computed content digest must match
  * it. Blob, ReadableStream, and AsyncIterable sources use the shared bounded-
  * memory hasher; the helper does not buffer a full large file.
+ */
+/**
+ * Hash original content and build a validated V2 manifest entry.
+ * The computed digest must match the digest committed by every signature in
+ * the supplied envelope; stream controls are forwarded to the shared hasher.
  */
 export async function createMjksMapEntryV2(
   input: CreateMjksMapEntryV2Input,
@@ -129,6 +138,7 @@ export async function createMjksMapEntryV2(
  * duplicate detection, envelope validation, and canonical SHA3-512 hash
  * derivation. Callers cannot supply or override the root hash.
  */
+/** Build a validated immutable V2 manifest and derive its canonical root hash. */
 export function createMjksMapV2(
   input: CreateMjksMapV2Input,
 ): MajikSignatureMapV2 {

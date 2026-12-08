@@ -38,6 +38,11 @@ function hasUnpollutedObjectPrototype(): boolean {
  * them. They are not intended to make hostile Proxy traps side-effect free.
  */
 
+/**
+ * Check that a value is a plain data record with own string-keyed data
+ * properties only. Accessors, unexpected prototypes, symbols, and a polluted
+ * Object.prototype are rejected; hostile Proxy traps cannot be neutralized.
+ */
 export function isPlainDataRecord(
   value: unknown,
 ): value is Record<string, unknown> {
@@ -73,6 +78,7 @@ export function isPlainDataRecord(
   }
 }
 
+/** Check that an array is dense and contains only ordinary own data elements. */
 export function isDenseDataArray(
   value: unknown,
   maxLength = Number.MAX_SAFE_INTEGER,
@@ -111,6 +117,7 @@ export function isDenseDataArray(
 }
 
 /** Return a field only when it is an own data property (never invoke a getter). */
+/** Read an own data property without invoking a getter; accessors return undefined. */
 export function getOwnDataProperty(
   value: unknown,
   key: string,
@@ -127,6 +134,7 @@ export function getOwnDataProperty(
 }
 
 /** Check UTF-8 size without allocating an encoded copy of attacker input. */
+/** Return true when a string's UTF-8 encoding exceeds the supplied byte limit. */
 export function exceedsUtf8ByteLimit(value: string, maxBytes: number): boolean {
   let bytes = 0;
   for (let index = 0; index < value.length; index++) {
