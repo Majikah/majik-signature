@@ -10,17 +10,18 @@
  * header and from MAJIK_ENVELOPE_VERSION.
  */
 
-import { MajikSignatureEnvelope } from "../envelope.js";
-import { base64ToBytes, bytesToBase64 } from "../hash.js";
+import { base64ToBytes, bytesToBase64 } from "../hash/index.js";
 import { MajikSignatureSerializationError } from "../errors.js";
 import { MJKSIG_CBOR_VERSION } from "../constants.js";
+import { MajikSignatureEnvelope } from "../../protocol/v1/index.js";
 
 /**
  * Identifies a CBOR-encoded embedded envelope.
  *
  * Existing embedded JSON envelopes do not start with this prefix.
  */
-export const EMBEDDED_CBOR_PREFIX = `MJKSIG:CBOR:${MJKSIG_CBOR_VERSION}:` as const;
+export const EMBEDDED_CBOR_PREFIX =
+  `MJKSIG:CBOR:${MJKSIG_CBOR_VERSION}:` as const;
 
 const STRICT_BASE64_PATTERN =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
