@@ -70,16 +70,26 @@
       "additionalProperties": false,
       "properties": {
         "digest": {
-          "allOf": [
-            { "$ref": "#/$defs/HashEntry" },
-            {
-              "type": "object",
-              "properties": {
-                "scope": { "enum": ["content", "signature"] }
-              },
-              "additionalProperties": false
-            }
-          ]
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "alg": {
+              "enum": [
+                "hash:sha-256",
+                "hash:sha-384",
+                "hash:sha-512",
+                "hash:sha3-256",
+                "hash:sha3-512"
+              ]
+            },
+            "hash": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{2})+$",
+              "description": "Lowercase hexadecimal digest. Runtime validation must enforce the length associated with alg."
+            },
+            "scope": { "enum": ["content", "signature"] }
+          },
+          "required": ["alg", "hash"]
         },
         "nonce": {
           "type": "string",
