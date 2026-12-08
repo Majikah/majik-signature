@@ -2,7 +2,7 @@
  * Canonical SignRoom session-context commitment helpers.
  */
 import { bytesToBase64, base64ToBytes, sha256Bytes } from "./hash.js";
-import { HASH_ALGORITHM_ID, MajikHash } from "./majik-hash.js";
+import { HASH_ALGORITHM_ID, MajikHash, type HashAlgorithmId } from "./majik-hash.js";
 
 /** Authoritative session, one-time challenge, and immutable policy identifiers committed by a SignRoom participant. */
 export interface MajikSessionSigningContext {
@@ -94,6 +94,7 @@ export const MAJIK_SESSION_CONTEXT_V2_DOMAIN =
  */
 export function buildSessionContextHashV2(
   context: MajikSessionSigningContext,
+  hashAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
 ): MajikHash {
   if (!context || typeof context !== "object") {
     throw new TypeError("session signing context must be an object");
@@ -113,8 +114,5 @@ export function buildSessionContextHashV2(
   const bytes = new Uint8Array(prefix.length + body.length);
   bytes.set(prefix, 0);
   bytes.set(body, prefix.length);
-  return MajikHash.fromBytes(
-    sha256Bytes(bytes),
-    HASH_ALGORITHM_ID.SHA_256,
-  );
+  return MajikHash.digest(bytes, hashAlgorithm);
 }

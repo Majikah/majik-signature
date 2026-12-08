@@ -7,15 +7,21 @@
 /** Main high-level signing, verification, embedding, and batch API. */
 export { MajikSignature } from "./majik-signature.js";
 
+// Explicit protocol namespaces and legacy class.
+export { MajikSignatureV1 } from "./protocol/v1/majik-signature-v1.js";
+export * as V1 from "./protocol/v1/index.js";
+export * as V2 from "./protocol/v2/index.js";
+export * as Experimental from "./experimental/index.js";
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 /** Public signature, envelope, batch, and verification data contracts. */
 export type * from "./core/types.js";
-export type * from "./core/v2-types.js";
-export { MajikSignatureV2 } from "./core/majik-signature-v2.js";
-export { MajikSignatureEnvelopeV2 } from "./core/majik-signature-envelope-v2.js";
-export type { SealVerificationV2 } from "./core/majik-signature-envelope-v2.js";
-export type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./core/majik-signature-v2.js";
-export type { SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SessionFileVerificationResultV2, SessionFileTsaVerificationResultV2 } from "./core/v2-types.js";
+export type * from "./protocol/v2/types.js";
+export { MajikSignatureV2 } from "./protocol/v2/majik-signature-v2.js";
+export { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
+export type { SealVerificationV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
+export type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./protocol/v2/majik-signature-v2.js";
+export type { SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SessionFileVerificationResultV2, SessionFileTsaVerificationResultV2 } from "./protocol/v2/types.js";
 /** Public file-handler and file-embedding option/result contracts. */
 export type * from "./core/embed/types.js";
 
@@ -28,8 +34,8 @@ export * from "./core/constants.js";
 export * from "./core/embed/handlers/index.js";
 
 export * from "./core/embed/majik-embed.js";
-export { MajikSignatureEmbedV2 } from "./core/embed/majik-embed-v2.js";
-export type { SignFileV2Options, VerifyFileV2Options, FileSignatureVerificationV2, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./core/embed/majik-embed-v2.js";
+export { MajikSignatureEmbedV2 } from "./protocol/v2/majik-embed-v2.js";
+export type { SignFileV2Options, VerifyFileV2Options, FileSignatureVerificationV2, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "./protocol/v2/majik-embed-v2.js";
 export * from "./core/embed/utils.js";
 export * from "./core/embed/fallback.js";
 export * from "./core/embed/canonical.js";
@@ -37,8 +43,8 @@ export * from "./core/embed/canonical.js";
 export * from "./core/envelope.js";
 
 export * from "./core/mjksmap.js";
-export { MajikSignatureMapV2 } from "./core/mjksmap-v2.js";
-export type { MjksMapV2JSON, MjksMapEntryV2, MjksMapV2FindResult } from "./core/mjksmap-v2.js";
+export { MajikSignatureMapV2 } from "./protocol/v2/mjksmap-v2.js";
+export type { MjksMapV2JSON, MjksMapEntryV2, MjksMapV2FindResult } from "./protocol/v2/mjksmap-v2.js";
 
 export * from "./core/order.js";
 
