@@ -36,7 +36,7 @@ import {
   buildTSACanonicalBytesV2,
 } from "../../core/payload.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
-import { MajikSignatureValidator } from "../../core/validator.js";
+
 import { MAX_TSA_SIGNATURE_NESTING } from "../../core/constants.js";
 import type {
   MajikSignatureJSON,
@@ -56,6 +56,7 @@ import type {
   SignatureEntry,
   MajikSignatureCompactV2JSON,
 } from "./types.js";
+import { MajikSignatureValidator } from "../v1/validator.js";
 
 export interface SignOptionsV2 {
   /** Selected Majik Key signature IDs; defaults to Ed25519 + ML-DSA-87. */

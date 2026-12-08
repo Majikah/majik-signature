@@ -11,20 +11,16 @@ import {
   MajikSignatureValidationError,
 } from "../../core/errors.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/cbor.js";
-import { MajikHash } from "../../core/majik-hash.js";
+
 import { MajikSignatureEnvelopeV2 } from "./envelope.js";
 import { mjksMapFromCBOR } from "../../core/cbor/cbor-wire.js";
-import type {
-  MjksMapEntry,
-  MjksMapJSON,
-} from "../v1/types.js";
+import type { MjksMapEntry, MjksMapJSON } from "../v1/types.js";
 import type {
   HashEntry,
   MajikHashJSON,
-} from "../../core/majik-hash.js";
-import type {
-  MultiSigEnvelopeV2JSON,
-} from "./types.js";
+  MajikHash,
+} from "../../core/hash/index.js";
+import type { MultiSigEnvelopeV2JSON } from "./types.js";
 import {
   MAX_MJKSMAP_BYTES,
   MAX_MJKSMAP_ENTRIES,
@@ -60,15 +56,18 @@ export interface MjksMapV2FindResult {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null &&
+  return (
+    value !== null &&
     typeof value === "object" &&
     !Array.isArray(value) &&
-    !(value instanceof Uint8Array);
+    !(value instanceof Uint8Array)
+  );
 }
 
 function normalizePath(path: unknown): string {
   if (typeof path !== "string") return "";
-  return path.replace(/\\/g, "/")
+  return path
+    .replace(/\\/g, "/")
     .trim()
     .replace(/^[a-zA-Z]:/, "")
     .replace(/^\/+/, "");
@@ -93,9 +92,12 @@ function validatePath(path: unknown): string {
   const normalized = normalizePath(path);
   if (
     !normalized ||
-    normalized.split("/").some((segment) =>
-      segment === ".." || segment === "." || segment.length === 0
-    )
+    normalized
+      .split("/")
+      .some(
+        (segment) =>
+          segment === ".." || segment === "." || segment.length === 0,
+      )
   ) {
     throw new MajikSignatureValidationError(
       "MJKSMAP path must be a safe, normalized relative path",
@@ -124,7 +126,9 @@ function copyEntry(entry: MjksMapEntryV2): MjksMapEntryV2 {
     contentHash: { ...entry.contentHash },
     ...(entry.size !== undefined ? { size: entry.size } : {}),
     ...(entry.mimeType !== undefined ? { mimeType: entry.mimeType } : {}),
-    envelope: JSON.parse(JSON.stringify(entry.envelope)) as MultiSigEnvelopeV2JSON,
+    envelope: JSON.parse(
+      JSON.stringify(entry.envelope),
+    ) as MultiSigEnvelopeV2JSON,
   };
 }
 
@@ -226,7 +230,9 @@ export class MajikSignatureMapV2 {
       );
     }
 
-    const entries = data.entries.map((entry, index) => parseEntry(entry, index));
+    const entries = data.entries.map((entry, index) =>
+      parseEntry(entry, index),
+    );
     if (entries.length > MAX_MJKSMAP_ENTRIES) {
       throw new MajikSignatureValidationError(
         `MJKSMAP entry count exceeds the maximum of ${MAX_MJKSMAP_ENTRIES}`,
@@ -250,9 +256,9 @@ export class MajikSignatureMapV2 {
     }
 
     this.#createdAt = data.createdAt;
-    this.#entries = Object.freeze(entries.map((entry) =>
-      Object.freeze(copyEntry(entry)),
-    ));
+    this.#entries = Object.freeze(
+      entries.map((entry) => Object.freeze(copyEntry(entry))),
+    );
     this.#byPath = byPath;
     this.#byHash = new Map(
       [...byHash].map(([key, values]) => [key, Object.freeze(values)]),
@@ -260,14 +266,22 @@ export class MajikSignatureMapV2 {
     Object.freeze(this);
   }
 
-  get version(): 2 { return this.#version; }
-  get createdAt(): string { return this.#createdAt; }
+  get version(): 2 {
+    return this.#version;
+  }
+  get createdAt(): string {
+    return this.#createdAt;
+  }
   get entries(): readonly MjksMapEntryV2[] {
     return Object.freeze(this.#entries.map(copyEntry));
   }
-  get size(): number { return this.#entries.length; }
+  get size(): number {
+    return this.#entries.length;
+  }
 
-  static empty(createdAt: string = new Date().toISOString()): MajikSignatureMapV2 {
+  static empty(
+    createdAt: string = new Date().toISOString(),
+  ): MajikSignatureMapV2 {
     validateTimestamp(createdAt);
     return new MajikSignatureMapV2({ version: 2, createdAt, entries: [] });
   }
@@ -276,7 +290,9 @@ export class MajikSignatureMapV2 {
     let parsed: unknown;
     try {
       if (typeof input === "string") {
-        if (new TextEncoder().encode(input).byteLength > MAX_MJKSMAP_JSON_BYTES) {
+        if (
+          new TextEncoder().encode(input).byteLength > MAX_MJKSMAP_JSON_BYTES
+        ) {
           throw new MajikSignatureSerializationError(
             "MJKSMAP JSON model exceeds its configured size limit",
           );
@@ -293,8 +309,12 @@ export class MajikSignatureMapV2 {
       );
     }
 
-    if (!isRecord(parsed) || parsed.version !== 2 ||
-        typeof parsed.createdAt !== "string" || !Array.isArray(parsed.entries)) {
+    if (
+      !isRecord(parsed) ||
+      parsed.version !== 2 ||
+      typeof parsed.createdAt !== "string" ||
+      !Array.isArray(parsed.entries)
+    ) {
       throw new MajikSignatureSerializationError(
         "Invalid MJKSMAP v2 JSON model",
       );
@@ -319,7 +339,12 @@ export class MajikSignatureMapV2 {
   }
 
   static async from(
-    input: MajikSignatureMapV2 | MjksMapV2JSON | MjksMapJSON | Blob | Uint8Array,
+    input:
+      | MajikSignatureMapV2
+      | MjksMapV2JSON
+      | MjksMapJSON
+      | Blob
+      | Uint8Array,
   ): Promise<MajikSignatureMapV2> {
     if (input instanceof MajikSignatureMapV2) return input;
     if (input instanceof Blob || input instanceof Uint8Array) {
@@ -334,10 +359,15 @@ export class MajikSignatureMapV2 {
   /** Append or replace by path, preserving all other entries and insertion order. */
   withEntry(entry: MjksMapEntryV2): MajikSignatureMapV2 {
     const normalized = parseEntry(entry, this.#entries.length);
-    const found = this.#entries.findIndex((item) => item.path === normalized.path);
-    const next = found < 0
-      ? [...this.#entries, normalized]
-      : this.#entries.map((item, index) => index === found ? normalized : item);
+    const found = this.#entries.findIndex(
+      (item) => item.path === normalized.path,
+    );
+    const next =
+      found < 0
+        ? [...this.#entries, normalized]
+        : this.#entries.map((item, index) =>
+            index === found ? normalized : item,
+          );
     return MajikSignatureMapV2.fromJSON({
       version: 2,
       createdAt: this.#createdAt,
@@ -361,9 +391,10 @@ export class MajikSignatureMapV2 {
   }
 
   findByHash(hash: MajikHash | MajikHashJSON): readonly MjksMapEntryV2[] {
-    const normalized = hash instanceof MajikHash
-      ? hash.toJSON()
-      : MajikHash.fromJSON(hash).toJSON();
+    const normalized =
+      hash instanceof MajikHash
+        ? hash.toJSON()
+        : MajikHash.fromJSON(hash).toJSON();
     return Object.freeze(
       (this.#byHash.get(hashKey(normalized)) ?? []).map(copyEntry),
     );
@@ -410,8 +441,11 @@ export class MajikSignatureMapV2 {
     output.set(MJKSMAP_MAGIC, 0);
     output[MJKSMAP_MAGIC_LEN] = MJKSMAP_VERSION;
     output[MJKSMAP_MAGIC_LEN + 1] = 0;
-    new DataView(output.buffer, output.byteOffset, output.byteLength)
-      .setUint32(MJKSMAP_MAGIC_LEN + 2, payload.byteLength, false);
+    new DataView(output.buffer, output.byteOffset, output.byteLength).setUint32(
+      MJKSMAP_MAGIC_LEN + 2,
+      payload.byteLength,
+      false,
+    );
     output.set(payload, MJKSMAP_HEADER_LEN);
     return output;
   }
@@ -423,16 +457,22 @@ export class MajikSignatureMapV2 {
   }
 
   /** Parse JSON-v1 or CBOR-v2 MJKSMAP containers and normalize all maps to v2. */
-  static async fromMJKSMAP(input: Blob | Uint8Array): Promise<MajikSignatureMapV2> {
+  static async fromMJKSMAP(
+    input: Blob | Uint8Array,
+  ): Promise<MajikSignatureMapV2> {
     let raw: Uint8Array;
     if (input instanceof Blob) {
       if (input.size > MAX_MJKSMAP_BYTES + MJKSMAP_HEADER_LEN) {
-        throw new MajikSignatureSerializationError("MJKSMAP input exceeds its size limit");
+        throw new MajikSignatureSerializationError(
+          "MJKSMAP input exceeds its size limit",
+        );
       }
       raw = new Uint8Array(await input.arrayBuffer());
     } else {
       if (input.byteLength > MAX_MJKSMAP_BYTES + MJKSMAP_HEADER_LEN) {
-        throw new MajikSignatureSerializationError("MJKSMAP input exceeds its size limit");
+        throw new MajikSignatureSerializationError(
+          "MJKSMAP input exceeds its size limit",
+        );
       }
       raw = Uint8Array.from(input);
     }
@@ -442,32 +482,50 @@ export class MajikSignatureMapV2 {
     }
     for (let i = 0; i < MJKSMAP_MAGIC_LEN; i++) {
       if (raw[i] !== MJKSMAP_MAGIC[i]) {
-        throw new MajikSignatureSerializationError('Malformed MJKSMAP: magic bytes do not match');
+        throw new MajikSignatureSerializationError(
+          "Malformed MJKSMAP: magic bytes do not match",
+        );
       }
     }
     const containerVersion = raw[MJKSMAP_MAGIC_LEN];
-    if (!(MJKSMAP_SUPPORTED_VERSIONS as readonly number[]).includes(containerVersion)) {
+    if (
+      !(MJKSMAP_SUPPORTED_VERSIONS as readonly number[]).includes(
+        containerVersion,
+      )
+    ) {
       throw new MajikSignatureSerializationError(
         `Unsupported MJKSMAP container version: ${containerVersion}`,
       );
     }
     if (raw[MJKSMAP_MAGIC_LEN + 1] !== 0) {
-      throw new MajikSignatureSerializationError("Malformed MJKSMAP: reserved byte is non-zero");
+      throw new MajikSignatureSerializationError(
+        "Malformed MJKSMAP: reserved byte is non-zero",
+      );
     }
-    const length = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
-      .getUint32(MJKSMAP_MAGIC_LEN + 2, false);
+    const length = new DataView(
+      raw.buffer,
+      raw.byteOffset,
+      raw.byteLength,
+    ).getUint32(MJKSMAP_MAGIC_LEN + 2, false);
     const end = MJKSMAP_HEADER_LEN + length;
     if (length === 0 || length > MAX_MJKSMAP_BYTES || end !== raw.byteLength) {
-      throw new MajikSignatureSerializationError("Malformed MJKSMAP: invalid payload length");
+      throw new MajikSignatureSerializationError(
+        "Malformed MJKSMAP: invalid payload length",
+      );
     }
     const payload = raw.subarray(MJKSMAP_HEADER_LEN, end);
 
     if (containerVersion === MJKSMAP_JSON_VERSION) {
       let decoded: unknown;
       try {
-        decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload));
+        decoded = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(payload),
+        );
       } catch (error) {
-        throw new MajikSignatureSerializationError("MJKSMAP v1 payload is not valid JSON", error);
+        throw new MajikSignatureSerializationError(
+          "MJKSMAP v1 payload is not valid JSON",
+          error,
+        );
       }
       return MajikSignatureMapV2.fromLegacyJSON(decoded as MjksMapJSON);
     }
@@ -476,16 +534,23 @@ export class MajikSignatureMapV2 {
     try {
       decoded = decodeCBOR(payload);
     } catch (error) {
-      throw new MajikSignatureSerializationError("MJKSMAP v2 payload is not valid CBOR", error);
+      throw new MajikSignatureSerializationError(
+        "MJKSMAP v2 payload is not valid CBOR",
+        error,
+      );
     }
     if (!isRecord(decoded) || !Array.isArray(decoded.entries)) {
-      throw new MajikSignatureSerializationError("MJKSMAP CBOR payload has an invalid schema");
+      throw new MajikSignatureSerializationError(
+        "MJKSMAP CBOR payload has an invalid schema",
+      );
     }
 
     if (decoded.version === 2) {
       const entries = decoded.entries.map((entry, index) => {
         if (!isRecord(entry)) {
-          throw new MajikSignatureSerializationError(`MJKSMAP.entries[${index}] is malformed`);
+          throw new MajikSignatureSerializationError(
+            `MJKSMAP.entries[${index}] is malformed`,
+          );
         }
         const hash = MajikHash.fromCBOR(entry.contentHash).toJSON();
         let envelope: MultiSigEnvelopeV2JSON;
@@ -505,7 +570,9 @@ export class MajikSignatureMapV2 {
           path: entry.path as string,
           contentHash: hash,
           ...(entry.size !== undefined ? { size: entry.size as number } : {}),
-          ...(entry.mimeType !== undefined ? { mimeType: entry.mimeType as string } : {}),
+          ...(entry.mimeType !== undefined
+            ? { mimeType: entry.mimeType as string }
+            : {}),
           envelope,
         };
       });
@@ -521,6 +588,8 @@ export class MajikSignatureMapV2 {
       return MajikSignatureMapV2.fromLegacyJSON(legacy);
     }
 
-    throw new MajikSignatureSerializationError("Unsupported MJKSMAP logical schema version");
+    throw new MajikSignatureSerializationError(
+      "Unsupported MJKSMAP logical schema version",
+    );
   }
 }
