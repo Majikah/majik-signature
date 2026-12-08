@@ -257,6 +257,51 @@ describe("adversarial protocol input hardening", () => {
     expect(Object.isFrozen(anchored.chainAnchors[0].digest)).toBe(true);
   });
 
+  it("rejects accessor-backed and sparse legacy envelope conversion inputs", () => {
+    const accessorEnvelope = { version: 1, signatures: [] as unknown[] };
+    let getterCalled = false;
+    Object.defineProperty(accessorEnvelope, "signatures", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalled = true;
+        return [];
+      },
+    });
+
+    expect(() =>
+      MajikSignatureEnvelopeV2.fromLegacyJSON(accessorEnvelope as never),
+    ).toThrow(/plain V1 data object/i);
+    expect(getterCalled).toBe(false);
+
+    const sparseEnvelope = {
+      version: 1,
+      signatures: [null],
+    };
+    delete sparseEnvelope.signatures[0];
+    expect(() =>
+      MajikSignatureEnvelopeV2.fromLegacyJSON(sparseEnvelope as never),
+    ).toThrow(/sparse or oversized collection/i);
+  });
+
+  it("validates legacy TSA objects before reading their fields", () => {
+    const token = { version: 1 } as Record<string, unknown>;
+    let getterCalled = false;
+    Object.defineProperty(token, "version", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalled = true;
+        return 1;
+      },
+    });
+
+    expect(() =>
+      MajikSignatureRecordV2.fromLegacyTSA(token as never),
+    ).toThrow(/plain data object/i);
+    expect(getterCalled).toBe(false);
+  });
+
   it("rejects accessor-backed legacy V1 records without invoking attacker getters", async () => {
     const legacy = await MajikSignature.v1.sign(content, key);
     const input = legacy.toJSON();
