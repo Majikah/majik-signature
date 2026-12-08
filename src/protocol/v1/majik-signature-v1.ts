@@ -1,6 +1,6 @@
 /**
  * majik-signature.ts
- * MajikSignatureV1 — hybrid Ed25519 + ML-DSA-87 content signing and verification.
+ * MajikSignatureRecordV1 — hybrid Ed25519 + ML-DSA-87 content signing and verification.
  *
  */
 
@@ -81,13 +81,6 @@ import type {
   VerificationResult,
 } from "./types.js";
 import { MajikSignatureEmbed } from "../../core/embed/majik-embed.js";
-import { MajikSignatureV2 } from "../v2/majik-signature-v2.js";
-import { MajikSignatureEnvelopeV2 } from "../v2/majik-signature-envelope-v2.js";
-import { MajikSignatureEmbedV2 } from "../v2/majik-embed-v2.js";
-import { MajikSignatureSessionV2 } from "../v2/session.js";
-import type { SignFileV2Options, VerifyFileV2Options, FileVerificationV2, SignFileV2Result, SignFileDetachedV2Result, EnvelopeInputV2 } from "../v2/majik-embed-v2.js";
-import type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "../v2/majik-signature-v2.js";
-import type { ExpectedSignerV2, MajikSignatureV2JSON, MajikTSARequestV2, MajikTimestampV2, SignTSAOptionsV2, SessionFileSignOptionsV2, SessionFileVerifyOptionsV2, SessionFileVerificationResultV2, SessionFileTsaVerificationResultV2 } from "../v2/types.js";
 
 // ── Stamp (image signing) imports ─────────────────────────────────────────────
 import { MajikImageSignature } from "../../experimental/stamp/image-signature.js";
@@ -159,7 +152,7 @@ const secureFill = Uint8Array.prototype.fill;
  *   vu = validUntil — each omitted (not nulled) when unset, preserving
  *   backward compat with signatures made before that field existed.
  */
-export class MajikSignatureV1 {
+export class MajikSignatureRecordV1 {
   private readonly _version: 1;
   private readonly _signerId: MajikKeyFingerprint;
   private readonly _signerEdPublicKey: string;
@@ -309,7 +302,7 @@ export class MajikSignatureV1 {
   /**
    * Sign content with the fixed Ed25519 + ML-DSA-87 v1 profile.
    *
-   * @deprecated Creates a legacy v1 record. Use `signV2()` for new signatures.
+   * @deprecated Creates a legacy v1 record. Use the V2-default `MajikSignature.sign()` facade for new signatures.
    *
    * Both Ed25519 and ML-DSA-87 sign the same canonical payload.
    * When options.allowlistHash is provided (injected internally by signAndEmbed),
@@ -327,9 +320,9 @@ export class MajikSignatureV1 {
       versionChainHash?: string;
     },
     debug: boolean = false,
-  ): Promise<MajikSignatureV1> {
+  ): Promise<MajikSignatureRecordV1> {
     MajikSignatureValidator.validateContent(content);
-    return MajikSignatureV1._signDigest(
+    return MajikSignatureRecordV1._signDigest(
       hashContent(content),
       key,
       options,
@@ -356,12 +349,12 @@ export class MajikSignatureV1 {
       streaming?: StreamingHashOptions;
     },
     debug: boolean = false,
-  ): Promise<MajikSignatureV1> {
+  ): Promise<MajikSignatureRecordV1> {
     const result = await hashSource(source, options?.streaming);
     if (result.bytesProcessed === 0) {
       MajikSignatureValidator.validateContent(new Uint8Array());
     }
-    return MajikSignatureV1._signDigest(result.digest, key, options, debug);
+    return MajikSignatureRecordV1._signDigest(result.digest, key, options, debug);
   }
 
   private static async _signDigest(
@@ -372,7 +365,7 @@ export class MajikSignatureV1 {
       versionChainHash?: string;
     },
     debug: boolean = false,
-  ): Promise<MajikSignatureV1> {
+  ): Promise<MajikSignatureRecordV1> {
     if (contentHashBytes.byteLength !== 32) {
       throw new MajikSignatureError(
         "Internal SHA-256 digest must be exactly 32 bytes",
@@ -467,7 +460,7 @@ export class MajikSignatureV1 {
         ...(sessionContextHash !== undefined ? { sessionContextHash } : {}),
       };
 
-      return new MajikSignatureV1(envelope);
+      return new MajikSignatureRecordV1(envelope);
     } catch (err) {
       if (debug) console.error("Raw Signing Error:", err);
       if (err instanceof MajikSignatureError) throw err;
@@ -484,135 +477,12 @@ export class MajikSignatureV1 {
     }
   }
 
-  /**
-   * Create a v2 algorithm-agile signature record.
-   *
-   * This additive entry point leaves the v1 sign() method byte-compatible
-   * while envelope and embedded-file consumers migrate to the v2 schema.
-   */
-  static signV2(
-    content: Uint8Array | string,
-    key: MajikKey,
-    options: SignOptionsV2 = {},
-  ): Promise<MajikSignatureV2> {
-    return MajikSignatureV2.sign(content, key, options);
-  }
-
-  /** Sign a stream using the v2 algorithm-agile record format. */
-  static signStreamV2(
-    source: StreamingByteSource,
-    key: MajikKey,
-    options: SignOptionsV2 & { streaming?: StreamingHashOptions } = {},
-  ): Promise<MajikSignatureV2> {
-    return MajikSignatureV2.signStream(source, key, options);
-  }
-
-  /** Verify a v2 record against supplied content and trusted signer keys. */
-  static verifyV2(
-    content: Uint8Array | string,
-    signature: MajikSignatureV2 | MajikSignatureV2JSON,
-    expectedSigner: ExpectedSignerV2,
-    options: VerifyOptionsV2 = {},
-  ): Promise<VerificationResultV2> {
-    return MajikSignatureV2.verify(content, signature, expectedSigner, options);
-  }
-
-  /** Verify a streamed source against a v2 record. */
-  static verifyStreamV2(
-    source: StreamingByteSource,
-    signature: MajikSignatureV2 | MajikSignatureV2JSON,
-    expectedSigner: ExpectedSignerV2,
-    options: VerifyOptionsV2 & { streaming?: StreamingHashOptions } = {},
-  ): Promise<VerificationResultV2> {
-    return MajikSignatureV2.verifyStream(source, signature, expectedSigner, options);
-  }
-
-  /** Convert a legacy v1 record into the v2 in-memory/wire representation without re-signing. */
-  static migrateV1ToV2(
-    signature: MajikSignatureV1 | MajikSignatureJSON,
-  ): MajikSignatureV2 {
-    const legacy = signature instanceof MajikSignatureV1
-      ? signature.toJSON()
-      : signature;
-    return MajikSignatureV2.fromLegacyJSON(legacy);
-  }
-
-  /** Issue a v2 algorithm-agile TSA token. */
-  static signTSAV2(
-    request: MajikTSARequestV2,
-    tsaKey: MajikKey,
-    tsa: { id: string; signerFingerprint: string },
-    options: SignTSAOptionsV2 = {},
-  ): Promise<MajikTimestampV2> {
-    return MajikSignatureV2.signTSA(request, tsaKey, tsa, options);
-  }
-
-  /** Build a v2 expected-signer identity using selected Majik Key signature IDs. */
-  static expectedSignerFromKeyV2(
-    key: MajikKey,
-    algorithms?: readonly import("@majikah/majik-key").KeyId[],
-  ): ExpectedSignerV2 {
-    return MajikSignatureEmbedV2.expectedSignerFromKey(key, algorithms);
-  }
-
-  /** Sign and embed an algorithm-agile v2 signature into a file. */
-  static signFileV2(
-    file: FileLike,
-    key: MajikKey,
-    options: SignFileV2Options = {},
-  ): Promise<SignFileV2Result> {
-    return MajikSignatureEmbedV2.signFile(file, key, options);
-  }
-
-  /** Create a v2 detached signature sidecar without modifying the source file. */
-  static signFileDetachedV2(
-    file: FileLike,
-    key: MajikKey,
-    options: SignFileV2Options = {},
-  ): Promise<SignFileDetachedV2Result> {
-    return MajikSignatureEmbedV2.signFileDetached(file, key, options);
-  }
-
-  /** Verify an embedded v2 file; supply trusted expectedSigners to establish signer identity. */
-  static verifyFileV2(
-    file: FileLike,
-    options: VerifyFileV2Options = {},
-  ): Promise<FileVerificationV2> {
-    return MajikSignatureEmbedV2.verifyFile(file, options);
-  }
-
-  /** Verify a clean/detached file against a v2 envelope or MJKSIG sidecar. */
-  static verifyFileDetachedV2(
-    file: FileLike,
-    envelope: EnvelopeInputV2,
-    options: VerifyFileV2Options = {},
-  ): Promise<FileVerificationV2> {
-    return MajikSignatureEmbedV2.verifyFileDetached(file, envelope, options);
-  }
-
-  /** Extract the v2 runtime envelope from an embedded file. */
-  static extractEnvelopeV2(
-    file: FileLike,
-    options?: { mimeType?: string; forceFallback?: boolean },
-  ) {
-    return MajikSignatureEmbedV2.extractEnvelope(file, options);
-  }
-
-  /** Seal an embedded v2 envelope and return a new signed file. */
-  static sealFileV2(
-    file: FileLike,
-    sealedBy: string,
-    options?: { timestamp?: string; mimeType?: string; forceFallback?: boolean },
-  ) {
-    return MajikSignatureEmbedV2.sealFile(file, sealedBy, options);
-  }
-
   // ── VERIFY ──────────────────────────────────────────────────────────────────
 
   /**
-   * Verify a legacy v1 MajikSignatureV1 against content and the signer's public keys.
+   * Verify a legacy v1 MajikSignatureRecordV1 against content and the signer's public keys.
    *
-   * @deprecated This method verifies only the fixed v1 profile. Use `verifyV2()` for v2 records.
+   * @deprecated This method verifies only the fixed v1 profile. Use the V2-default `MajikSignature.verify()` facade for new records.
    * Both Ed25519 AND ML-DSA-87 must verify — if either fails, returns invalid.
    *
    * If the envelope carries a validUntil, expiry is checked only after both
@@ -629,12 +499,12 @@ export class MajikSignatureV1 {
    */
   static verify(
     content: Uint8Array | string,
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     publicKeys: MajikSignerPublicKeys,
     now: Date = new Date(),
   ): VerificationResult {
     MajikSignatureValidator.validateContent(content);
-    return MajikSignatureV1._verifyDigest(
+    return MajikSignatureRecordV1._verifyDigest(
       hashContent(content),
       signature,
       publicKeys,
@@ -650,7 +520,7 @@ export class MajikSignatureV1 {
    */
   static async verifyStream(
     source: StreamingByteSource,
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     publicKeys: MajikSignerPublicKeys,
     options?: { now?: Date; streaming?: StreamingHashOptions },
   ): Promise<VerificationResult> {
@@ -658,7 +528,7 @@ export class MajikSignatureV1 {
     if (result.bytesProcessed === 0) {
       MajikSignatureValidator.validateContent(new Uint8Array());
     }
-    return MajikSignatureV1._verifyDigest(
+    return MajikSignatureRecordV1._verifyDigest(
       result.digest,
       signature,
       publicKeys,
@@ -668,7 +538,7 @@ export class MajikSignatureV1 {
 
   private static _verifyDigest(
     digest: Uint8Array,
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     publicKeys: MajikSignerPublicKeys,
     now: Date,
   ): VerificationResult {
@@ -684,7 +554,7 @@ export class MajikSignatureV1 {
       MajikSignatureValidator.validateSignerPublicKeys(publicKeys);
 
       const env: MajikSignatureJSON =
-        signature instanceof MajikSignatureV1 ? signature.toJSON() : signature;
+        signature instanceof MajikSignatureRecordV1 ? signature.toJSON() : signature;
       MajikSignatureValidator.validateJSON(env);
 
       const invalid = (reason?: string): VerificationResult =>
@@ -790,14 +660,14 @@ export class MajikSignatureV1 {
    * @param now Verification clock used for expiry enforcement; defaults to now.
    */
   static verifyCommitment(
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     publicKeys: MajikSignerPublicKeys,
     now: Date = new Date(),
   ): RevisionCommitmentResult {
     try {
       MajikSignatureValidator.validateSignerPublicKeys(publicKeys);
       const env: MajikSignatureJSON =
-        signature instanceof MajikSignatureV1 ? signature.toJSON() : signature;
+        signature instanceof MajikSignatureRecordV1 ? signature.toJSON() : signature;
       MajikSignatureValidator.validateJSON(env);
 
       const invalid = (reason?: string): RevisionCommitmentResult => ({
@@ -904,7 +774,7 @@ export class MajikSignatureV1 {
    */
   static verifyDigest(
     expectedContentHash: string,
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     publicKeys: MajikSignerPublicKeys,
     options: {
       expectedSessionContextHash?: string;
@@ -913,7 +783,7 @@ export class MajikSignatureV1 {
   ): RevisionCommitmentResult {
     MajikSignatureValidator.validateSignerPublicKeys(publicKeys);
     const env =
-      signature instanceof MajikSignatureV1 ? signature.toJSON() : signature;
+      signature instanceof MajikSignatureRecordV1 ? signature.toJSON() : signature;
     MajikSignatureValidator.validateJSON(env);
 
     const invalid = (reason: string): RevisionCommitmentResult => ({
@@ -982,7 +852,7 @@ export class MajikSignatureV1 {
       );
     }
 
-    return MajikSignatureV1.verifyCommitment(
+    return MajikSignatureRecordV1.verifyCommitment(
       signature,
       publicKeys,
       options.now ?? new Date(),
@@ -1089,33 +959,33 @@ export class MajikSignatureV1 {
   // ── DESERIALIZATION ──────────────────────────────────────────────────────────
 
   /** Parse and structurally validate a JSON object or JSON string; cryptographic validity is not checked. */
-  static fromJSON(json: MajikSignatureJSON | string): MajikSignatureV1 {
+  static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
     try {
       const parsed: unknown =
         typeof json === "string" ? JSON.parse(json) : json;
       MajikSignatureValidator.validateJSON(parsed);
-      return new MajikSignatureV1(parsed as MajikSignatureJSON);
+      return new MajikSignatureRecordV1(parsed as MajikSignatureJSON);
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
-        "Failed to parse MajikSignatureV1 from JSON",
+        "Failed to parse MajikSignatureRecordV1 from JSON",
         err,
       );
     }
   }
 
   /** Decode the legacy Base64 JSON representation and validate the resulting signature record. */
-  static deserialize(base64: string): MajikSignatureV1 {
+  static deserialize(base64: string): MajikSignatureRecordV1 {
     try {
       MajikSignatureValidator.assertNonEmptyString(base64, "base64");
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      return MajikSignatureV1.fromJSON(new TextDecoder().decode(bytes));
+      return MajikSignatureRecordV1.fromJSON(new TextDecoder().decode(bytes));
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
-        "Failed to deserialize MajikSignatureV1 from base64",
+        "Failed to deserialize MajikSignatureRecordV1 from base64",
         err,
       );
     }
@@ -1132,29 +1002,29 @@ export class MajikSignatureV1 {
       return encodeCBOR(signatureToCBOR(this.toJSON()));
     } catch (err) {
       throw new MajikSignatureSerializationError(
-        "Failed to serialize MajikSignatureV1 as CBOR",
+        "Failed to serialize MajikSignatureRecordV1 as CBOR",
         err,
       );
     }
   }
 
   /**
-   * Decode CBOR into a validated MajikSignatureV1.
+   * Decode CBOR into a validated MajikSignatureRecordV1.
    *
    * Decoding and structural validation do not verify the cryptographic
    * signatures. Call verify() with the original content and public keys.
    */
-  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureV1 {
+  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV1 {
     try {
       const decoded = decodeCBOR(input);
       const json = signatureFromCBOR(decoded);
 
-      return MajikSignatureV1.fromJSON(json);
+      return MajikSignatureRecordV1.fromJSON(json);
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
 
       throw new MajikSignatureSerializationError(
-        "Failed to deserialize MajikSignatureV1 from CBOR",
+        "Failed to deserialize MajikSignatureRecordV1 from CBOR",
         err,
       );
     }
@@ -1183,13 +1053,13 @@ export class MajikSignatureV1 {
   /** Verify content with the public signing keys carried by a MajikKey; the key need not be unlocked. */
   static verifyWithKey(
     content: Uint8Array | string,
-    signature: MajikSignatureV1 | MajikSignatureJSON,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     key: MajikKey,
   ): VerificationResult {
-    return MajikSignatureV1.verify(
+    return MajikSignatureRecordV1.verify(
       content,
       signature,
-      MajikSignatureV1.publicKeysFromMajikKey(key),
+      MajikSignatureRecordV1.publicKeysFromMajikKey(key),
     );
   }
 
@@ -1200,8 +1070,8 @@ export class MajikSignatureV1 {
    *
    * @example
    *   expectedSigners: [
-   *     MajikSignatureV1.expectedSignerFromKey(aliceKey),
-   *     MajikSignatureV1.expectedSignerFromKey(bobKey),
+   *     MajikSignatureRecordV1.expectedSignerFromKey(aliceKey),
+   *     MajikSignatureRecordV1.expectedSignerFromKey(bobKey),
    *   ]
    */
   static expectedSignerFromKey(key: MajikKey): ExpectedSigner {
@@ -1222,7 +1092,7 @@ export class MajikSignatureV1 {
   /**
    * Sign a file and embed a legacy v1 signature.
    *
-   * @deprecated Writes the fixed v1 schema. Use `signFileV2()` for new files.
+   * @deprecated Writes the fixed v1 schema. Use the V2-default `MajikSignature.signFile()` facade for new files.
    *
    * On first sign: pass options.expectedSigners to restrict future signers.
    * On re-sign: the signer's existing entry is overwritten; others untouched.
@@ -1236,10 +1106,10 @@ export class MajikSignatureV1 {
    * validUntil (or absence of one) applies only to their own entry.
    *
    * @example
-   *   const { blob } = await MajikSignatureV1.signFile(file, aliceKey, {
+   *   const { blob } = await MajikSignatureRecordV1.signFile(file, aliceKey, {
    *     expectedSigners: [
-   *       MajikSignatureV1.expectedSignerFromKey(aliceKey),
-   *       MajikSignatureV1.expectedSignerFromKey(bobKey),
+   *       MajikSignatureRecordV1.expectedSignerFromKey(aliceKey),
+   *       MajikSignatureRecordV1.expectedSignerFromKey(bobKey),
    *     ],
    *     validUntil: "2027-01-01T00:00:00.000Z",
    *   });
@@ -1256,11 +1126,11 @@ export class MajikSignatureV1 {
       message?: string;
       priorSignedFile?: Blob;
     },
-  ): ReturnType<typeof MajikSignatureEmbed.signAndEmbed<MajikSignatureV1>> {
-    return MajikSignatureEmbed.signAndEmbed<MajikSignatureV1>(
+  ): ReturnType<typeof MajikSignatureEmbed.signAndEmbed<MajikSignatureRecordV1>> {
+    return MajikSignatureEmbed.signAndEmbed<MajikSignatureRecordV1>(
       file,
       key,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -1334,10 +1204,10 @@ export class MajikSignatureV1 {
       );
     }
 
-    const result = await MajikSignatureEmbed.signDetached<MajikSignatureV1>(
+    const result = await MajikSignatureEmbed.signDetached<MajikSignatureRecordV1>(
       file,
       key,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       {
         ...signingOptions,
         existingEnvelope: sessionEnvelope,
@@ -1385,7 +1255,7 @@ export class MajikSignatureV1 {
    * through the same underlying sign() call.
    *
    * @example
-   *   const { blob, envelope, signature } = await MajikSignatureV1.signFileDetached(file, aliceKey, {
+   *   const { blob, envelope, signature } = await MajikSignatureRecordV1.signFileDetached(file, aliceKey, {
    *     existingEnvelope: outOfBandEnvelope,
    *     tsa: myTsaTimestamp,
    *     validUntil: "2027-01-01T00:00:00.000Z",
@@ -1406,11 +1276,11 @@ export class MajikSignatureV1 {
       priorFile?: FileLike;
       message?: string;
     },
-  ): ReturnType<typeof MajikSignatureEmbed.signDetached<MajikSignatureV1>> {
-    return MajikSignatureEmbed.signDetached<MajikSignatureV1>(
+  ): ReturnType<typeof MajikSignatureEmbed.signDetached<MajikSignatureRecordV1>> {
+    return MajikSignatureEmbed.signDetached<MajikSignatureRecordV1>(
       file,
       key,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -1426,7 +1296,7 @@ export class MajikSignatureV1 {
    * signFileDetached() if different files need different expiries.
    *
    * @example
-   *   const result = await MajikSignatureV1.signBatchDetached(
+   *   const result = await MajikSignatureRecordV1.signBatchDetached(
    *     [
    *       { path: "docs/report.pdf", blob: reportBlob },
    *       { path: "docs/appendix.pdf", blob: appendixBlob },
@@ -1446,7 +1316,7 @@ export class MajikSignatureV1 {
     return MajikSignatureEmbed.signBatchDetached(
       files,
       key,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -1511,7 +1381,7 @@ export class MajikSignatureV1 {
           key,
           options?.expectedSigners,
         );
-        const signature = await MajikSignatureV1.signStream(file.source, key, {
+        const signature = await MajikSignatureRecordV1.signStream(file.source, key, {
           contentType: options?.contentType,
           timestamp: options?.timestamp,
           validUntil: options?.validUntil,
@@ -1659,7 +1529,7 @@ export class MajikSignatureV1 {
 
       const verifyResults: VerificationResult[] = signatures.length
         ? signatures.map((signature) =>
-            MajikSignatureV1._verifyDigest(
+            MajikSignatureRecordV1._verifyDigest(
               streamed.digest,
               signature,
               publicKeys,
@@ -1698,7 +1568,7 @@ export class MajikSignatureV1 {
   /**
    * Verify every embedded legacy v1 signer record against the file's canonical unsigned bytes.
    *
-   * @deprecated Use `verifyFileV2()` to parse migrated v1 and native v2 file envelopes.
+   * @deprecated Use the V2-default `MajikSignature.verifyFile()` facade for migrated and native v2 envelopes.
    * Returns one result per signer; a present signature is not trusted until its
    * corresponding result is valid and its public key identity is trusted.
    */
@@ -1708,11 +1578,11 @@ export class MajikSignatureV1 {
     options?: { expectedSignerId?: string; mimeType?: string; now?: Date },
     debug: boolean = false,
   ): Promise<VerificationResult[]> {
-    if (MajikSignatureV1._isMajikKey(keyOrPublicKeys)) {
+    if (MajikSignatureRecordV1._isMajikKey(keyOrPublicKeys)) {
       return MajikSignatureEmbed.verifyWithKey(
         file,
         keyOrPublicKeys,
-        MajikSignatureV1,
+        MajikSignatureRecordV1,
         options,
         debug,
       );
@@ -1720,7 +1590,7 @@ export class MajikSignatureV1 {
     return MajikSignatureEmbed.verify(
       file,
       keyOrPublicKeys,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
       debug,
     );
@@ -1743,24 +1613,6 @@ export class MajikSignatureV1 {
    * that check only proves consistency with the key embedded in the TSA
    * record; it does not establish external trust.
    */
-  /** @deprecated Use MajikSignatureSessionV2.signFile() or the root V2 facade. */
-  static async signSessionFileV2(
-    file: FileLike,
-    key: MajikKey,
-    options: SessionFileSignOptionsV2,
-  ) {
-    return MajikSignatureSessionV2.signFile(file, key, options);
-  }
-
-  /** @deprecated Use MajikSignatureSessionV2.verifyFile() or the root V2 facade. */
-  static async verifySessionFileV2(
-    file: FileLike,
-    envelopeInput: EnvelopeInputV2,
-    options: SessionFileVerifyOptionsV2,
-  ): Promise<SessionFileVerificationResultV2> {
-    return MajikSignatureSessionV2.verifyFile(file, envelopeInput, options);
-  }
-
   /**
    * Verify a legacy v1 SignRoom detached document.
    *
@@ -1806,7 +1658,7 @@ export class MajikSignatureV1 {
     let cryptographicResults: VerificationResult[];
 
     if (envelope.fileVersions.length > 0) {
-      chain = await MajikSignatureV1.verifyFileDetachedChain(file, envelope, {
+      chain = await MajikSignatureRecordV1.verifyFileDetachedChain(file, envelope, {
         mimeType: options.mimeType,
         now,
       });
@@ -1831,7 +1683,7 @@ export class MajikSignatureV1 {
           };
         }
 
-        const commitment = MajikSignatureV1.verifyCommitment(
+        const commitment = MajikSignatureRecordV1.verifyCommitment(
           signature,
           trustedKeys,
           now,
@@ -1854,7 +1706,7 @@ export class MajikSignatureV1 {
       const hasUnverifiableRevisionCommitment = signatures.some(
         (signature) => signature.versionChainHash !== undefined,
       );
-      const stripped = await MajikSignatureV1.stripFrom(file, {
+      const stripped = await MajikSignatureRecordV1.stripFrom(file, {
         mimeType: options.mimeType,
       });
       const content = new Uint8Array(await stripped.arrayBuffer());
@@ -1888,7 +1740,7 @@ export class MajikSignatureV1 {
           };
         }
         try {
-          return MajikSignatureV1.verify(content, signature, trustedKeys, now);
+          return MajikSignatureRecordV1.verify(content, signature, trustedKeys, now);
         } catch (error) {
           return {
             valid: false,
@@ -2024,7 +1876,7 @@ export class MajikSignatureV1 {
 
     const tsaResults: SessionFileTsaVerificationResult[] = signatures.map(
       (signature) => {
-        const instance = MajikSignatureV1.fromJSON(signature);
+        const instance = MajikSignatureRecordV1.fromJSON(signature);
         if (!instance.hasTSA) {
           return {
             signerId: signature.signerId,
@@ -2131,12 +1983,12 @@ export class MajikSignatureV1 {
     },
     debug: boolean = false,
   ): Promise<VerificationResult[]> {
-    if (MajikSignatureV1._isMajikKey(keyOrPublicKeys)) {
+    if (MajikSignatureRecordV1._isMajikKey(keyOrPublicKeys)) {
       return MajikSignatureEmbed.verifyDetachedWithKey(
         file,
         envelope,
         keyOrPublicKeys,
-        MajikSignatureV1,
+        MajikSignatureRecordV1,
         options,
         debug,
       );
@@ -2145,7 +1997,7 @@ export class MajikSignatureV1 {
       file,
       envelope,
       keyOrPublicKeys,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
       debug,
     );
@@ -2164,12 +2016,12 @@ export class MajikSignatureV1 {
    *
    * @example
    *   const map = await MajikSignatureMap.fromMJKSMAP(mjksmapBlob);
-   *   const results = await MajikSignatureV1.verifyFilesFromMjksMap(
+   *   const results = await MajikSignatureRecordV1.verifyFilesFromMjksMap(
    *     map,
    *     extractedFiles,
    *     publicKeys,
    *   );
-   *   const summary = MajikSignatureV1.summarizeBatchVerification(results);
+   *   const summary = MajikSignatureRecordV1.summarizeBatchVerification(results);
    *   if (!summary.allValid) { ... }
    */
   static async verifyFilesFromMjksMap(
@@ -2183,7 +2035,7 @@ export class MajikSignatureV1 {
       map,
       files,
       publicKeys,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
       debug,
     );
@@ -2201,7 +2053,7 @@ export class MajikSignatureV1 {
       map,
       files,
       key,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
       debug,
     );
@@ -2220,7 +2072,7 @@ export class MajikSignatureV1 {
    * objects, mixed freely.
    *
    * @example
-   *   const result = await MajikSignatureV1.verifyFileOrder(file, [bobKey, daveKey]);
+   *   const result = await MajikSignatureRecordV1.verifyFileOrder(file, [bobKey, daveKey]);
    *   if (!result.valid) console.warn(result.reason);
    */
   static async verifyFileOrder(
@@ -2231,7 +2083,7 @@ export class MajikSignatureV1 {
     return MajikSignatureEmbed.verifyFileOrder(
       file,
       expectedOrder,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -2253,7 +2105,7 @@ export class MajikSignatureV1 {
       file,
       envelope,
       expectedOrder,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -2263,7 +2115,7 @@ export class MajikSignatureV1 {
     file: FileLike,
     options?: { mimeType?: string; now?: Date },
   ): Promise<FileChainVerification> {
-    return MajikSignatureEmbed.verifyFileChain(file, MajikSignatureV1, options);
+    return MajikSignatureEmbed.verifyFileChain(file, MajikSignatureRecordV1, options);
   }
 
   /** Verify a final file and the supplied historical revisions against a file's revision metadata. */
@@ -2281,7 +2133,7 @@ export class MajikSignatureV1 {
     return MajikSignatureEmbed.verifyFileRevisions(
       finalFile,
       revisions,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -2303,7 +2155,7 @@ export class MajikSignatureV1 {
       finalFile,
       revisions,
       envelope,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -2317,7 +2169,7 @@ export class MajikSignatureV1 {
     return MajikSignatureEmbed.verifyDetachedChain(
       file,
       envelope,
-      MajikSignatureV1,
+      MajikSignatureRecordV1,
       options,
     );
   }
@@ -2335,7 +2187,7 @@ export class MajikSignatureV1 {
   }
 
   /**
-   * Embed this MajikSignatureV1 instance into a file.
+   * Embed this MajikSignatureRecordV1 instance into a file.
    * The signature must cover the original file bytes BEFORE embedding.
    * Use signFile() if you want signing + embedding together.
    */
@@ -2348,18 +2200,18 @@ export class MajikSignatureV1 {
   }
 
   /**
-   * Extract all embedded MajikSignatureV1 instances from a file.
+   * Extract all embedded MajikSignatureRecordV1 instances from a file.
    * Returns an array — old single-sig files return a single-item array.
    * Returns an empty array if no signatures are found.
    */
   static async extractFrom(
     file: FileLike,
     options?: { mimeType?: string },
-  ): Promise<MajikSignatureV1[]> {
+  ): Promise<MajikSignatureRecordV1[]> {
     const result = await MajikSignatureEmbed.extract(file, options);
     if (!result) return [];
     return result.envelope.signatures.map((json) =>
-      MajikSignatureV1.fromJSON(json),
+      MajikSignatureRecordV1.fromJSON(json),
     );
   }
 
@@ -2406,7 +2258,7 @@ export class MajikSignatureV1 {
    * stored in the envelope. It does not produce a new cryptographic signature.
    *
    * @example
-   *   const { blob, sealInfo } = await MajikSignatureV1.seal(signedBlob, issuerKey);
+   *   const { blob, sealInfo } = await MajikSignatureRecordV1.seal(signedBlob, issuerKey);
    *   console.log("Sealed at", sealInfo.sealTimestamp);
    */
   static async seal(
@@ -2428,7 +2280,7 @@ export class MajikSignatureV1 {
    * Does NOT verify individual cryptographic signatures — call verifyFile() for that.
    *
    * @example
-   *   const result = await MajikSignatureV1.verifySeal(sealedBlob);
+   *   const result = await MajikSignatureRecordV1.verifySeal(sealedBlob);
    *   if (result.valid) console.log("Sealed by", result.sealedBy, "at", result.sealTimestamp);
    */
   static async verifySeal(
@@ -2443,7 +2295,7 @@ export class MajikSignatureV1 {
    * Returns null if the file is not sealed or has no envelope.
    *
    * @example
-   *   const info = await MajikSignatureV1.getSealInfo(blob);
+   *   const info = await MajikSignatureRecordV1.getSealInfo(blob);
    *   if (info) console.log("Sealed by", info.sealedBy);
    */
   static async getSealInfo(
@@ -2482,7 +2334,7 @@ export class MajikSignatureV1 {
    * Accounts for seal status and allowlist membership (full three-field check).
    *
    * @example
-   *   const { permitted, reason } = await MajikSignatureV1.canSign(blob, key);
+   *   const { permitted, reason } = await MajikSignatureRecordV1.canSign(blob, key);
    *   if (!permitted) console.warn(reason);
    */
   static async canSign(
@@ -2508,7 +2360,7 @@ export class MajikSignatureV1 {
    * Returns null if the file has no envelope.
    *
    * @example
-   *   const result = await MajikSignatureV1.getSignatories(blob);
+   *   const result = await MajikSignatureRecordV1.getSignatories(blob);
    *   console.log(result.pending.map(s => s.signerId));
    */
   static async getSignatories(
@@ -2557,7 +2409,7 @@ export class MajikSignatureV1 {
    * Returns null for open-signing files or unsigned files.
    *
    * @example
-   *   const issuer = await MajikSignatureV1.getIssuer(blob);
+   *   const issuer = await MajikSignatureRecordV1.getIssuer(blob);
    *   if (issuer) console.log("Issued by", issuer.signerId, "| signed:", issuer.hasSigned);
    */
   static async getIssuer(
@@ -2575,7 +2427,7 @@ export class MajikSignatureV1 {
    * Returns null if the file has no envelope.
    *
    * @example
-   *   const info = await MajikSignatureV1.getEnvelopeInfo(blob);
+   *   const info = await MajikSignatureRecordV1.getEnvelopeInfo(blob);
    *   if (info?.isSealed) console.log("Sealed by", info.sealInfo?.sealedBy);
    *   console.log(`${info?.signatories?.signed.length} of ${info?.signatories?.all.length} signed`);
    */
@@ -2598,7 +2450,7 @@ export class MajikSignatureV1 {
     stub: ImageSignatureStub;
     fullEnvelope: MajikSignatureJSON;
   }> {
-    return MajikImageSignature.sign(image, key, MajikSignatureV1, options);
+    return MajikImageSignature.sign(image, key, MajikSignatureRecordV1, options);
   }
 
   /** @experimental ⚠️ API not stable. */
@@ -2606,7 +2458,7 @@ export class MajikSignatureV1 {
     image: Blob,
     options?: { hammingThreshold?: number },
   ): Promise<ImageVerificationResult> {
-    return MajikImageSignature.verify(image, MajikSignatureV1, options);
+    return MajikImageSignature.verify(image, MajikSignatureRecordV1, options);
   }
 
   /** @experimental ⚠️ API not stable. */
@@ -2688,7 +2540,7 @@ export class MajikSignatureV1 {
     }
 
     const canonicalBytes = buildTSACanonicalBytes(tsa.payload);
-    const tsaSig = MajikSignatureV1.fromJSON(tsa.signature);
+    const tsaSig = MajikSignatureRecordV1.fromJSON(tsa.signature);
     const embeddedPublicKeys = tsaSig.extractPublicKeys();
     const verificationKeys = trustedTsaPublicKeys ?? embeddedPublicKeys;
 
@@ -2704,7 +2556,7 @@ export class MajikSignatureV1 {
       }
     }
 
-    const result = MajikSignatureV1.verify(
+    const result = MajikSignatureRecordV1.verify(
       canonicalBytes,
       tsaSig,
       verificationKeys,
@@ -2750,7 +2602,7 @@ export class MajikSignatureV1 {
     }
 
     const canonicalBytes = buildTSACanonicalBytes(this._tsa.payload);
-    const tsaSig = MajikSignatureV1.fromJSON(this._tsa.signature);
+    const tsaSig = MajikSignatureRecordV1.fromJSON(this._tsa.signature);
     const embeddedPublicKeys = tsaSig.extractPublicKeys();
     const verificationKeys = trustedTsaPublicKeys ?? embeddedPublicKeys;
 
@@ -2767,7 +2619,7 @@ export class MajikSignatureV1 {
       }
     }
 
-    return MajikSignatureV1.verify(canonicalBytes, tsaSig, verificationKeys);
+    return MajikSignatureRecordV1.verify(canonicalBytes, tsaSig, verificationKeys);
   }
 
   /** Whether this signature record currently contains a TSA token. */
@@ -2780,7 +2632,7 @@ export class MajikSignatureV1 {
    * Intended for server-side use — the TSA server calls this with its MajikKey.
    *
    * @example
-   *   const timestamp = await MajikSignatureV1.signTSA(
+   *   const timestamp = await MajikSignatureRecordV1.signTSA(
    *     { digest: { algorithm: "SHA-256", value: contentHash } },
    *     tsaKey,
    *     { id: "tsa.majikah.solutions", signerFingerprint: tsaKey.fingerprint }
@@ -2801,7 +2653,7 @@ export class MajikSignatureV1 {
 
     MajikSignatureValidator.validateMajikTSAPayload(payload);
     const canonicalBytes = buildTSACanonicalBytes(payload);
-    const signature = await MajikSignatureV1.sign(canonicalBytes, key);
+    const signature = await MajikSignatureRecordV1.sign(canonicalBytes, key);
 
     return {
       version: MAJIK_TIMESTAMP_VERSION,
@@ -2837,7 +2689,7 @@ export class MajikSignatureV1 {
    * for submitting and confirming the transaction first.
    *
    * @example
-   *   const blob = await MajikSignatureV1.registerChainAnchor(sealedBlob, anchor);
+   *   const blob = await MajikSignatureRecordV1.registerChainAnchor(sealedBlob, anchor);
    */
   static async registerChainAnchor(
     file: FileLike,
@@ -2894,7 +2746,7 @@ export class MajikSignatureV1 {
   }
 
   /**
-   * Rehydrate a full MajikSignatureV1 from a compact payload + externally
+   * Rehydrate a full MajikSignatureRecordV1 from a compact payload + externally
    * resolved public keys. Throws if signerId doesn't match the supplied keys —
    * this is a cheap sanity check, not a substitute for verify().
    *
@@ -2906,7 +2758,7 @@ export class MajikSignatureV1 {
   static fromCompact(
     compact: MajikSignatureCompactJSON,
     publicKeys: Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
-  ): MajikSignatureV1 {
+  ): MajikSignatureRecordV1 {
     if (!publicKeys?.edPublicKey || !publicKeys?.mlDsaPublicKey) {
       throw new MajikSignatureKeyError(
         "fromCompact() requires the signer's public keys — resolve them by compact.signerId from your key registry / MUID service.",
@@ -2931,7 +2783,7 @@ export class MajikSignatureV1 {
         : {}),
     };
 
-    return MajikSignatureV1.fromJSON(full);
+    return MajikSignatureRecordV1.fromJSON(full);
   }
 
   /**
@@ -2946,7 +2798,7 @@ export class MajikSignatureV1 {
    *
    * @example
    *   const keys = await resolvePublicKeysForMuid(slink.muid); // your registry
-   *   const result = MajikSignatureV1.verifyCompact(canonical, slink.signatureJSON, keys);
+   *   const result = MajikSignatureRecordV1.verifyCompact(canonical, slink.signatureJSON, keys);
    */
   static verifyCompact(
     content: Uint8Array | string,
@@ -2963,8 +2815,8 @@ export class MajikSignatureV1 {
         reason: `signerId mismatch: envelope is "${compact.signerId}", provided publicKeys are for "${publicKeys.signerId}"`,
       };
     }
-    const full = MajikSignatureV1.fromCompact(compact, publicKeys);
-    return MajikSignatureV1.verify(content, full, publicKeys);
+    const full = MajikSignatureRecordV1.fromCompact(compact, publicKeys);
+    return MajikSignatureRecordV1.verify(content, full, publicKeys);
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
@@ -2977,7 +2829,7 @@ export class MajikSignatureV1 {
 }
 
 // Freeze static methods
-Object.freeze(MajikSignatureV1);
+Object.freeze(MajikSignatureRecordV1);
 
 // Freeze instance methods
-Object.freeze(MajikSignatureV1.prototype);
+Object.freeze(MajikSignatureRecordV1.prototype);

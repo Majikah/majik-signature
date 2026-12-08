@@ -13,7 +13,7 @@ import {
   type MajikHashJSON,
   type HashAlgorithmId,
 } from "../../core/majik-hash.js";
-import { MajikSignatureV2 } from "./majik-signature-v2.js";
+import { MajikSignatureRecordV2 } from "./majik-signature-v2.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 import { envelopeFromCBOR } from "../../core/cbor/cbor-wire.js";
 import { bytesToBase64, base64ToBytes } from "../../core/hash.js";
@@ -297,7 +297,7 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
  */
 export class MajikSignatureEnvelopeV2 {
   readonly #version = 2 as const;
-  readonly #signatures: readonly MajikSignatureV2[];
+  readonly #signatures: readonly MajikSignatureRecordV2[];
   readonly #allowlist?: readonly ExpectedSignerV2[];
   readonly #allowlistSignerId?: MajikKeyFingerprint;
   readonly #seal?: InternalSeal;
@@ -305,7 +305,7 @@ export class MajikSignatureEnvelopeV2 {
   readonly #fileVersions: readonly InternalFileVersion[];
 
   private constructor(data: {
-    signatures: readonly MajikSignatureV2[];
+    signatures: readonly MajikSignatureRecordV2[];
     allowlist?: readonly ExpectedSignerV2[];
     allowlistSignerId?: MajikKeyFingerprint;
     seal?: InternalSeal;
@@ -331,7 +331,7 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   get version(): 2 { return this.#version; }
-  get signatures(): readonly MajikSignatureV2[] { return this.#signatures; }
+  get signatures(): readonly MajikSignatureRecordV2[] { return this.#signatures; }
   get allowlist(): readonly ExpectedSignerV2[] | undefined { return this.#allowlist; }
   get allowlistSignerId(): MajikKeyFingerprint | undefined { return this.#allowlistSignerId; }
 
@@ -467,7 +467,7 @@ export class MajikSignatureEnvelopeV2 {
     }
 
     const signatures = input.signatures.map((entry) =>
-      MajikSignatureV2.fromJSON(entry),
+      MajikSignatureRecordV2.fromJSON(entry),
     );
     const signerIds = signatures.map((signature) => signature.signerId);
     if (new Set(signerIds).size !== signerIds.length) {
@@ -608,7 +608,7 @@ export class MajikSignatureEnvelopeV2 {
     );
 
     const signatures = input.signatures.map((entry) =>
-      MajikSignatureV2.fromLegacyJSON(entry),
+      MajikSignatureRecordV2.fromLegacyJSON(entry),
     );
 
     const fileVersions: FileVersionV2[] | undefined = input.fileVersions?.map((entry) => ({
@@ -733,7 +733,7 @@ export class MajikSignatureEnvelopeV2 {
         ? { allowlistSignerId: canonicalBase64(json.allowlistSignerId, "allowlistSignerId") }
         : {}),
       signatures: json.signatures.map((signature) => decodeCBOR(
-        MajikSignatureV2.fromJSON(signature).toCBOR(),
+        MajikSignatureRecordV2.fromJSON(signature).toCBOR(),
       )),
       ...(json.seal
         ? {
@@ -768,7 +768,7 @@ export class MajikSignatureEnvelopeV2 {
     }
 
     const signatures = value.signatures.map((entry) =>
-      MajikSignatureV2.fromCBOR(encodeCBOR(entry)).toJSON(),
+      MajikSignatureRecordV2.fromCBOR(encodeCBOR(entry)).toJSON(),
     );
     const allowlist = Array.isArray(value.allowlist)
       ? value.allowlist.map((signer) => {
@@ -953,14 +953,14 @@ export class MajikSignatureEnvelopeV2 {
 
   /** Return a new envelope with one signer record appended or replaced. */
   withSignature(
-    input: MajikSignatureV2 | MajikSignatureV2JSON,
+    input: MajikSignatureRecordV2 | MajikSignatureV2JSON,
   ): MajikSignatureEnvelopeV2 {
     if (this.isSealed) {
       throw new Error("Cannot add signatures to a sealed v2 envelope");
     }
-    const signature = input instanceof MajikSignatureV2
+    const signature = input instanceof MajikSignatureRecordV2
       ? input
-      : MajikSignatureV2.fromJSON(input);
+      : MajikSignatureRecordV2.fromJSON(input);
     this.#assertCanSign(signature);
 
     const signatures = [
@@ -1206,7 +1206,7 @@ export class MajikSignatureEnvelopeV2 {
       : null;
   }
 
-  #assertCanSign(signature: MajikSignatureV2): void {
+  #assertCanSign(signature: MajikSignatureRecordV2): void {
     if (!this.#allowlist) return;
     const expected = this.#allowlist.find(
       (entry) => entry.signerId === signature.signerId,

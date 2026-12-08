@@ -10,7 +10,7 @@ import { MajikHash, HASH_ALGORITHM_ID } from "../../core/majik-hash.js";
 import { buildSessionContextHashV2 } from "../../core/session-context.js";
 import type { FileLike } from "../v1/types.js";
 import { MajikSignatureEnvelopeV2 } from "./majik-signature-envelope-v2.js";
-import { MajikSignatureV2, type VerificationResultV2 } from "./majik-signature-v2.js";
+import { MajikSignatureRecordV2, type VerificationResultV2 } from "./majik-signature-v2.js";
 import {
   MajikSignatureEmbedV2,
   type EnvelopeInputV2,
@@ -261,11 +261,11 @@ export class MajikSignatureSessionV2 {
       const suppliedContentHash = MajikHash.digest(bytes, signature.contentHash.alg);
       if (suppliedContentHash.equals(signature.contentHash)) {
         results.push(
-          await MajikSignatureV2.verify(bytes, signature, trustedKeys, { now }),
+          await MajikSignatureRecordV2.verify(bytes, signature, trustedKeys, { now }),
         );
       } else if (signature.versionChainHash && envelope.fileVersions.length > 0) {
         results.push(
-          await MajikSignatureV2.verifyCommitment(
+          await MajikSignatureRecordV2.verifyCommitment(
             signature,
             trustedKeys,
             { now },

@@ -3,9 +3,9 @@
 ## 2.0.0 - 2026-12-08
 
 - Make the algorithm-agile v2 signature protocol the default for root SDK signing and CLI signing/verification.
-- Introduce explicit `MajikSignatureV1` and `MajikSignatureV2` implementations under `src/protocol/v1` and `src/protocol/v2`, with versioned package subpath exports.
+- Introduce `MajikSignatureV1` and `MajikSignatureV2` protocol-handler instances implementing `ProtocolHandler`, with immutable record models `MajikSignatureRecordV1` and `MajikSignatureRecordV2` and versioned package subpath exports.
 - Add a V2-default `MajikSignature` facade that dispatches from declared wire versions and never falls back after a failed v2 verification.
-- Keep v1 readers and writers available through `MajikSignature.v1` and `@majikah/majik-signature/v1`; preserve original v1 payload, seal, revision, and TSA verification semantics.
+- Keep v1 readers and writers available through the `MajikSignature.v1` handler and `@majikah/majik-signature/v1`; preserve original v1 payload, seal, revision, and TSA verification semantics.
 - Add explicit v1-to-v2 normalization without re-signing historical signatures.
 - Make v2 allowlist, revision-entry, revision-chain, session-context, and envelope-seal commitments algorithm-selectable, while retaining fixed legacy v1 digest rules.
 - Migrate CLI embedded/detached folder operations, MJKSMAP creation, cosign, verification, signing-order checks, sealing, and per-file digest-bound TSA attachment to v2.

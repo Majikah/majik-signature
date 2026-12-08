@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto";
-import { MajikSignatureV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1";
+import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1";
 import { MajikSignatureValidator } from "../src/core/validator";
 import { MajikSignatureEnvelope } from "../src/core/envelope";
 import {

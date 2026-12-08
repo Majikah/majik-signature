@@ -3,6 +3,8 @@
  * Public API surface for majik-signature.
  */
 
+export type { ProtocolHandler, ProtocolVersion } from "./protocol/protocol-handler.js";
+
 // ── Main class ────────────────────────────────────────────────────────────────
 /** Main high-level signing, verification, embedding, and batch API. */
 export { MajikSignature } from "./majik-signature.js";

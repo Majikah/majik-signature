@@ -181,7 +181,7 @@ hash descriptors as the rest of the v2 record model.
 
 - `MajikSignatureV2.buildTSARequestPayload()` creates either a content-scope
   digest request or a signature-scope attestation digest request.
-- `MajikSignature.signTSAV2()` (or `MajikSignatureV2.signTSA()`) issues a
+- `MajikSignature.signTSA()` (or `MajikSignatureV2.signTSA()`) issues a
   version-2 TSA token. The token has its own `payloadVersion` so the
   application schema version remains independent from the signed TSA payload.
 - `withTSA()` returns a new immutable signature record and verifies the token
@@ -205,11 +205,11 @@ The session-aware file APIs have v2 counterparts:
   `MajikHash` under the separate `majik-signature-session-context-v2:`
   domain. SHA-256 is the default; callers may select another registered
   algorithm, and the chosen algorithm is carried in the digest descriptor.
-- `MajikSignature.signSessionFileV2()` binds the session ID, one-time
+- `MajikSignature.signSessionFile()` binds the session ID, one-time
   participant challenge, and immutable policy hash into each v2 signature.
   Each participant appends an explicit v2 FileVersion checkpoint, even when
   the underlying document bytes have not changed.
-- `MajikSignature.verifySessionFileV2()` requires caller-supplied,
+- `MajikSignature.verifySessionFile()` requires caller-supplied,
   signer-keyed session contexts and public keys. It enforces a common session
   ID and policy hash, distinct one-time challenges, matching signer keys,
   allowlist integrity, per-signer revision-chain commitments, and the latest
@@ -223,14 +223,31 @@ The session-aware file APIs have v2 counterparts:
 The original v1 SignRoom/session methods remain available for compatibility.
 The v2 session APIs are additive and use the v2 envelope, hash, and TSA models.
 
+## ProtocolHandler contract
+
+Each version implements the same instance-level `ProtocolHandler` operation names:
+`sign`, `signStream`, `verify`, `verifyStream`, `fromJSON`,
+`expectedSignerFromKey`, `signFile`, `signFileDetached`, `verifyFile`,
+`verifyFileDetached`, `sealFile`, and `signTSA`.
+
+The contract is generic over each protocol's file type, record and input types,
+signer identity, options, verification result, and timestamp model. This keeps
+the call surface consistent without pretending that v1 and v2 wire records or
+trust models are interchangeable.
+
+`MajikSignature.v1` and `MajikSignature.v2` are handler instances. Root
+`MajikSignature` methods are unsuffixed and delegate to `v2`; explicit
+version-specific calls use the handler namespace. Immutable wire records are
+separate classes named `MajikSignatureRecordV1` and
+`MajikSignatureRecordV2`.
+
 ## Remaining migration boundaries
 
-The stable 2.0.0 root API now writes v2 by default. The implementation is separated
+The stable 2.0.0 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
 into `protocol/v1` and `protocol/v2`; the root `MajikSignature` facade routes
 new writes to v2, and readers dispatch only from an explicit schema marker.
 An unsupported version or failed v2 verification is never retried as v1.
-The v1 class remains available through `MajikSignature.v1`,
-`MajikSignatureV1`, and the `/v1` package subpath.
+The v1 handler remains available through `MajikSignature.v1` and the `/v1` package subpath; its immutable wire record is `MajikSignatureRecordV1`.
 
 The existing image-stamp DCT/pixel-row implementation has been moved intact
 under `src/experimental/stamp` and is exported only through

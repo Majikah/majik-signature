@@ -24,10 +24,10 @@
  *
  * @example Explicit opt-in
  * ```ts
- * import { MajikSignatureV1 } from '@majikah/majik-signature/v1';
+ * import { MajikSignatureRecordV1 } from '@majikah/majik-signature/v1';
  * import { MajikImageSignature } from '@majikah/majik-signature/experimental/stamp';
  *
- * const { blob } = await MajikImageSignature.sign(imageBlob, key, MajikSignatureV1);
+ * const { blob } = await MajikImageSignature.sign(imageBlob, key, MajikSignatureRecordV1);
  * ```
  */
 

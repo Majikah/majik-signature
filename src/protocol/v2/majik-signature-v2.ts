@@ -95,7 +95,7 @@ interface InternalTimestampV2 {
       signerFingerprint: string;
     };
   };
-  signature: MajikSignatureV2;
+  signature: MajikSignatureRecordV2;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -220,7 +220,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   };
 }
 
-function toLegacySignatureJSON(signature: MajikSignatureV2): MajikSignatureJSON {
+function toLegacySignatureJSON(signature: MajikSignatureRecordV2): MajikSignatureJSON {
   if (signature.payloadVersion !== 1) {
     throw new TypeError("Only migrated v1 signatures have a legacy payload representation");
   }
@@ -296,7 +296,7 @@ function legacyTimestampToV2(value: unknown, depth = 0): MajikTimestampV2 {
     throw new TypeError("Legacy TSA record fields are malformed");
   }
 
-  const legacySignature = MajikSignatureV2.fromLegacyJSON(
+  const legacySignature = MajikSignatureRecordV2.fromLegacyJSON(
     value.signature as unknown as MajikSignatureJSON,
     depth + 1,
   );
@@ -468,7 +468,7 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
  * V2 signature value object. Every digest-bearing property is held internally
  * as MajikHash; JSON hex and CBOR byte strings are generated only at boundaries.
  */
-export class MajikSignatureV2 {
+export class MajikSignatureRecordV2 {
   readonly #version = 2 as const;
   readonly #payloadVersion: 1 | 2;
   readonly #signerId: MajikKeyFingerprint;
@@ -506,7 +506,7 @@ export class MajikSignatureV2 {
       ? MajikHash.fromJSON(data.sessionContextHash)
       : undefined;
     if (data.tsa) {
-      const tsaSignature = MajikSignatureV2.fromJSON(data.tsa.signature, depth + 1);
+      const tsaSignature = MajikSignatureRecordV2.fromJSON(data.tsa.signature, depth + 1);
       if (tsaSignature.hasTSA) {
         throw new TypeError("A TSA signing record must not contain a nested TSA token");
       }
@@ -607,7 +607,7 @@ export class MajikSignatureV2 {
   async withTSA(
     timestamp: MajikTimestampV2,
     trustedTsaSigner?: ExpectedSignerV2,
-  ): Promise<MajikSignatureV2> {
+  ): Promise<MajikSignatureRecordV2> {
     if (this.#tsa) {
       throw new TypeError("A TSA token is already attached to this signature");
     }
@@ -620,7 +620,7 @@ export class MajikSignatureV2 {
         "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",
       );
     }
-    const candidate = MajikSignatureV2.fromJSON({
+    const candidate = MajikSignatureRecordV2.fromJSON({
       ...this.toJSON(),
       tsa: parsed,
     });
@@ -741,7 +741,7 @@ export class MajikSignatureV2 {
       signerId: tokenSigner.signerId,
       keys: tokenSigner.keys.map((entry) => ({ ...entry })),
     };
-    const verification = await MajikSignatureV2.verify(
+    const verification = await MajikSignatureRecordV2.verify(
       canonicalBytes,
       tokenSigner,
       expectedSigner,
@@ -816,7 +816,7 @@ export class MajikSignatureV2 {
     content: Uint8Array | string,
     key: MajikKey,
     options: SignOptionsV2 = {},
-  ): Promise<MajikSignatureV2> {
+  ): Promise<MajikSignatureRecordV2> {
     const input = typeof content === "string"
       ? new TextEncoder().encode(content)
       : content;
@@ -827,7 +827,7 @@ export class MajikSignatureV2 {
       input,
       options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
     );
-    return MajikSignatureV2.signDigest(hash, key, options);
+    return MajikSignatureRecordV2.signDigest(hash, key, options);
   }
 
   /** Sign a bounded-memory source without materializing the complete content. */
@@ -835,7 +835,7 @@ export class MajikSignatureV2 {
     source: StreamingByteSource,
     key: MajikKey,
     options: SignOptionsV2 & { streaming?: StreamingHashOptions } = {},
-  ): Promise<MajikSignatureV2> {
+  ): Promise<MajikSignatureRecordV2> {
     const result = await hashSource(source, {
       ...options.streaming,
       algorithm: options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
@@ -843,14 +843,14 @@ export class MajikSignatureV2 {
     if (!result.hash) {
       throw new Error("Streaming hash pipeline did not return a MajikHash");
     }
-    return MajikSignatureV2.signDigest(result.hash, key, options);
+    return MajikSignatureRecordV2.signDigest(result.hash, key, options);
   }
 
   private static async signDigest(
     contentHash: MajikHash,
     key: MajikKey,
     options: SignOptionsV2,
-  ): Promise<MajikSignatureV2> {
+  ): Promise<MajikSignatureRecordV2> {
     if (!key || typeof key.getKeypair !== "function") {
       throw new TypeError("A MajikKey instance is required");
     }
@@ -933,14 +933,14 @@ export class MajikSignatureV2 {
           ? { sessionContextHash: options.sessionContextHash.toJSON() }
           : {}),
       };
-      return MajikSignatureV2.fromJSON(json);
+      return MajikSignatureRecordV2.fromJSON(json);
     } finally {
       for (const secret of secretCopies) secret.fill(0);
     }
   }
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
-  static fromJSON(input: unknown, depth = 0): MajikSignatureV2 {
+  static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
     if (!Number.isSafeInteger(depth) || depth < 0 || depth > MAX_TSA_SIGNATURE_NESTING) {
       throw new TypeError("TSA signature nesting exceeds the supported maximum");
     }
@@ -1025,7 +1025,7 @@ export class MajikSignatureV2 {
     if (input.sessionContextHash !== undefined) MajikHash.fromJSON(input.sessionContextHash);
 
     const data = input as unknown as MajikSignatureV2JSON;
-    return new MajikSignatureV2({
+    return new MajikSignatureRecordV2({
       ...data,
       contentHash: contentHash.toJSON(),
       ...(data.allowlistHash
@@ -1047,9 +1047,9 @@ export class MajikSignatureV2 {
     return legacyTimestampToV2(input);
   }
 
-  static fromLegacyJSON(input: MajikSignatureJSON, depth = 0): MajikSignatureV2 {
+  static fromLegacyJSON(input: MajikSignatureJSON, depth = 0): MajikSignatureRecordV2 {
     MajikSignatureValidator.validateJSON(input);
-    return MajikSignatureV2.fromJSON({
+    return MajikSignatureRecordV2.fromJSON({
       version: 2,
       payloadVersion: 1,
       signerId: input.signerId,
@@ -1100,9 +1100,9 @@ export class MajikSignatureV2 {
     return encodeCBOR(signatureToCborModel(this.toJSON()));
   }
 
-  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureV2 {
+  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV2 {
     const decoded = decodeCBOR(input);
-    return MajikSignatureV2.fromJSON(signatureFromCborModel(decoded));
+    return MajikSignatureRecordV2.fromJSON(signatureFromCborModel(decoded));
   }
 
   /**
@@ -1160,7 +1160,7 @@ export class MajikSignatureV2 {
       },
     };
     const canonicalBytes = buildTSACanonicalBytesV2(payload);
-    const signature = await MajikSignatureV2.sign(canonicalBytes, key, {
+    const signature = await MajikSignatureRecordV2.sign(canonicalBytes, key, {
       ...(options.algorithms ? { algorithms: options.algorithms } : {}),
       ...(options.hashAlgorithm
         ? { hashAlgorithm: options.hashAlgorithm }
@@ -1180,7 +1180,7 @@ export class MajikSignatureV2 {
   /** Verify content bytes, signer identity, and every declared algorithm. */
   static async verify(
     content: Uint8Array | string,
-    signature: MajikSignatureV2 | MajikSignatureV2JSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 = {},
   ): Promise<VerificationResultV2> {
@@ -1191,26 +1191,26 @@ export class MajikSignatureV2 {
       throw new TypeError("Content must be a string or Uint8Array");
     }
 
-    const record = signature instanceof MajikSignatureV2
+    const record = signature instanceof MajikSignatureRecordV2
       ? signature
-      : MajikSignatureV2.fromJSON(signature);
+      : MajikSignatureRecordV2.fromJSON(signature);
     const recomputed = MajikHash.digest(bytes, record.#contentHash.alg);
     if (!recomputed.equals(record.#contentHash)) {
       return record.#invalid("Content hash does not match");
     }
-    return MajikSignatureV2.verifyRecord(record, expectedSigner, options);
+    return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
   /** Streamed verification using the record's explicit content-hash algorithm. */
   static async verifyStream(
     source: StreamingByteSource,
-    signature: MajikSignatureV2 | MajikSignatureV2JSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 & { streaming?: StreamingHashOptions } = {},
   ): Promise<VerificationResultV2> {
-    const record = signature instanceof MajikSignatureV2
+    const record = signature instanceof MajikSignatureRecordV2
       ? signature
-      : MajikSignatureV2.fromJSON(signature);
+      : MajikSignatureRecordV2.fromJSON(signature);
     const streamed = await hashSource(source, {
       ...options.streaming,
       algorithm: record.#contentHash.alg,
@@ -1218,23 +1218,23 @@ export class MajikSignatureV2 {
     if (!streamed.hash || !streamed.hash.equals(record.#contentHash)) {
       return record.#invalid("Streamed content hash does not match");
     }
-    return MajikSignatureV2.verifyRecord(record, expectedSigner, options);
+    return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
   /** Verify a signature record without possessing the original content bytes. */
   static async verifyCommitment(
-    signature: MajikSignatureV2 | MajikSignatureV2JSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2 = {},
   ): Promise<VerificationResultV2> {
-    const record = signature instanceof MajikSignatureV2
+    const record = signature instanceof MajikSignatureRecordV2
       ? signature
-      : MajikSignatureV2.fromJSON(signature);
-    return MajikSignatureV2.verifyRecord(record, expectedSigner, options);
+      : MajikSignatureRecordV2.fromJSON(signature);
+    return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
   private static async verifyRecord(
-    record: MajikSignatureV2,
+    record: MajikSignatureRecordV2,
     expectedSigner: ExpectedSignerV2,
     options: VerifyOptionsV2,
   ): Promise<VerificationResultV2> {

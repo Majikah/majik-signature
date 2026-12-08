@@ -1,5 +1,6 @@
-/** Public v1 protocol API. V1 serialization and verification remain frozen for compatibility. */
-export { MajikSignatureV1 } from "./majik-signature-v1.js";
+/** Public V1 protocol handler, record model, and frozen wire types. */
+export { MajikSignatureV1 } from "./handler.js";
+export { MajikSignatureRecordV1 } from "./majik-signature-v1.js";
 export type * from "./types.js";
 export { MajikSignatureEnvelope } from "../../core/envelope.js";
 export { MajikSignatureMap } from "../../core/mjksmap.js";

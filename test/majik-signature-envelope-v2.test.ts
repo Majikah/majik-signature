@@ -4,7 +4,7 @@ import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope.js";
-import { MajikSignatureV2 } from "../src/core/majik-signature-v2.js";
+import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
 import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
@@ -56,7 +56,7 @@ describe("MajikSignatureEnvelopeV2", () => {
     );
     expect(chainHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_256);
 
-    const signature = await MajikSignatureV2.sign("configurable seal", key, {
+    const signature = await MajikSignatureRecordV2.sign("configurable seal", key, {
       hashAlgorithm: HASH_ALGORITHM_ID.SHA_384,
     });
     const sealed = MajikSignatureEnvelopeV2.empty()
@@ -67,8 +67,8 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("derives the envelope alg set from all contained signatures", async () => {
-    const hybrid = await MajikSignatureV2.sign("hybrid signer", key);
-    const pqOnly = await MajikSignatureV2.sign("pq-only signer", secondKey, {
+    const hybrid = await MajikSignatureRecordV2.sign("hybrid signer", key);
+    const pqOnly = await MajikSignatureRecordV2.sign("pq-only signer", secondKey, {
       algorithms: [KeyId.ML_DSA_87],
     });
 
@@ -94,8 +94,8 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("seals the complete signer records and content hashes using MajikHash", async () => {
-    const signature = await MajikSignatureV2.sign("content covered by seal", key);
-    const secondSignature = await MajikSignatureV2.sign(
+    const signature = await MajikSignatureRecordV2.sign("content covered by seal", key);
+    const secondSignature = await MajikSignatureRecordV2.sign(
       "content covered by seal",
       secondKey,
     );
@@ -121,8 +121,8 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("produces different seals when the signed content changes", async () => {
-    const first = await MajikSignatureV2.sign("first content", key);
-    const second = await MajikSignatureV2.sign("second content", key);
+    const first = await MajikSignatureRecordV2.sign("first content", key);
+    const second = await MajikSignatureRecordV2.sign("second content", key);
 
     const firstSeal = MajikSignatureEnvelopeV2.empty()
       .withSignature(first)
@@ -158,7 +158,7 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("round-trips hashes as hex JSON and native CBOR byte strings", async () => {
-    const signature = await MajikSignatureV2.sign("CBOR envelope content", key, {
+    const signature = await MajikSignatureRecordV2.sign("CBOR envelope content", key, {
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
     const sealed = MajikSignatureEnvelopeV2.empty()
@@ -203,7 +203,7 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("emits and reads the v2 MJKSIG container while retaining v1-container migration", async () => {
-    const signature = await MajikSignatureV2.sign("MJKSIG v2 container", key, {
+    const signature = await MajikSignatureRecordV2.sign("MJKSIG v2 container", key, {
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
     const envelope = MajikSignatureEnvelopeV2.empty()
@@ -232,7 +232,7 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("anchors only a matching seal digest", async () => {
-    const signature = await MajikSignatureV2.sign("anchor target", key);
+    const signature = await MajikSignatureRecordV2.sign("anchor target", key);
     const sealed = MajikSignatureEnvelopeV2.empty()
       .withSignature(signature)
       .withSeal(key.fingerprint, STAMP);

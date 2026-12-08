@@ -2,7 +2,7 @@
  * majik-embed-v2.ts
  *
  * V2-first file orchestration using the established FormatHandler adapters
- * and the algorithm-agile MajikSignatureV2 / envelope runtime.
+ * and the algorithm-agile MajikSignatureRecordV2 / envelope runtime.
  */
 
 import type { MajikKey } from "@majikah/majik-key";
@@ -22,7 +22,7 @@ import {
   type HashAlgorithmId,
 } from "../../core/majik-hash.js";
 import {
-  MajikSignatureV2,
+  MajikSignatureRecordV2,
   type SignOptionsV2,
   type VerificationResultV2,
   type VerifyOptionsV2,
@@ -108,7 +108,7 @@ export interface FileVerificationV2 {
 export interface SignFileV2Result {
   blob: Blob;
   envelope: MajikSignatureEnvelopeV2;
-  signature: MajikSignatureV2;
+  signature: MajikSignatureRecordV2;
   handler: string;
   mimeType: string;
 }
@@ -117,7 +117,7 @@ export interface SignFileDetachedV2Result {
   /** Clean/unsigned file bytes; the envelope is kept detached. */
   blob: Blob;
   envelope: MajikSignatureEnvelopeV2;
-  signature: MajikSignatureV2;
+  signature: MajikSignatureRecordV2;
   mjksig: Blob;
   handler: string;
   mimeType: string;
@@ -352,7 +352,7 @@ export class MajikSignatureEmbedV2 {
     ];
     const versionChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(chain, hashAlgorithm);
 
-    const signature = await MajikSignatureV2.sign(originalBytes, key, {
+    const signature = await MajikSignatureRecordV2.sign(originalBytes, key, {
       algorithms: handlers.map((entry) => entry.keyId),
       hashAlgorithm,
       contentType: options.contentType ?? mimeType,
@@ -443,7 +443,7 @@ export class MajikSignatureEmbedV2 {
     ];
     const versionChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(chain, hashAlgorithm);
 
-    const signature = await MajikSignatureV2.sign(originalBytes, key, {
+    const signature = await MajikSignatureRecordV2.sign(originalBytes, key, {
       algorithms: handlers.map((entry) => entry.keyId),
       hashAlgorithm,
       contentType: options.contentType ?? mimeType,
@@ -530,7 +530,7 @@ export class MajikSignatureEmbedV2 {
           signerId: signature.signerId,
           keys: signature.keys.map((key) => ({ ...key })),
         };
-        const result = await MajikSignatureV2.verify(
+        const result = await MajikSignatureRecordV2.verify(
           originalBytes,
           signature,
           signer,

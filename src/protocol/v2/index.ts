@@ -1,5 +1,6 @@
-/** Public v2 protocol API. */
-export { MajikSignatureV2 } from "./majik-signature-v2.js";
+/** Public V2 protocol handler, record model, envelope, map, and wire types. */
+export { MajikSignatureV2 } from "./handler.js";
+export { MajikSignatureRecordV2 } from "./majik-signature-v2.js";
 export { MajikSignatureEnvelopeV2 } from "./majik-signature-envelope-v2.js";
 export type { SealVerificationV2 } from "./majik-signature-envelope-v2.js";
 export { MajikSignatureEmbedV2 } from "./majik-embed-v2.js";

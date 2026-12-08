@@ -1,7 +1,7 @@
 // Public-API regression tests for the 0.4.1 advisory (flips the reporter's repro expectations).
 // NOTE: not run in my sandbox (needs your getTestKey helper + full package) - run with `npx vitest run test/issue`.
 import { describe, it, expect } from "vitest";
-import { MajikSignatureV1 as MajikSignature } from "../../src/protocol/v1/majik-signature-v1";
+import { MajikSignatureRecordV1 as MajikSignature } from "../../src/protocol/v1/majik-signature-v1";
 import { getTestKey } from "../helpers/crypto";
 
 const BEGIN = "<!-- MAJIK-SIGNATURE-BEGIN -->";

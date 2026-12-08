@@ -29,7 +29,7 @@ import { zipSync } from "fflate";
 import { MajikKey } from "@majikah/majik-key";
 import type { KeyId } from "@majikah/majik-key";
 
-import { MajikSignatureV1 as MajikSignature } from "../protocol/v1/majik-signature-v1.js";
+import { MajikSignatureRecordV1 as MajikSignature } from "../protocol/v1/majik-signature-v1.js";
 import { MajikSignatureV2 } from "../protocol/v2/majik-signature-v2.js";
 import type { MajikSignatureV2 as MajikSignatureV2Record } from "../protocol/v2/majik-signature-v2.js";
 import { MajikSignatureEmbedV2 } from "../protocol/v2/majik-embed-v2.js";
