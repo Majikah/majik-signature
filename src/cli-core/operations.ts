@@ -2160,53 +2160,21 @@ export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
 }
 
 /** Seal the embedded envelope in the requested file and return the updated output metadata. */
-async function runSealV1(options: SealCliOptions, key: MajikKey, inputPath: string): Promise<CliResult> {
-  try {
-    const isDetached = extname(inputPath).toLowerCase() === ".mjksig";
+async function runSealV1(
+  options: SealCliOptions,
+  key: MajikKey,
+  inputPath: string,
+): Promise<CliResult> {
+  const isDetached = extname(inputPath).toLowerCase() === ".mjksig";
 
-    if (isDetached) {
-      let envelope = await readSignatureEnvelopeFromFile(inputPath);
+  if (isDetached) {
+    let envelope = await readSignatureEnvelopeFromFile(inputPath);
+    envelope = envelope.withSeal(key.fingerprint, options.timestamp);
 
-      envelope = envelope.withSeal(key.fingerprint, options.timestamp);
-
-      const outputPath = options.output
-        ? resolveCliPath(options.output)
-        : inputPath;
-
-      await writeBlob(
-        outputPath,
-        envelope.toMJKSIG(),
-        options.overwrite || outputPath === inputPath,
-      );
-
-      return result(
-        "seal",
-        {
-          input: inputPath,
-          output: outputPath,
-          sealedBy: envelope.sealedBy,
-          sealTimestamp: envelope.sealTimestamp,
-          sealHash: envelope.sealHash,
-        },
-        true,
-        "Detached envelope sealed successfully.",
-      );
-    }
-
-    const source = await readBlob(inputPath);
-
-    const sealed = await MajikSignature.seal(source, key, {
-      mimeType: mimeTypeForPath(inputPath),
-      timestamp: options.timestamp,
-    });
-
-    const outputPath = options.output
-      ? resolveCliPath(options.output)
-      : inputPath;
-
+    const outputPath = options.output ? resolveCliPath(options.output) : inputPath;
     await writeBlob(
       outputPath,
-      sealed.blob,
+      envelope.toMJKSIG(),
       options.overwrite || outputPath === inputPath,
     );
 
@@ -2215,14 +2183,42 @@ async function runSealV1(options: SealCliOptions, key: MajikKey, inputPath: stri
       {
         input: inputPath,
         output: outputPath,
-        sealedBy: sealed.sealInfo.sealedBy,
-        sealTimestamp: sealed.sealInfo.sealTimestamp,
-        sealHash: sealed.sealInfo.sealHash,
+        schemaVersion: 1,
+        sealedBy: envelope.sealedBy,
+        sealTimestamp: envelope.sealTimestamp,
+        sealHash: envelope.sealHash,
       },
       true,
-      "Embedded signature envelope sealed successfully.",
+      "Detached v1 envelope sealed successfully.",
     );
   }
+
+  const source = await readBlob(inputPath);
+  const sealed = await MajikSignature.seal(source, key, {
+    mimeType: mimeTypeForPath(inputPath),
+    timestamp: options.timestamp,
+  });
+
+  const outputPath = options.output ? resolveCliPath(options.output) : inputPath;
+  await writeBlob(
+    outputPath,
+    sealed.blob,
+    options.overwrite || outputPath === inputPath,
+  );
+
+  return result(
+    "seal",
+    {
+      input: inputPath,
+      output: outputPath,
+      schemaVersion: 1,
+      sealedBy: sealed.sealInfo.sealedBy,
+      sealTimestamp: sealed.sealInfo.sealTimestamp,
+      sealHash: sealed.sealInfo.sealHash,
+    },
+    true,
+    "Embedded v1 envelope sealed successfully.",
+  );
 }
 
 export async function runSeal(options: SealCliOptions): Promise<CliResult> {
