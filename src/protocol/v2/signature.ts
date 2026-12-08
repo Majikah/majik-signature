@@ -119,6 +119,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return isPlainDataRecord(value);
 }
 
+function assertExactKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  field: string,
+): void {
+  const allowedSet = new Set(allowed);
+  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
+  if (unexpected.length > 0) {
+    throw new TypeError(
+      `${field} contains unsupported field(s): ${unexpected.join(", ")}`,
+    );
+  }
+}
+
 function decodeBase64(
   value: string,
   field: string,
@@ -205,6 +219,10 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   ) {
     throw new TypeError("V2 TSA record is malformed");
   }
+  assertExactKeys(value, ["version", "payloadVersion", "id", "payload", "signature"], "tsa");
+  assertExactKeys(value.payload, ["digest", "nonce", "timestamp", "tsa"], "tsa.payload");
+  assertExactKeys(value.payload.tsa, ["id", "signerFingerprint"], "tsa.payload.tsa");
+  assertExactKeys(value.payload.digest, ["alg", "hash", "scope"], "tsa.payload.digest");
 
   if (!isRecord(value.payload.digest)) {
     throw new TypeError("tsa.payload.digest must be a hash entry");
@@ -465,12 +483,21 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
   if (
     !isRecord(value) ||
     value.version !== 2 ||
-    !Array.isArray(value.keys) ||
-    !Array.isArray(value.signatures) ||
+    !isDenseDataArray(value.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+    !isDenseDataArray(value.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
     !(value.signerId instanceof Uint8Array)
   ) {
     throw new TypeError("V2 CBOR signature record is malformed");
   }
+  assertExactKeys(
+    value,
+    [
+      "version", "payloadVersion", "signerId", "keys", "contentHash",
+      "contentType", "timestamp", "signatures", "allowlistHash",
+      "validUntil", "versionChainHash", "sessionContextHash", "policyHash", "tsa",
+    ],
+    "CBOR signature record",
+  );
   const keys = value.keys.map((entry, index) => {
     if (
       !isRecord(entry) ||
@@ -479,6 +506,7 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     ) {
       throw new TypeError(`CBOR keys[${index}] is malformed`);
     }
+    assertExactKeys(entry, ["id", "publicKey"], `CBOR keys[${index}]`);
     return {
       id: entry.id as KeyId,
       publicKey: encodeUtf8Base64(entry.publicKey),
@@ -492,6 +520,7 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     ) {
       throw new TypeError(`CBOR signatures[${index}] is malformed`);
     }
+    assertExactKeys(entry, ["alg", "signature"], `CBOR signatures[${index}]`);
     return {
       alg: entry.alg as KeyId,
       signature: encodeUtf8Base64(entry.signature),
