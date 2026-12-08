@@ -62,6 +62,7 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
       typeof input.issuerSignerId !== "string") {
     throw new TypeError("Envelope policy must include a supported version and issuerSignerId");
   }
+  assertExactKeys(input, ["version", "issuerSignerId", "signers", "algorithms"], "policy");
   if (canonicalBase64(input.issuerSignerId, "policy.issuerSignerId").byteLength !== 32) {
     throw new TypeError("policy.issuerSignerId must encode a 32-byte fingerprint");
   }
@@ -72,11 +73,10 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
 
   let signers: EnvelopePolicyDataV2["signers"];
   if (input.signers.mode === "open") {
-    if (input.signers.allowedSigners !== undefined) {
-      throw new TypeError("Open signer rules must not include allowedSigners");
-    }
+    assertExactKeys(input.signers, ["mode"], "policy.signers");
     signers = Object.freeze({ mode: "open" });
   } else if (input.signers.mode === "allowlist") {
+    assertExactKeys(input.signers, ["mode", "allowedSigners"], "policy.signers");
     if (!Array.isArray(input.signers.allowedSigners) || input.signers.allowedSigners.length === 0) {
       throw new TypeError("Signer allowlist mode requires a non-empty allowedSigners array");
     }
@@ -99,11 +99,10 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
 
   let algorithms: EnvelopePolicyDataV2["algorithms"];
   if (input.algorithms.mode === "issuer" || input.algorithms.mode === "open") {
-    if (input.algorithms.allowedAlgorithms !== undefined) {
-      throw new TypeError("This algorithm rule must not include allowedAlgorithms");
-    }
+    assertExactKeys(input.algorithms, ["mode"], "policy.algorithms");
     algorithms = Object.freeze({ mode: input.algorithms.mode });
   } else if (input.algorithms.mode === "allowlist") {
+    assertExactKeys(input.algorithms, ["mode", "allowedAlgorithms"], "policy.algorithms");
     if (!Array.isArray(input.algorithms.allowedAlgorithms) ||
         input.algorithms.allowedAlgorithms.length === 0 ||
         input.algorithms.allowedAlgorithms.some((id) => typeof id !== "string")) {
@@ -257,6 +256,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   );
 }
 
+/** Reject undeclared fields so a policy schema version has one canonical meaning. */
+function assertExactKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  field: string,
+): void {
+  const allowedSet = new Set(allowed);
+  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
+  if (unexpected.length > 0) {
+    throw new TypeError(`${field} contains unsupported field(s): ${unexpected.join(", ")}`);
+  }
+}
+
 function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -291,7 +303,7 @@ function copySigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
 
 function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
   if (
-    !signer ||
+    !isRecord(signer) ||
     typeof signer.signerId !== "string" ||
     signer.signerId.length === 0 ||
     !Array.isArray(signer.keys) ||
@@ -299,6 +311,7 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
   ) {
     throw new TypeError("ExpectedSignerV2 must include signerId and at least one key");
   }
+  assertExactKeys(signer, ["signerId", "keys"], "policy.signers.allowedSigners[]");
 
   const fingerprint = canonicalBase64(signer.signerId, "allowlist.signerId");
   if (fingerprint.byteLength !== 32) {
@@ -306,9 +319,10 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
   }
 
   const keys = signer.keys.map((entry) => {
-    if (!entry || typeof entry.id !== "string" || typeof entry.publicKey !== "string") {
+    if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.publicKey !== "string") {
       throw new TypeError("Allowlist key entries require id and publicKey");
     }
+    assertExactKeys(entry, ["id", "publicKey"], "policy.signers.allowedSigners[].keys[]");
     canonicalBase64(entry.publicKey, `allowlist.keys[${entry.id}].publicKey`);
     return { id: entry.id as KeyId, publicKey: entry.publicKey };
   }).sort((a, b) => compareText(a.id, b.id));
@@ -316,6 +330,8 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
   if (new Set(keys.map((entry) => entry.id)).size !== keys.length) {
     throw new TypeError("Allowlist keys must not contain duplicate algorithm IDs");
   }
+  // Signer key entries must refer only to registered signing algorithms, never KEM IDs.
+  resolveSignatureAlgorithms(keys.map((entry) => entry.id));
   return { signerId: signer.signerId, keys };
 }
 
