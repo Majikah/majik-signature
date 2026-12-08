@@ -7,6 +7,8 @@
  */
 
 import type { MajikKey } from "@majikah/majik-key";
+import { DEFAULT_SIGNATURE_ALGORITHMS } from "../../core/signature/index.js";
+import type { EnvelopeHandler } from "../envelope-handler.js";
 import { sha3_512 } from "@noble/hashes/sha3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../../core/hash/majik-hash.js";
@@ -223,7 +225,7 @@ export interface CanAnchorResult {
  * console.log(next.isSealed());     // true
  * ```
  */
-export class MajikSignatureEnvelope {
+export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignatureJSON> {
   private readonly _version: 1;
   private readonly _signatures: readonly MajikSignatureJSON[];
   private readonly _allowlist?: readonly ExpectedSigner[];
@@ -310,6 +312,11 @@ export class MajikSignatureEnvelope {
    */
   get signatures(): readonly MajikSignatureJSON[] {
     return this._signatures;
+  }
+
+  /** V1 always requires its registered Ed25519 + ML-DSA-87 hybrid profile. */
+  get allowedSigningAlgorithms(): readonly string[] {
+    return DEFAULT_SIGNATURE_ALGORITHMS;
   }
   /**
    * Expected signer entries restricting who may sign the envelope.

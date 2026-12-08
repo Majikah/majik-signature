@@ -13,13 +13,32 @@ import {
   MajikHash,
   HASH_ALGORITHM_ID,
 } from "../src/core/hash/index.js";
-import { MJKSMAP_MAGIC_LEN } from "../src/core/constants.js";
+import { MJKSMAP_MAGIC_LEN, MJKSMAP_HEADER_LEN } from "../src/core/constants.js";
+import { decodeCBOR } from "../src/core/cbor/cbor.js";
+import type {
+  MjksMapV2HashPayload,
+  MjksMapV2JSON,
+  MjksMapV2LegacyJSON,
+} from "../src/protocol/v2/mjksmap.js";
 import {
   MajikSignatureEnvelope,
   MajikSignatureMap,
 } from "../src/protocol/v1/index.js";
 
 const CREATED_AT = "2026-12-07T12:00:00.000Z";
+
+function sortKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value !== null && typeof value === "object" && !(value instanceof Uint8Array)) {
+    const record = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(record)
+        .sort()
+        .map((key) => [key, sortKeysDeep(record[key])]),
+    );
+  }
+  return value;
+}
 
 describe("MajikSignatureMapV2", () => {
   let key: MajikKey;
@@ -70,9 +89,16 @@ describe("MajikSignatureMapV2", () => {
     expect(json.getByPath("file.bin")?.contentHash).toEqual(
       signature.contentHash.toJSON(),
     );
+    expect(json.hash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
+    expect(json.hash.hash).toHaveLength(128);
+    expect(json.hash).toEqual(map.hash);
 
     const payload = map.toMJKSMAPBytes();
     expect(payload[MJKSMAP_MAGIC_LEN]).toBe(2);
+    const cborManifest = decodeCBOR(
+      payload.subarray(MJKSMAP_HEADER_LEN),
+    ) as Record<string, unknown>;
+    expect(MajikHash.fromCBOR(cborManifest.hash).equals(map.hashValue)).toBe(true);
     const parsed = await MajikSignatureMapV2.fromMJKSMAP(payload);
     expect(parsed.version).toBe(2);
     expect(parsed.resolve("file.bin", bytes).hashMatches).toBe(true);
@@ -80,6 +106,7 @@ describe("MajikSignatureMapV2", () => {
 
     const blobParsed = await MajikSignatureMapV2.fromMJKSMAP(map.toMJKSMAP());
     expect(blobParsed.size).toBe(1);
+    expect(blobParsed.hash).toEqual(map.hash);
   });
 
   it("normalizes legacy MJKSMAP schema-v1 CBOR and v1 signatures into the v2 runtime", async () => {
@@ -158,5 +185,46 @@ describe("MajikSignatureMapV2", () => {
       ],
     };
     expect(() => MajikSignatureMapV2.fromJSON(invalid)).toThrow(/duplicate/i);
+  });
+
+  it("verifies the SHA3-512 manifest hash using a recursively key-sorted payload", async () => {
+    const bytes = new TextEncoder().encode("manifest integrity");
+    const signature = await MajikSignatureV2.sign(bytes, key);
+    const envelope = MajikSignatureEnvelopeV2.empty().withSignature(signature);
+    const map = MajikSignatureMapV2.empty(CREATED_AT).withEntry({
+      path: "integrity.txt",
+      contentHash: signature.contentHash.toJSON(),
+      envelope: envelope.toJSON(),
+    });
+
+    const json = map.toJSON();
+    const payload: MjksMapV2HashPayload = {
+      version: 2,
+      createdAt: json.createdAt,
+      entries: json.entries,
+      count: json.entries.length,
+    };
+    const canonical = JSON.stringify(sortKeysDeep(payload));
+    expect(json.hash).toEqual(
+      MajikHash.digest(canonical, HASH_ALGORITHM_ID.SHA3_512).toJSON(),
+    );
+
+    const reordered = sortKeysDeep(json) as MjksMapV2JSON;
+    expect(MajikSignatureMapV2.fromJSON(reordered).hash).toEqual(json.hash);
+
+    const tampered = map.toJSON();
+    tampered.entries[0].path = "rewritten.txt";
+    expect(() => MajikSignatureMapV2.fromJSON(tampered)).toThrow(/hash/i);
+
+    // V2 manifests created before the hash field was introduced remain
+    // readable; parsing normalizes them to the current hash-bearing JSON form.
+    const preHashV2: MjksMapV2LegacyJSON = {
+      version: 2,
+      createdAt: json.createdAt,
+      entries: json.entries,
+    };
+    const normalized = MajikSignatureMapV2.fromJSON(preHashV2);
+    expect(normalized.hash).toEqual(json.hash);
+    expect(normalized.toJSON().hash).toEqual(json.hash);
   });
 });

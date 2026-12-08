@@ -1,4 +1,5 @@
 /** Public V1 protocol implementation and wire contracts. */
+export type { EnvelopeHandler } from "../envelope-handler.js";
 export { MajikSignatureV1 } from "./handler.js";
 export { MajikSignatureRecordV1 } from "./signature.js";
 export type * from "./types.js";
