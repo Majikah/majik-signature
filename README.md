@@ -833,6 +833,65 @@ console.log('Complete set supplied:', revisionResult.isCompleteSet);
 
 ---
 
+## Current v2 API reference
+
+The package-root `MajikSignature` facade is the recommended entry point for new integrations. Its unsuffixed signing and file operations use protocol v2. The explicit `MajikSignature.v1` handler remains available for legacy workflows, and `MajikSignature.v2` exposes the current handler directly.
+
+### Core operations
+
+| API | Purpose |
+| --- | --- |
+| `MajikSignature.sign(content, key, options?)` | Create a v2 signature record for bytes or UTF-8 text using an unlocked `MajikKey`. |
+| `MajikSignature.signStream(source, key, options?)` | Sign a supported byte stream without buffering the complete source. |
+| `MajikSignature.verify(content, signature, expectedSigner, options?)` | Verify a v2 record against an application-supplied `ExpectedSignerV2`. |
+| `MajikSignature.verifyStream(source, signature, expectedSigner, options?)` | Verify streamed content against a v2 record and trusted signer key set. |
+| `MajikSignature.signFile(file, key, options?)` | Sign and embed a v2 envelope into a supported file format. |
+| `MajikSignature.signFileDetached(file, key, options?)` | Return a clean file and a detached v2 envelope / `.mjksig` representation. |
+| `MajikSignature.verifyFile(file, options?)` | Extract and verify the file's embedded envelope using the configured expected signers. |
+| `MajikSignature.verifyFileDetached(file, envelope, options?)` | Verify file bytes against a separately supplied v2 envelope. |
+| `MajikSignature.sealFile(file, sealedBy, options?)` | Add a v2 envelope integrity seal; this is not a replacement for verifying signer signatures. |
+| `MajikSignature.signTSA(request, key, tsa, options?)` | Create a v2 timestamp token for a TSA service using its signing key. |
+| `MajikSignature.signSessionFile(file, key, options)` | Create a detached, session-context-bound participant signature. |
+| `MajikSignature.verifySessionFile(file, envelope, options)` | Verify session context, signer keys, policy, revision-chain, seal, and configured TSA requirements. |
+
+A `MajikKey` must be unlocked for signing. Verification does not require private-key material. For v2, pass the complete expected signer key set as `ExpectedSignerV2`; do not treat public keys copied from an untrusted envelope as a trust source.
+
+The root `verify()` and `verifyStream()` methods dispatch from the record's explicit schema version. Their v2 overloads accept `ExpectedSignerV2`; their legacy v1 overloads accept `MajikSignerPublicKeys`. The v1 overload of `verify()` retains its synchronous result, while v2 verification is asynchronous. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1.
+
+### Streaming inputs
+
+The `StreamingByteSource` type accepts `Uint8Array`, `ArrayBuffer`, `Blob`, `ReadableStream<Uint8Array>`, and `AsyncIterable<Uint8Array>`. Streaming options let callers control chunk size, the one-shot threshold, maximum accepted bytes, declared total length, cancellation, and progress reporting. `maxBytes` is an upper bound; `totalBytes` asserts the complete source length. These options are distinct and should be selected according to the application's workload and trust boundary.
+
+### Versioned models and utilities
+
+The root export exposes `MajikSignatureEnvelopeV2`, `MajikSignatureMapV2`, `MajikSignatureRecordV2`, and their public data types. The facade also provides `MajikSignature.Envelope`, `MajikSignature.Map`, and `MajikSignature.Session` convenience references.
+
+The `@majikah/majik-signature/utils` subpath provides developer helpers:
+
+- `migrateSignatureV1ToV2()`, `migrateEnvelopeV1ToV2()`, `migrateMjksmapV1ToV2()`, `migrateMjksmapV1ToV2Bytes()`, and `migrateMjksigV1ToV2()` normalize legacy artifacts.
+- `migrateToLatest()` identifies and normalizes a supported artifact to its latest logical representation; binary artifacts also return current CBOR container bytes.
+- `inspectMajikArtifact()` identifies supported models and containers. Binary inspection is header-only by default; set `{ validate: true }` to parse the complete structure.
+- `createMjksMapEntryV2()` hashes the original content and checks it against every signature in the supplied envelope before producing a manifest entry.
+- `createMjksMapV2()` constructs and validates a v2 manifest and derives its root hash.
+
+Migration and inspection are structural operations. They do not establish signer identity, authorization, TSA trust, or cryptographic authenticity. Verify migrated records and nested envelopes against keys obtained from an independently trusted source.
+
+### Package entry points
+
+| Import | Intended use |
+| --- | --- |
+| `@majikah/majik-signature` | Stable root facade, public types, v1/v2 models, and low-level primitives. |
+| `@majikah/majik-signature/v1` | Explicit legacy v1 protocol API. |
+| `@majikah/majik-signature/v2` | Explicit current v2 protocol API. |
+| `@majikah/majik-signature/utils` | Migration, artifact inspection, and MJKSMAP builder helpers. |
+| `@majikah/majik-signature/cbor` | Low-level CBOR serialization helpers. |
+| `@majikah/majik-signature/cli` | Command-line entry point. |
+| `@majikah/majik-signature/experimental` and `/experimental/stamp` | Experimental APIs; not covered by the stable protocol contract. |
+
+The package requires Node.js **22.12.0 or later**. Browser-facing consumers should use the supported browser APIs and bundler configuration for their target runtime.
+
+---
+
 ## Legacy v1 API reference
 
 The detailed API section below describes the legacy v1 class surface retained
