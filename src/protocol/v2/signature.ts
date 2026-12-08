@@ -614,10 +614,6 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
   };
 }
 
-/**
- * V2 signature value object. Every digest-bearing property is held internally
- * as MajikHash; JSON hex and CBOR byte strings are generated only at boundaries.
- */
 /** Private construction capability; records are created through sign() or validated parsers. */
 const V2_RECORD_CONSTRUCTION_TOKEN = Symbol("V2 record construction");
 

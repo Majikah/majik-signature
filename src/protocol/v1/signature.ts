@@ -1649,28 +1649,17 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Verify a detached document and every participant signature against
-   * authoritative SignRoom contexts.
+   * Verify a legacy V1 SignRoom detached document against authoritative
+   * session contexts, one context per signer fingerprint. This binds each
+   * participant's one-time challenge and fails closed for unknown signers,
+   * missing contexts, standalone signatures, or context mismatches.
    *
-   * expectedSessionContexts must contain one context per signer, keyed by
-   * signer fingerprint. This is necessary because each participant signs
-   * with a distinct one-time challenge. Unknown signers, missing contexts,
-   * standalone signatures, and context mismatches fail closed.
+   * The method verifies current document bytes and, when present, the
+   * self-contained revision chain. TSA attestations are checked when present;
+   * without trustedTsaPublicKeys, the check proves only consistency with the
+   * key embedded in the TSA record, not external TSA trust.
    *
-   * The method verifies the current document bytes and, when present, the
-   * self-contained revision chain. Historical revisions are verified at the
-   * commitment level, matching verifyFileDetachedChain() semantics.
-   *
-   * TSA attestations are checked when present. Without trustedTsaPublicKeys,
-   * that check only proves consistency with the key embedded in the TSA
-   * record; it does not establish external trust.
-   */
-  /**
-   * Verify a legacy v1 SignRoom detached document.
-   *
-   * @deprecated Verifies the fixed v1 signature/session contract. Use
-   * `verifySessionFileV2()` with authoritative session contexts and trusted keys
-   * for v2 envelopes.
+   * @deprecated Use `verifySessionFileV2()` for V2 envelopes and trusted keys.
    */
   static async verifySessionFile(
     file: FileLike,

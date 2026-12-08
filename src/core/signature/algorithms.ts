@@ -278,7 +278,6 @@ export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
 }
 
 /** Resolve one algorithm, rejecting unknown, reserved, unsupported, or non-signature identifiers. */
-/** Resolve a registered signature algorithm by its Majik Key identifier. */
 export function getSignatureAlgorithm(
   id: string,
 ): SignatureHandler | undefined {
