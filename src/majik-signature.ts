@@ -19,9 +19,11 @@ import type {
   MajikSignerPublicKeys,
   VerificationResult,
   FileLike,
+  MajikSignatureCompactJSON,
 } from "./protocol/v1/types.js";
 import type {
   ExpectedSignerV2,
+  MajikSignatureCompactV2JSON,
   MajikSignatureV2JSON,
   MajikTimestampV2,
   MajikTSARequestV2,
@@ -211,6 +213,73 @@ export class MajikSignature {
   ): MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.fromLegacyJSON(
       signature instanceof MajikSignatureRecordV1 ? signature.toJSON() : signature,
+    );
+  }
+
+  /**
+   * Rehydrate a compact signature after resolving the signer's public keys
+   * from a trusted source. Compact version selects the protocol explicitly.
+   */
+  static fromCompact(
+    compact: MajikSignatureCompactV2JSON,
+    expectedSigner: ExpectedSignerV2,
+  ): MajikSignatureRecordV2;
+  static fromCompact(
+    compact: MajikSignatureCompactJSON,
+    publicKeys: Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
+  ): MajikSignatureRecordV1;
+  static fromCompact(
+    compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
+    trustedKeys: ExpectedSignerV2 | Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    if (compact.v === 2) {
+      if (!isExpectedSignerV2(trustedKeys as ExpectedSignerV2)) {
+        throw new TypeError("V2 compact signatures require an ExpectedSignerV2 key set");
+      }
+      return MajikSignatureRecordV2.fromCompact(compact, trustedKeys as ExpectedSignerV2);
+    }
+    return MajikSignatureRecordV1.fromCompact(
+      compact,
+      trustedKeys as Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
+    );
+  }
+
+  /** Verify a compact v1 or v2 record using externally resolved trusted keys. */
+  static verifyCompact(
+    content: Uint8Array | string,
+    compact: MajikSignatureCompactV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2>;
+  static verifyCompact(
+    content: Uint8Array | string,
+    compact: MajikSignatureCompactJSON,
+    publicKeys: MajikSignerPublicKeys,
+  ): VerificationResult;
+  static verifyCompact(
+    content: Uint8Array | string,
+    compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
+    trustedKeys: ExpectedSignerV2 | MajikSignerPublicKeys,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> | VerificationResult {
+    if (compact.v === 2) {
+      if (!isExpectedSignerV2(trustedKeys)) {
+        throw new TypeError("V2 compact verification requires an ExpectedSignerV2 key set");
+      }
+      return MajikSignatureRecordV2.verifyCompact(
+        content,
+        compact,
+        trustedKeys,
+        options,
+      );
+    }
+    if (isExpectedSignerV2(trustedKeys)) {
+      throw new TypeError("V1 compact verification requires MajikSignerPublicKeys");
+    }
+    return MajikSignatureRecordV1.verifyCompact(
+      content,
+      compact,
+      trustedKeys,
     );
   }
 

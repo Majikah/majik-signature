@@ -104,6 +104,27 @@ export interface MajikSignatureV2JSON {
   tsa?: MajikTimestampV2;
 }
 
+/**
+ * Compact V2 signature without signer public keys.
+ *
+ * Resolve the exact key set from a trusted registry and supply it to
+ * fromCompact()/verifyCompact(). The v2 compact payload preserves the
+ * algorithm list and every signed commitment while omitting key material.
+ */
+export interface MajikSignatureCompactV2JSON {
+  v: 2;
+  payloadVersion: 1 | 2;
+  signerId: MajikKeyFingerprint;
+  contentHash: HashEntry;
+  contentType?: string;
+  timestamp: string;
+  signatures: SignatureEntry[];
+  allowlistHash?: HashEntry;
+  validUntil?: string;
+  versionChainHash?: HashEntry;
+  sessionContextHash?: HashEntry;
+}
+
 /** V2 TSA digest and timestamp record; digest values use the common HashEntry type. */
 export interface MajikTSAPayloadV2 {
   digest: HashEntry & { scope?: TSADigestScope };

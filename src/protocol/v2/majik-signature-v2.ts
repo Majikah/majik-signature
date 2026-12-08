@@ -49,6 +49,7 @@ import type {
   SignTSAOptionsV2,
   SignerKeyEntry,
   SignatureEntry,
+  MajikSignatureCompactV2JSON,
 } from "./types.js";
 
 export interface SignOptionsV2 {
@@ -809,6 +810,130 @@ export class MajikSignatureRecordV2 {
           }
         : {}),
     };
+  }
+
+  /** Return the signer identity and signed metadata without embedding public keys. */
+  toCompact(): MajikSignatureCompactV2JSON {
+    return {
+      v: 2,
+      payloadVersion: this.#payloadVersion,
+      signerId: this.#signerId,
+      contentHash: this.#contentHash.toJSON(),
+      ...(this.#contentType !== undefined ? { contentType: this.#contentType } : {}),
+      timestamp: this.#timestamp,
+      signatures: this.#signatures.map((entry) => ({ ...entry })),
+      ...(this.#allowlistHash ? { allowlistHash: this.#allowlistHash.toJSON() } : {}),
+      ...(this.#validUntil !== undefined ? { validUntil: this.#validUntil } : {}),
+      ...(this.#versionChainHash ? { versionChainHash: this.#versionChainHash.toJSON() } : {}),
+      ...(this.#sessionContextHash ? { sessionContextHash: this.#sessionContextHash.toJSON() } : {}),
+    };
+  }
+
+  /** Extract the exact public-key set needed to rehydrate or verify this record. */
+  extractPublicKeys(): ExpectedSignerV2 {
+    return {
+      signerId: this.#signerId,
+      keys: this.#keys.map((entry) => ({ ...entry })),
+    };
+  }
+
+  /** Serialize the full JSON record as canonical Base64-encoded UTF-8 JSON. */
+  serialize(): string {
+    return bytesToBase64(new TextEncoder().encode(JSON.stringify(this.toJSON())));
+  }
+
+  /** Alias for serialize(), matching the legacy record's string conversion. */
+  toString(): string {
+    return this.serialize();
+  }
+
+  /** Parse the Base64 JSON representation emitted by serialize(). */
+  static deserialize(input: string): MajikSignatureRecordV2 {
+    const bytes = decodeBase64(input, "base64 signature");
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return MajikSignatureRecordV2.fromJSON(JSON.parse(json));
+  }
+
+  /** Re-run strict structural validation without performing signature math. */
+  validate(): void {
+    MajikSignatureRecordV2.fromJSON(this.toJSON());
+  }
+
+  /** Return whether this record passes structural validation. */
+  isValid(): boolean {
+    try {
+      this.validate();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Return whether the signed validity window has elapsed. */
+  isExpired(now: Date = new Date()): boolean {
+    if (!Number.isFinite(now.getTime())) {
+      throw new TypeError("Expiry check time must be a valid Date");
+    }
+    return this.#validUntil !== undefined && now.getTime() > Date.parse(this.#validUntil);
+  }
+
+  /**
+   * Rehydrate a compact record using a trusted, externally resolved key set.
+   * Public keys are never accepted from the compact payload itself.
+   */
+  static fromCompact(
+    compact: MajikSignatureCompactV2JSON,
+    expectedSigner: ExpectedSignerV2,
+  ): MajikSignatureRecordV2 {
+    if (!compact || compact.v !== 2 || !expectedSigner ||
+        compact.signerId !== expectedSigner.signerId) {
+      throw new TypeError("V2 compact signature signer identity does not match the trusted key set");
+    }
+    if (!Array.isArray(expectedSigner.keys) || expectedSigner.keys.length === 0) {
+      throw new TypeError("fromCompact() requires the signer's complete public-key set");
+    }
+
+    const keyIds = expectedSigner.keys.map((entry) => entry.id).sort(compareIds);
+    const signatureIds = compact.signatures?.map((entry) => entry.alg).sort(compareIds);
+    if (!signatureIds || keyIds.length !== signatureIds.length ||
+        keyIds.some((id, index) => id !== signatureIds[index])) {
+      throw new TypeError("V2 compact signature algorithms do not match the supplied trusted key set");
+    }
+
+    return MajikSignatureRecordV2.fromJSON({
+      version: 2,
+      payloadVersion: compact.payloadVersion,
+      signerId: compact.signerId,
+      keys: expectedSigner.keys.map((entry) => ({ ...entry })),
+      contentHash: compact.contentHash,
+      ...(compact.contentType !== undefined ? { contentType: compact.contentType } : {}),
+      timestamp: compact.timestamp,
+      signatures: compact.signatures.map((entry) => ({ ...entry })),
+      ...(compact.allowlistHash ? { allowlistHash: compact.allowlistHash } : {}),
+      ...(compact.validUntil !== undefined ? { validUntil: compact.validUntil } : {}),
+      ...(compact.versionChainHash ? { versionChainHash: compact.versionChainHash } : {}),
+      ...(compact.sessionContextHash ? { sessionContextHash: compact.sessionContextHash } : {}),
+    });
+  }
+
+  /** Verify compact data only after resolving the signer from a trusted source. */
+  static async verifyCompact(
+    content: Uint8Array | string,
+    compact: MajikSignatureCompactV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> {
+    if (compact?.signerId !== expectedSigner?.signerId) {
+      return {
+        valid: false,
+        signerId: compact?.signerId,
+        contentHash: compact?.contentHash,
+        timestamp: compact?.timestamp ?? "",
+        reason: "V2 compact signature signerId does not match the supplied trusted key set",
+      };
+    }
+    const full = MajikSignatureRecordV2.fromCompact(compact, expectedSigner);
+    return MajikSignatureRecordV2.verify(content, full, expectedSigner, options);
   }
 
   /** Create a signature using selected registered handlers and MajikKey keypairs. */
