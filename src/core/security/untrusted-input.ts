@@ -30,18 +30,11 @@ function hasUnpollutedObjectPrototype(): boolean {
 }
 
 /**
- * Runtime shape checks for untrusted protocol objects.
- *
- * TypeScript interfaces do not protect runtime parsers from accessor-backed
- * objects, custom prototypes, or sparse arrays. These helpers accept ordinary
- * JSON-like data objects only and reject accessor properties without reading
- * them. They are not intended to make hostile Proxy traps side-effect free.
- */
-
-/**
- * Check that a value is a plain data record with own string-keyed data
- * properties only. Accessors, unexpected prototypes, symbols, and a polluted
- * Object.prototype are rejected; hostile Proxy traps cannot be neutralized.
+ * Check that a value is an ordinary JSON-like data record suitable for an
+ * untrusted protocol parser. It must have an accepted prototype and own,
+ * enumerable data properties only; accessors, symbols, unexpected prototypes,
+ * and a polluted Object.prototype are rejected. Hostile Proxy traps cannot be
+ * made side-effect free by these runtime shape checks.
  */
 export function isPlainDataRecord(
   value: unknown,
@@ -116,8 +109,7 @@ export function isDenseDataArray(
   }
 }
 
-/** Return a field only when it is an own data property (never invoke a getter). */
-/** Read an own data property without invoking a getter; accessors return undefined. */
+/** Return an own data property without invoking a getter; accessors return undefined. */
 export function getOwnDataProperty(
   value: unknown,
   key: string,
@@ -133,8 +125,7 @@ export function getOwnDataProperty(
   }
 }
 
-/** Check UTF-8 size without allocating an encoded copy of attacker input. */
-/** Return true when a string's UTF-8 encoding exceeds the supplied byte limit. */
+/** Check whether UTF-8 encoding exceeds a byte limit without allocating a copy of attacker input. */
 export function exceedsUtf8ByteLimit(value: string, maxBytes: number): boolean {
   let bytes = 0;
   for (let index = 0; index < value.length; index++) {

@@ -266,15 +266,13 @@ export class SignatureHandlerRegistry {
 /** Immutable registry of concrete signature primitives supported by this SDK build. */
 export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
-/** Default signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
-/** Default hybrid signing profile used for newly created V2 records. */
+/** Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
 export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze([
   KeyId.ED25519,
   KeyId.ML_DSA_87,
 ]);
 
-/** All signature primitives implemented by this package, including experimental entries. */
-/** Return a frozen snapshot of all signature handlers registered in this build. */
+/** Return a frozen snapshot of all signature handlers registered in this build, including experimental entries. */
 export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
   return SIGNATURE_HANDLER_REGISTRY.list();
 }
@@ -294,15 +292,13 @@ export function getSignatureAlgorithm(
  * and deterministically ordered by code point. No fallback algorithm is ever
  * silently added to a caller's explicit policy.
  */
-/** Validate and normalize a requested signature algorithm list against the registry. */
 export function resolveSignatureAlgorithms(
   requested: readonly string[] = DEFAULT_SIGNATURE_ALGORITHMS,
 ): readonly SignatureHandler[] {
   return SIGNATURE_HANDLER_REGISTRY.resolve(requested);
 }
 
-/** Canonical, sorted algorithm IDs represented by a resolved handler set. */
-/** Return the registered signature algorithm identifiers in registry order. */
+/** Return the canonical, sorted algorithm IDs represented by a resolved handler set. */
 export function signatureAlgorithmIds(
   handlers: readonly SignatureHandler[],
 ): readonly MajikKeyId[] {

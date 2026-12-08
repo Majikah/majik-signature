@@ -4,8 +4,7 @@ import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { sha3_256, sha3_512 } from "@noble/hashes/sha3.js";
 import { HashHandlerRegistry, MajikHashHandler, type HashHandler } from "./handler.js";
 
-/** Stable, namespaced digest algorithm identifiers. */
-/** Canonical namespaced hash algorithm identifiers supported by this package. */
+/** Stable, namespaced digest algorithm identifiers supported by this package. */
 export const HASH_ALGORITHM_ID = Object.freeze({
   SHA_256: "hash:sha-256",
   SHA_384: "hash:sha-384",
@@ -35,7 +34,6 @@ export const HASH_HANDLER_REGISTRY = new HashHandlerRegistry<HashAlgorithmId>([
 ]);
 
 /** Resolve a registered digest algorithm or reject an unsupported namespace/ID. */
-/** Resolve and validate an algorithm identifier against the package registry. */
 export function resolveHashAlgorithm(alg: unknown): HashHandler<HashAlgorithmId> {
   if (typeof alg !== "string") {
     throw new TypeError("Hash algorithm ID must be a string");

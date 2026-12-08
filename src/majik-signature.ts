@@ -98,13 +98,9 @@ function isExpectedSignerV2(
 }
 
 /**
- * Stable, version-neutral API. All unsuffixed operations use protocol v2.
- * The explicit v1 handler is available under `MajikSignature.v1`.
- */
-/**
  * Stable, version-neutral API. Unsuffixed signing and file operations use V2;
  * verification dispatches only from an explicitly declared record version.
- * Use the static `v1` or `v2` handlers for version-specific operations.
+ * The explicit `v1` and `v2` handlers remain available for version-specific work.
  */
 export class MajikSignature {
   /** Current default protocol used by unsuffixed signing operations. */

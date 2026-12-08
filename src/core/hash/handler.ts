@@ -1,4 +1,3 @@
-/** Uniform stateless digest contract and immutable registry. */
 /** Mutable incremental digest state returned by a HashHandler. */
 export interface IncrementalHasher {
   /** Incorporate the next byte chunk into the digest state. */
@@ -17,8 +16,10 @@ export interface MajikHashHandlerOptions<Id extends string = string> {
   readonly digest: (input: Uint8Array) => Uint8Array;
   readonly create: () => IncrementalHasher;
 }
-/** Validating adapter for one synchronous digest implementation. */
-/** Validating adapter that enforces the declared algorithm ID and digest length. */
+/**
+ * Validating adapter for one digest implementation. It enforces the declared
+ * algorithm ID metadata and verifies the output length for one-shot digests.
+ */
 export class MajikHashHandler<Id extends string = string> implements HashHandler<Id> {
   readonly id: Id; readonly name: string; readonly digestLengthBytes: number;
   readonly #digest: MajikHashHandlerOptions<Id>["digest"];
@@ -55,8 +56,7 @@ export class MajikHashHandler<Id extends string = string> implements HashHandler
     return writer;
   }
 }
-/** Read-only registry that rejects duplicate algorithm identifiers. */
-/** Immutable lookup table for validated hash handlers. */
+/** Immutable read-only registry that rejects duplicate hash algorithm identifiers. */
 export class HashHandlerRegistry<Id extends string = string> {
   readonly #handlers: ReadonlyMap<Id, HashHandler<Id>>;
   /** Register a unique set of handlers; duplicate IDs are rejected. */
