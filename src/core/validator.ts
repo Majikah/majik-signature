@@ -4,15 +4,14 @@
  */
 
 import { ISODateString } from "@majikah/majik-key";
-import { base64ToBytes, bytesToBase64 } from "../core/hash/index.js";
+import { base64ToBytes, bytesToBase64 } from "./hash/index.js";
+import { HashValidator } from "./hash/validator.js";
+import { HASH_ALGORITHM_ID } from "./hash/registry.js";
+import { SignatureValidator } from "./signature/validator.js";
 import {
   MAJIK_SIGNATURE_VERSION,
   MAJIK_ENVELOPE_VERSION,
   SEAL_HASH_HEX_LEN,
-  ED25519_PUBLIC_KEY_BYTES,
-  ED25519_SIGNATURE_BYTES,
-  ML_DSA_87_PUBLIC_KEY_BYTES,
-  ML_DSA_87_SIGNATURE_BYTES,
   SHA256_DIGEST_BYTES,
   MAX_SIGNER_ID_CHARS,
   MAX_CONTENT_TYPE_CHARS,
@@ -24,7 +23,6 @@ import {
 } from "../core/constants.js";
 import {
   MajikSignatureValidationError,
-  MajikSignatureKeyError,
 } from "../core/errors.js";
 import type {
   ExpectedSigner,
@@ -212,40 +210,21 @@ export class MajikSignatureValidator {
   // ── Key validators ───────────────────────────────────────────────────────────
 
   /** Validate the signer fingerprint and exact Ed25519/ML-DSA-87 public-key sizes. */
+  /** Validate signer fingerprint and registered Ed25519/ML-DSA-87 public-key sizes. */
   static validateSignerPublicKeys(keys: MajikSignerPublicKeys): void {
     MajikSignatureValidator.assertNonEmptyString(keys.signerId, "signerId");
-
-    if (
-      !(keys.edPublicKey instanceof Uint8Array) ||
-      keys.edPublicKey.length !== 32
-    )
-      throw new MajikSignatureKeyError(
-        `edPublicKey must be a 32-byte Uint8Array (got ${keys.edPublicKey?.length ?? "undefined"})`,
-      );
-
-    if (
-      !(keys.mlDsaPublicKey instanceof Uint8Array) ||
-      keys.mlDsaPublicKey.length !== 2592
-    )
-      throw new MajikSignatureKeyError(
-        `mlDsaPublicKey must be a 2592-byte Uint8Array (got ${keys.mlDsaPublicKey?.length ?? "undefined"})`,
-      );
+    SignatureValidator.validatePublicKey("classic:ed25519", keys.edPublicKey, "edPublicKey");
+    SignatureValidator.validatePublicKey("pq:ml-dsa-87", keys.mlDsaPublicKey, "mlDsaPublicKey");
   }
 
-  /** Validate the expected Ed25519 secret-key byte length before signing. */
+  /** Validate the Ed25519 private-key size registered for this implementation. */
   static validateEdSecretKey(key: Uint8Array): void {
-    if (!(key instanceof Uint8Array) || key.length !== 64)
-      throw new MajikSignatureKeyError(
-        `Ed25519 secret key must be 64 bytes (got ${key?.length ?? "undefined"})`,
-      );
+    SignatureValidator.validatePrivateKey("classic:ed25519", key, "edSecretKey");
   }
 
-  /** Validate the expected ML-DSA-87 secret-key byte length before signing. */
+  /** Validate the ML-DSA-87 private-key size registered for this implementation. */
   static validateMlDsaSecretKey(key: Uint8Array): void {
-    if (!(key instanceof Uint8Array) || key.length !== 4896)
-      throw new MajikSignatureKeyError(
-        `ML-DSA-87 secret key must be 4896 bytes (got ${key?.length ?? "undefined"})`,
-      );
+    SignatureValidator.validatePrivateKey("pq:ml-dsa-87", key, "mlDsaSecretKey");
   }
 
   // ── Per-signer envelope validator ────────────────────────────────────────────
@@ -300,31 +279,11 @@ export class MajikSignatureValidator {
       "signerId",
       SHA256_DIGEST_BYTES,
     );
-    MajikSignatureValidator.validateCanonicalBase64(
-      j.signerEdPublicKey,
-      "signerEdPublicKey",
-      ED25519_PUBLIC_KEY_BYTES,
-    );
-    MajikSignatureValidator.validateCanonicalBase64(
-      j.signerMlDsaPublicKey,
-      "signerMlDsaPublicKey",
-      ML_DSA_87_PUBLIC_KEY_BYTES,
-    );
-    MajikSignatureValidator.validateCanonicalBase64(
-      j.contentHash,
-      "contentHash",
-      SHA256_DIGEST_BYTES,
-    );
-    MajikSignatureValidator.validateCanonicalBase64(
-      j.edSignature,
-      "edSignature",
-      ED25519_SIGNATURE_BYTES,
-    );
-    MajikSignatureValidator.validateCanonicalBase64(
-      j.mlDsaSignature,
-      "mlDsaSignature",
-      ML_DSA_87_SIGNATURE_BYTES,
-    );
+    SignatureValidator.validatePublicKey("classic:ed25519", j.signerEdPublicKey, "signerEdPublicKey");
+    SignatureValidator.validatePublicKey("pq:ml-dsa-87", j.signerMlDsaPublicKey, "signerMlDsaPublicKey");
+    HashValidator.validateBase64(j.contentHash, HASH_ALGORITHM_ID.SHA_256, "contentHash");
+    SignatureValidator.validateSignature("classic:ed25519", j.edSignature, "edSignature");
+    SignatureValidator.validateSignature("pq:ml-dsa-87", j.mlDsaSignature, "mlDsaSignature");
     MajikSignatureValidator.validateTimestamp(j.timestamp);
 
     if (j.contentType !== undefined) {
@@ -340,21 +299,13 @@ export class MajikSignatureValidator {
       MajikSignatureValidator.validateValidUntil(j.validUntil as ISODateString);
     }
     if (j.versionChainHash !== undefined) {
-      MajikSignatureValidator.validateCanonicalBase64(
-        j.versionChainHash,
-        "versionChainHash",
-        SHA256_DIGEST_BYTES,
-      );
+      HashValidator.validateBase64(j.versionChainHash, HASH_ALGORITHM_ID.SHA_256, "versionChainHash");
     }
     if (j.sessionContextHash !== undefined) {
       MajikSignatureValidator.validateSessionContextHash(j.sessionContextHash);
     }
     if (j.allowlistHash !== undefined) {
-      MajikSignatureValidator.validateCanonicalBase64(
-        j.allowlistHash,
-        "allowlistHash",
-        SHA256_DIGEST_BYTES,
-      );
+      HashValidator.validateBase64(j.allowlistHash, HASH_ALGORITHM_ID.SHA_256, "allowlistHash");
     }
     if (j.tsa !== undefined) {
       MajikSignatureValidator.validateMajikTimestamp(j.tsa, depth + 1);
@@ -384,15 +335,15 @@ export class MajikSignatureValidator {
       `${label}.signerId`,
       SHA256_DIGEST_BYTES,
     );
-    MajikSignatureValidator.validateCanonicalBase64(
+    SignatureValidator.validatePublicKey(
+      "classic:ed25519",
       e.edPublicKey,
       `${label}.edPublicKey`,
-      ED25519_PUBLIC_KEY_BYTES,
     );
-    MajikSignatureValidator.validateCanonicalBase64(
+    SignatureValidator.validatePublicKey(
+      "pq:ml-dsa-87",
       e.mlDsaPublicKey,
       `${label}.mlDsaPublicKey`,
-      ML_DSA_87_PUBLIC_KEY_BYTES,
     );
   }
 
