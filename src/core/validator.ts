@@ -4,6 +4,7 @@
  */
 
 import { ISODateString } from "@majikah/majik-key";
+import { isDenseDataArray, isPlainDataRecord } from "./security/untrusted-input.js";
 import { base64ToBytes, bytesToBase64 } from "./hash/index.js";
 import { HashValidator } from "./hash/validator.js";
 import { HASH_ALGORITHM_ID } from "./hash/registry.js";
@@ -240,12 +241,12 @@ export class MajikSignatureValidator {
         "tsa",
       );
     }
-    if (typeof json !== "object" || json === null)
+    if (!isPlainDataRecord(json))
       throw new MajikSignatureValidationError(
-        "Signature JSON must be an object",
+        "Signature JSON must be a plain data object without accessors",
       );
 
-    const j = json as Record<string, unknown>;
+    const j = json;
 
     if (j.version !== MAJIK_SIGNATURE_VERSION)
       throw new MajikSignatureValidationError(
@@ -322,13 +323,13 @@ export class MajikSignatureValidator {
     const label =
       index !== undefined ? `allowlist[${index}]` : "allowlist entry";
 
-    if (typeof entry !== "object" || entry === null)
+    if (!isPlainDataRecord(entry))
       throw new MajikSignatureValidationError(
-        `${label} must be an object`,
+        `${label} must be a plain data object without accessors`,
         label,
       );
 
-    const e = entry as Record<string, unknown>;
+    const e = entry;
 
     MajikSignatureValidator.validateCanonicalBase64(
       e.signerId,
@@ -447,12 +448,12 @@ export class MajikSignatureValidator {
   static validateMultiSigEnvelope(
     env: unknown,
   ): asserts env is MultiSigEnvelope {
-    if (typeof env !== "object" || env === null)
+    if (!isPlainDataRecord(env))
       throw new MajikSignatureValidationError(
-        "MultiSigEnvelope must be an object",
+        "MultiSigEnvelope must be a plain data object without accessors",
       );
 
-    const e = env as Record<string, unknown>;
+    const e = env;
 
     if (e.version !== MAJIK_ENVELOPE_VERSION)
       throw new MajikSignatureValidationError(
@@ -460,9 +461,9 @@ export class MajikSignatureValidator {
         "version",
       );
 
-    if (!Array.isArray(e.signatures))
+    if (!isDenseDataArray(e.signatures, MAX_SIGNATURES_PER_ENVELOPE))
       throw new MajikSignatureValidationError(
-        "MultiSigEnvelope.signatures must be an array",
+        "MultiSigEnvelope.signatures must be a dense array within the supported limit",
         "signatures",
       );
     if ((e.signatures as unknown[]).length > MAX_SIGNATURES_PER_ENVELOPE)
@@ -493,9 +494,9 @@ export class MajikSignatureValidator {
     }
 
     if (hasAllowlist) {
-      if (!Array.isArray(e.allowlist))
+      if (!isDenseDataArray(e.allowlist, MAX_ALLOWLIST_ENTRIES))
         throw new MajikSignatureValidationError(
-          "MultiSigEnvelope.allowlist must be an array if present",
+          "MultiSigEnvelope.allowlist must be a dense array within the supported limit",
           "allowlist",
         );
 
@@ -532,12 +533,12 @@ export class MajikSignatureValidator {
   static validateMajikTSAPayload(
     payload: unknown,
   ): asserts payload is MajikTSAPayload {
-    if (!payload || typeof payload !== "object")
-      throw new MajikSignatureValidationError("TSA payload must be an object");
-    const p = payload as Record<string, unknown>;
-    if (!p.digest || typeof p.digest !== "object")
-      throw new MajikSignatureValidationError("TSA payload missing digest");
-    const d = p.digest as Record<string, unknown>;
+    if (!isPlainDataRecord(payload))
+      throw new MajikSignatureValidationError("TSA payload must be a plain data object without accessors");
+    const p = payload;
+    if (!isPlainDataRecord(p.digest))
+      throw new MajikSignatureValidationError("TSA payload missing a valid digest object");
+    const d = p.digest;
     if (d.algorithm !== "SHA-256")
       throw new MajikSignatureValidationError(
         "TSA payload digest algorithm must be SHA-256",
@@ -558,9 +559,9 @@ export class MajikSignatureValidator {
     );
     MajikSignatureValidator.validateCanonicalBase64(p.nonce, "nonce", 32);
     MajikSignatureValidator.validateTimestamp(p.timestamp, "timestamp");
-    if (!p.tsa || typeof p.tsa !== "object")
-      throw new MajikSignatureValidationError("TSA payload missing tsa");
-    const t = p.tsa as Record<string, unknown>;
+    if (!isPlainDataRecord(p.tsa))
+      throw new MajikSignatureValidationError("TSA payload missing a valid tsa object");
+    const t = p.tsa;
     if (
       typeof t.id !== "string" ||
       t.id.length === 0 ||
@@ -588,11 +589,11 @@ export class MajikSignatureValidator {
         "tsa",
       );
     }
-    if (!tsa || typeof tsa !== "object")
+    if (!isPlainDataRecord(tsa))
       throw new MajikSignatureValidationError(
-        "MajikTimestamp must be an object",
+        "MajikTimestamp must be a plain data object without accessors",
       );
-    const t = tsa as Record<string, unknown>;
+    const t = tsa;
     if (t.version !== 1)
       throw new MajikSignatureValidationError(
         "MajikTimestamp version must be 1",
