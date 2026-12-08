@@ -1,6 +1,6 @@
 import { SHA256 } from "@stablelib/sha256";
 import { HASH_ALGORITHM_ID, MajikHash } from "../majik-hash.js";
-import { MajikSignatureError, MajikSignatureValidationError } from "../errors.js";
+import { MajikSignatureError, MajikSignatureValidationError } from "../../errors.js";
 import {
   DEFAULT_HASH_CHUNK_SIZE,
   DEFAULT_HASH_STREAMING_THRESHOLD,
