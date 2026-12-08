@@ -954,6 +954,7 @@ export class MajikSignatureRecordV1 {
 
   /** Parse and structurally validate a JSON object or JSON string; cryptographic validity is not checked. */
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
+    if (json instanceof MajikSignatureRecordV1) return json;
     try {
       if (
         typeof json === "string" &&
