@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Majikah/majik-signature/blob/main/schemas/majik-timestamp-v2.schema.json",
+  "title": "MajikTimestamp V2",
+  "description": "Structural JSON schema for the V2 Majik-native timestamp record. Runtime validation must additionally enforce hash and signature registry constraints and cryptographic verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 2 },
+    "payloadVersion": {
+      "enum": [1, 2],
+      "description": "Canonical TSA payload version. Version 1 is retained for migrated legacy timestamps; new V2 issuance uses 2."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Issuance/correlation identifier. The current canonical TSA payload does not sign this top-level field."
+    },
+    "payload": { "$ref": "#/$defs/MajikTSAPayloadV2" },
+    "signature": { "$ref": "#/$defs/MajikSignatureV2" }
+  },
+  "required": ["version", "payloadVersion", "id", "payload", "signature"],
+  "$defs": {
+    "Base64Bytes": {
+      "type": "string",
+      "minLength": 1,
+      "contentEncoding": "base64",
+      "contentMediaType": "application/octet-stream"
+    },
+    "Base64Fingerprint": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/octet-stream",
+      "description": "Canonical Base64 encoding of a 32-byte MajikKey fingerprint."
+    },
+    "HashEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "enum": [
+            "hash:sha-256",
+            "hash:sha-384",
+            "hash:sha-512",
+            "hash:sha3-256",
+            "hash:sha3-512"
+          ],
+          "description": "Hash algorithm identifier. The implementation's immutable registry is authoritative."
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{2})+$",
+          "description": "Lowercase hexadecimal digest. Runtime validation must enforce the length associated with alg."
+        }
+      },
+      "required": ["alg", "hash"]
+    },
+    "TSAIdentityV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "signerFingerprint": { "$ref": "#/$defs/Base64Fingerprint" }
+      },
+      "required": ["id", "signerFingerprint"]
+    },
+    "MajikTSAPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "allOf": [
+            { "$ref": "#/$defs/HashEntry" },
+            {
+              "type": "object",
+              "properties": {
+                "scope": { "enum": ["content", "signature"] }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$",
+          "contentEncoding": "base64",
+          "contentMediaType": "application/octet-stream",
+          "description": "Canonical Base64 encoding of exactly 32 bytes."
+        },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "tsa": { "$ref": "#/$defs/TSAIdentityV2" }
+      },
+      "required": ["digest", "nonce", "timestamp", "tsa"]
+    },
+    "SignerKeyEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Majik Key identifier for a registered public-key algorithm."
+        },
+        "publicKey": { "$ref": "#/$defs/Base64Bytes" }
+      },
+      "required": ["id", "publicKey"]
+    },
+    "SignatureEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Registered signature-purpose algorithm identifier."
+        },
+        "signature": { "$ref": "#/$defs/Base64Bytes" }
+      },
+      "required": ["alg", "signature"]
+    },
+    "MajikSignatureV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 2 },
+        "payloadVersion": { "enum": [1, 2] },
+        "signerId": { "$ref": "#/$defs/Base64Fingerprint" },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/SignerKeyEntry" }
+        },
+        "contentHash": { "$ref": "#/$defs/HashEntry" },
+        "contentType": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/SignatureEntry" }
+        },
+        "allowlistHash": { "$ref": "#/$defs/HashEntry" },
+        "validUntil": { "type": "string", "format": "date-time" },
+        "versionChainHash": { "$ref": "#/$defs/HashEntry" },
+        "sessionContextHash": { "$ref": "#/$defs/HashEntry" },
+        "policyHash": { "$ref": "#/$defs/HashEntry" },
+        "tsa": { "$ref": "#/$defs/MajikTimestampV2" }
+      },
+      "required": [
+        "version",
+        "payloadVersion",
+        "signerId",
+        "keys",
+        "contentHash",
+        "timestamp",
+        "signatures"
+      ]
+    },
+    "MajikTimestampV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 2 },
+        "payloadVersion": { "enum": [1, 2] },
+        "id": { "type": "string", "minLength": 1 },
+        "payload": { "$ref": "#/$defs/MajikTSAPayloadV2" },
+        "signature": { "$ref": "#/$defs/MajikSignatureV2" }
+      },
+      "required": ["version", "payloadVersion", "id", "payload", "signature"]
+    }
+  }
+}
