@@ -1622,9 +1622,7 @@ export class MajikSignatureRecordV2 {
     );
   }
 
-  /** Normalize a validated v1 record into the v2 schema without re-signing. */
-  /** Normalize a legacy v1 TSA token into the typed v2 runtime while retaining its original payload version. */
-  /** Normalize a legacy V1 TSA token while retaining its original canonical payload version. */
+  /** Normalize a legacy V1 TSA token into the V2 runtime while retaining its original canonical payload version. */
   static fromLegacyTSA(input: MajikTimestamp): MajikTimestampV2 {
     MajikSignatureValidator.validateMajikTimestamp(input);
     return legacyTimestampToV2(input);
