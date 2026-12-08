@@ -23,10 +23,16 @@ export function isPlainDataRecord(
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return false;
 
+    const ownKeys = Reflect.ownKeys(value);
+    if (ownKeys.some((key) => typeof key !== "string")) return false;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    return Reflect.ownKeys(descriptors).every((key) => {
+    return ownKeys.every((key) => {
       const descriptor = descriptors[key as keyof typeof descriptors];
-      return descriptor !== undefined && Object.hasOwn(descriptor, "value");
+      return (
+        descriptor !== undefined &&
+        Object.hasOwn(descriptor, "value") &&
+        descriptor.enumerable === true
+      );
     });
   } catch {
     return false;
