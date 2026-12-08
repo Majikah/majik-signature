@@ -41,6 +41,24 @@ describe("adversarial protocol input hardening", () => {
     expect(getterCalled).toBe(false);
   });
 
+  it("rejects schema fields inherited from a polluted Object.prototype", () => {
+    const input = signature.toJSON() as unknown as Record<string, unknown>;
+    delete input.version;
+    Object.defineProperty(Object.prototype, "version", {
+      configurable: true,
+      enumerable: false,
+      writable: true,
+      value: 2,
+    });
+
+    try {
+      expect(() => MajikSignature.fromJSON(input)).toThrow();
+      expect(() => MajikSignatureRecordV2.fromJSON(input)).toThrow();
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "version");
+    }
+  });
+
   it("rejects custom-prototype signature objects instead of reading inherited schema fields", () => {
     const input = signature.toJSON();
     const inherited = Object.create({ version: 2 }) as Record<string, unknown>;
