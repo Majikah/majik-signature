@@ -9,7 +9,7 @@ import {
   HASH_ALGORITHM_ID,
   MajikHash,
 } from "../src/core/hash/index.js";
-import { SignatureValidator } from "../src/core/signature/index.js";
+import { SignatureValidator, resolveSignatureAlgorithms, SIGNATURE_HANDLER_REGISTRY, DEFAULT_SIGNATURE_ALGORITHMS } from "../src/core/signature/index.js";
 import { exceedsUtf8ByteLimit } from "../src/core/security/untrusted-input.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
@@ -196,6 +196,37 @@ describe("adversarial protocol input hardening", () => {
     exported.fill(0);
     expect(digest.toHex()).toBe(original);
     expect(digest.alg).toBe(HASH_ALGORITHM_ID.SHA_256);
+  });
+
+  it("bounds algorithm selection arrays and rejects accessor-backed algorithm lists", () => {
+    expect(() =>
+      resolveSignatureAlgorithms(
+        Array.from({ length: 33 }, () => KeyId.ED25519),
+      ),
+    ).toThrow(/dense array/i);
+
+    const selected = [KeyId.ED25519];
+    let getterCalled = false;
+    Object.defineProperty(selected, "0", {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalled = true;
+        return KeyId.ED25519;
+      },
+    });
+    expect(() => resolveSignatureAlgorithms(selected)).toThrow(/dense array/i);
+    expect(getterCalled).toBe(false);
+
+    expect(() => SignatureValidator.getHandler("x".repeat(65))).toThrow(
+      /at most 64 characters/i,
+    );
+  });
+
+  it("keeps global algorithm registries and default profiles immutable", () => {
+    expect(Object.isFrozen(SIGNATURE_HANDLER_REGISTRY)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_SIGNATURE_ALGORITHMS)).toBe(true);
+    expect(Object.isFrozen(HASH_ALGORITHM_ID)).toBe(true);
   });
 
   it("rejects undeclared hash JSON and CBOR fields", () => {
