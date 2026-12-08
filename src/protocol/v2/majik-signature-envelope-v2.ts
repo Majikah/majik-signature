@@ -211,7 +211,7 @@ function policyFromCBOR(input: unknown): EnvelopePolicyDataV2 {
   });
 }
 
-type InternalSeal = {type InternalSeal = {
+type InternalSeal = {
   hash: MajikHash;
   timestamp: string;
   sealedBy: MajikKeyFingerprint;
