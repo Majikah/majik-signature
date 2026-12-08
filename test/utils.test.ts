@@ -123,7 +123,7 @@ describe("V1 to V2 migration utilities", () => {
     expect(parsedCborMigration.signatures[0].payloadVersion).toBe(1);
 
     const migratedBlob = await migrateMjksigV1ToV2(
-      new Blob([legacyJsonBytes]),
+      new Blob([legacyJsonBytes as BlobPart]),
     );
     expect(
       (await MajikSignatureEnvelopeV2.fromMJKSIG(migratedBlob)).signatures,
