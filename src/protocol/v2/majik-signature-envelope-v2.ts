@@ -1298,31 +1298,6 @@ export class MajikSignatureEnvelopeV2 {
     });
   }
 
-  /** Establish a fixed allowlist on a previously unsigned, open envelope. */
-  withAllowlist(
-    allowlist: readonly ExpectedSignerV2[],
-    issuerSignerId: MajikKeyFingerprint,
-  ): MajikSignatureEnvelopeV2 {
-    if (this.#signatures.length !== 0 || this.#allowlist) {
-      throw new Error("An allowlist can only be established before the first signature");
-    }
-    const normalized = allowlist.map(canonicalSigner).sort((a, b) =>
-      compareText(a.signerId, b.signerId),
-    );
-    if (normalized.length === 0 ||
-        !normalized.some((entry) => entry.signerId === issuerSignerId)) {
-      throw new TypeError("Allowlist must include its issuer");
-    }
-    if (new Set(normalized.map((entry) => entry.signerId)).size !== normalized.length) {
-      throw new TypeError("Allowlist signer IDs must be unique");
-    }
-    return MajikSignatureEnvelopeV2.fromJSON({
-      ...this.toJSON(),
-      allowlist: normalized,
-      allowlistSignerId: issuerSignerId,
-    });
-  }
-
   /** Append a hash-linked file revision; previousVersionHash is a SHA-256 HashEntry. */
   withFileVersion(entry: FileVersionV2Input): MajikSignatureEnvelopeV2 {
     if (this.isSealed) {
