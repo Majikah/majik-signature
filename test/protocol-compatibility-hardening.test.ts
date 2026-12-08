@@ -176,7 +176,7 @@ describe("V2 protocol compatibility and hardening", () => {
       },
     });
     expect(() => slhIssuerPolicy.withSignature(slhIssuerSignature)).toThrow(
-      /outside policy\\.algorithms\\.allowedAlgorithms/i,
+      /outside policy\.algorithms\.allowedAlgorithms/i,
     );
 
     const policyHash = unsigned.createPolicyHash([KeyId.ED25519]);
