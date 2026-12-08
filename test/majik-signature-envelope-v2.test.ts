@@ -5,10 +5,10 @@ import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
-import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2 } from "../src/core/v2-types.js";
+import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 const STAMP = "2026-12-07T12:00:00.000Z";
 
