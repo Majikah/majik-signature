@@ -12,6 +12,18 @@
 
 Beyond signing raw bytes, Majik Signature can **embed signatures directly into a file's native format** or produce **detached envelopes** that travel independently of the file. Envelopes can be represented as JSON, the existing Base64 serialization format, CBOR bytes, or a dedicated self-describing binary container (`.mjksig`). The current `.mjksig` writer uses **version 2 with CBOR**, while the reader retains support for legacy version 1 JSON containers. Newly embedded envelopes use a version-marked, Base64-wrapped CBOR representation, while existing files with legacy JSON-encoded embedded envelopes remain readable. New `.mjksmap` containers use **version 2 with CBOR-native byte strings** for content hashes and nested envelope cryptographic fields; the reader continues to accept legacy version 1 JSON manifests. The SDK also supports **multi-party signing**, **signing allowlists**, **envelope sealing**, **trusted timestamps (TSA)**, **batch/folder signing** via the `.mjksmap` manifest format, **chronological signing-order verification**, and **blockchain anchor registration**.
 
+### Timestamp protocol documentation
+
+MajikTimestamp has its own versioned, Majik-native timestamp-attestation format. Its V1 and V2 data models, canonical payloads, verification model, policy boundaries, and standards-interoperability notes are documented separately:
+
+- [TSA_SPEC.md](./TSA_SPEC.md) — MajikTimestamp protocol specification.
+- [TSA_POLICY.md](./TSA_POLICY.md) — public operational trust-policy baseline and current assurance gaps.
+- [TSA_INTEROPERABILITY.md](./TSA_INTEROPERABILITY.md) — relationship to RFC 3161, RFC 5035, and RFC 5816.
+- [TSA_IETF_SUBMISSION.md](./TSA_IETF_SUBMISSION.md) — preparation checklist for a possible RFC Editor Independent Submission.
+- [TSA_TEST_VECTORS.md](./TSA_TEST_VECTORS.md) — canonical-preimage fixtures and future vector requirements.
+
+The native MajikTimestamp format is **not** an RFC 3161 token and does not claim RFC 3161/RFC 5816 conformance. Optional interoperability can be implemented separately.
+
 
 
 ## Version 2.0 protocol API
