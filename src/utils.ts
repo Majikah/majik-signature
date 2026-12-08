@@ -152,7 +152,7 @@ export async function migrateMjksigV1ToV2(
   const legacy = await MajikSignatureEnvelope.fromMJKSIG(input);
   if (legacy.version !== 1) {
     throw new TypeError(
-      \`Expected a V1 MJKSIG envelope, received logical version \${legacy.version}\`,
+      "Expected a V1 MJKSIG envelope, received logical version " + legacy.version,
     );
   }
 
