@@ -469,41 +469,21 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
 export class MajikSignatureEnvelopeV2 {
   readonly #version = 2 as const;
   readonly #signatures: readonly MajikSignatureRecordV2[];
-  readonly #allowlist?: readonly ExpectedSignerV2[];
-  readonly #allowlistSignerId?: MajikKeyFingerprint;
-  readonly #algorithmPolicy?: EnvelopeAlgorithmPolicyV2;
-  readonly #algorithmPolicyIssuerId?: MajikKeyFingerprint;
+  readonly #policy?: EnvelopePolicyDataV2;
   readonly #seal?: InternalSeal;
   readonly #chainAnchors: readonly InternalChainAnchor[];
   readonly #fileVersions: readonly InternalFileVersion[];
 
   private constructor(data: {
     signatures: readonly MajikSignatureRecordV2[];
-    allowlist?: readonly ExpectedSignerV2[];
-    allowlistSignerId?: MajikKeyFingerprint;
-    algorithmPolicy?: EnvelopeAlgorithmPolicyV2;
-    algorithmPolicyIssuerId?: MajikKeyFingerprint;
+    policy?: EnvelopePolicyDataV2;
     seal?: InternalSeal;
     chainAnchors?: readonly InternalChainAnchor[];
     fileVersions?: readonly InternalFileVersion[];
   }) {
     this.#signatures = Object.freeze([...data.signatures]);
-    this.#allowlist = data.allowlist
-      ? Object.freeze(data.allowlist.map((entry) =>
-          Object.freeze({
-            signerId: entry.signerId,
-            keys: Object.freeze(entry.keys.map((key) => Object.freeze({ ...key }))),
-          }),
-        ))
-      : undefined;
-    this.#allowlistSignerId = data.allowlistSignerId;
-    this.#algorithmPolicy = data.algorithmPolicy
-      ? canonicalAlgorithmPolicy(data.algorithmPolicy)
-      : undefined;
-    this.#algorithmPolicyIssuerId = data.algorithmPolicyIssuerId;
-    this.#seal = data.seal
-      ? Object.freeze({ ...data.seal })
-      : undefined;
+    this.#policy = data.policy ? canonicalEnvelopePolicy(data.policy) : undefined;
+    this.#seal = data.seal ? Object.freeze({ ...data.seal }) : undefined;
     this.#chainAnchors = Object.freeze([...(data.chainAnchors ?? [])]);
     this.#fileVersions = Object.freeze([...(data.fileVersions ?? [])]);
     Object.freeze(this);
@@ -511,12 +491,23 @@ export class MajikSignatureEnvelopeV2 {
 
   get version(): 2 { return this.#version; }
   get signatures(): readonly MajikSignatureRecordV2[] { return this.#signatures; }
-  get allowlist(): readonly ExpectedSignerV2[] | undefined { return this.#allowlist; }
-  get allowlistSignerId(): MajikKeyFingerprint | undefined { return this.#allowlistSignerId; }
-  get algorithmPolicy(): EnvelopeAlgorithmPolicyV2 | undefined {
-    return this.#algorithmPolicy ? canonicalAlgorithmPolicy(this.#algorithmPolicy) : undefined;
+  get policy(): EnvelopePolicyDataV2 | undefined {
+    return this.#policy ? canonicalEnvelopePolicy(this.#policy) : undefined;
   }
-  get algorithmPolicyIssuerId(): MajikKeyFingerprint | undefined { return this.#algorithmPolicyIssuerId; }
+
+  /** @deprecated Read signer admission from policy.signers. */
+  get allowlist(): readonly ExpectedSignerV2[] | undefined {
+    return this.#policy?.signers.mode === "allowlist"
+      ? this.#policy.signers.allowedSigners
+      : undefined;
+  }
+
+  /** @deprecated Read the issuer from policy. */
+  get allowlistSignerId(): MajikKeyFingerprint | undefined {
+    return this.#policy?.signers.mode === "allowlist"
+      ? this.#policy.issuerSignerId
+      : undefined;
+  }
 
   /** Sorted union of all algorithms represented by the contained signatures. */
   get alg(): readonly KeyId[] {
@@ -546,13 +537,15 @@ export class MajikSignatureEnvelopeV2 {
     return this.#seal !== undefined;
   }
 
+  /** @deprecated Legacy V2 allowlist commitment; new envelopes use policyHash. */
   get computedAllowlistHash(): MajikHash | undefined {
-    if (!this.#allowlist) return undefined;
+    const allowedSigners = this.allowlist;
+    if (!allowedSigners) return undefined;
     const existingAlgorithm = this.#signatures
       .map((signature) => signature.toJSON().allowlistHash?.alg)
       .find((algorithm): algorithm is HashAlgorithmId => algorithm !== undefined);
     return MajikSignatureEnvelopeV2.hashAllowlist(
-      this.#allowlist,
+      allowedSigners,
       existingAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
     );
   }
