@@ -75,10 +75,15 @@ describe("SignRoom v2 session-bound file workflows", () => {
     const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
       sessionContext: issuerContext,
       contentType: "text/plain",
-      expectedSigners: [issuerSigner, participantSigner],
-      algorithmPolicy: {
-        mode: "allowlist",
-        algorithms: [...new Set([...issuerProfile, ...participantProfile])],
+      policy: {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [issuerSigner, participantSigner],
+        },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [...new Set([...issuerProfile, ...participantProfile])],
+        },
       },
     });
     const participant = await MajikSignature.signSessionFile(
@@ -122,7 +127,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(verified.results).toHaveLength(2);
     expect(verified.results.every((entry) => entry.valid)).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
-    expect(verified.allowlistIntegrity.valid).toBe(true);
+    expect(verified.policyIntegrity.valid).toBe(true);
   });
 
   it("rejects a latest v2 FileVersion that has no matching signer record", async () => {
