@@ -19,6 +19,7 @@ import {
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
+  type HashAlgorithmId,
 } from "../../core/majik-hash.js";
 import {
   MajikSignatureV2,

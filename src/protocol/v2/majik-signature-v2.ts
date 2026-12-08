@@ -614,7 +614,7 @@ export class MajikSignatureV2 {
     const parsed = parseTimestampV2(timestamp);
     if (
       parsed.payloadVersion === 1 &&
-      (parsed.payload.scope === "signature" || this.#contentHash.alg !== HASH_ALGORITHM_ID.SHA_256)
+      (parsed.payload.digest.scope === "signature" || this.#contentHash.alg !== HASH_ALGORITHM_ID.SHA_256)
     ) {
       throw new TypeError(
         "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",

@@ -19,6 +19,7 @@ import type {
   SessionFileSignOptionsV2,
   SessionFileVerifyOptionsV2,
   SessionFileVerificationResultV2,
+  SessionFileTsaVerificationResultV2,
 } from "./types.js";
 
 /** V2 SignRoom session APIs. */

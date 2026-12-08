@@ -11,6 +11,7 @@ import {
   HASH_ALGORITHM_ID,
   MajikHash,
   type MajikHashJSON,
+  type HashAlgorithmId,
 } from "../../core/majik-hash.js";
 import { MajikSignatureV2 } from "./majik-signature-v2.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";

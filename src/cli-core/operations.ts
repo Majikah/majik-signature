@@ -978,6 +978,316 @@ async function cosignFolderMap(
 }
 
 /** Execute the CLI signing workflow for a file or selected batch and return a structured result. */
+/** Attach a digest-bound V2 or compatible legacy TSA token to one signature. */
+async function attachTsaToV2Envelope(
+  signature: MajikSignatureV2Record,
+  envelope: MajikSignatureEnvelopeV2,
+  tsaTokenPath?: string,
+): Promise<MajikSignatureEnvelopeV2> {
+  if (!tsaTokenPath) return envelope;
+  const token = await readJsonFile<unknown>(resolveCliPath(tsaTokenPath));
+  if (!token || typeof token !== "object" || Array.isArray(token)) {
+    throw new Error("TSA token must be a JSON object.");
+  }
+  const timestamp = (token as { version?: unknown }).version === 1
+    ? MajikSignatureV2.fromLegacyTSA(token as MajikTimestamp)
+    : token as MajikTimestampV2;
+  const attested = await signature.withTSA(timestamp);
+  return envelope.withSignature(attested);
+}
+
+async function signFolderEmbeddedV2(
+  inputDirectory: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+  expectedSigners?: ExpectedSignerV2[],
+): Promise<CliResult> {
+  const files = await readFolderFiles(inputDirectory);
+  const outputDirectory = options.output ? resolveCliPath(options.output) : inputDirectory;
+  if (outputDirectory !== inputDirectory) assertNotInsideInput(inputDirectory, outputDirectory);
+  const failures: Array<{ path: string; error: string }> = [];
+  const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+
+  for (const file of files) {
+    try {
+      const signed = await MajikSignatureEmbedV2.signFile(file.blob, signingKey, {
+        contentType: options.contentType,
+        timestamp: options.timestamp,
+        mimeType: file.mimeType,
+        algorithms: algorithms as KeyId[],
+        ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+        expectedSigners,
+        validUntil: options.validUntil,
+      });
+      let outputBlob = signed.blob;
+      let seal: Record<string, unknown> | undefined;
+      if (options.seal) {
+        const sealed = await MajikSignatureEmbedV2.sealFile(
+          outputBlob,
+          signingKey.fingerprint,
+          {
+            mimeType: file.mimeType,
+            timestamp: options.timestamp,
+            hashAlgorithm: options.hashAlgorithm,
+          },
+        );
+        outputBlob = sealed.blob;
+        seal = sealed.envelope.seal
+          ? {
+              hash: sealed.envelope.seal.hash.toJSON(),
+              timestamp: sealed.envelope.seal.timestamp,
+              sealedBy: sealed.envelope.seal.sealedBy,
+            }
+          : undefined;
+      }
+      const outputPath = join(outputDirectory, ...file.relativePath.split("/"));
+      await writeBlob(outputPath, outputBlob, options.overwrite || outputDirectory === inputDirectory);
+      if (options.json === false) {
+        console.error(`Signed ${file.relativePath} (${signed.signature.algorithms.join(", ")})`);
+      }
+      void seal;
+    } catch (error) {
+      const message = errorMessage(error);
+      failures.push({ path: file.relativePath, error: message });
+      if (!options.continueOnError) {
+        throw new Error(`V2 folder signing stopped at "${file.relativePath}": ${message}`);
+      }
+    }
+  }
+
+  const summary = summarizeFiles(files);
+  return result(
+    "sign",
+    {
+      mode: "embedded",
+      schemaVersion: 2,
+      input: inputDirectory,
+      output: outputDirectory,
+      signerId: signingKey.fingerprint,
+      algorithms,
+      hashAlgorithm: options.hashAlgorithm ?? "hash:sha-256",
+      files: summary.count,
+      bytes: summary.bytes,
+      failures,
+      sealed: options.seal,
+    },
+    failures.length === 0,
+    failures.length === 0
+      ? "V2 folder signing completed successfully."
+      : "V2 folder signing completed with failures.",
+  );
+}
+
+async function signFolderDetachedV2(
+  inputDirectory: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+  expectedSigners?: ExpectedSignerV2[],
+): Promise<CliResult> {
+  const files = await readFolderFiles(inputDirectory);
+  const outputDirectory = options.output ? resolveCliPath(options.output) : inputDirectory;
+  if (outputDirectory !== inputDirectory) assertNotInsideInput(inputDirectory, outputDirectory);
+  const failures: Array<{ path: string; error: string }> = [];
+  const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+
+  for (const file of files) {
+    try {
+      const signed = await MajikSignatureEmbedV2.signFileDetached(file.blob, signingKey, {
+        contentType: options.contentType,
+        timestamp: options.timestamp,
+        mimeType: file.mimeType,
+        algorithms: algorithms as KeyId[],
+        ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+        expectedSigners,
+        validUntil: options.validUntil,
+      });
+      let envelope = signed.envelope;
+      if (options.seal) {
+        envelope = envelope.withSeal(signingKey.fingerprint, options.timestamp, options.hashAlgorithm);
+      }
+      const outputPath = join(outputDirectory, `${file.relativePath}.mjksig`);
+      await writeBlob(outputPath, envelope.toMJKSIG(), options.overwrite);
+    } catch (error) {
+      const message = errorMessage(error);
+      failures.push({ path: file.relativePath, error: message });
+      if (!options.continueOnError) {
+        throw new Error(`V2 detached folder signing stopped at "${file.relativePath}": ${message}`);
+      }
+    }
+  }
+
+  return result(
+    "sign",
+    {
+      mode: "detached",
+      schemaVersion: 2,
+      input: inputDirectory,
+      output: outputDirectory,
+      signerId: signingKey.fingerprint,
+      algorithms,
+      hashAlgorithm: options.hashAlgorithm ?? "hash:sha-256",
+      files: files.length,
+      failures,
+      sealed: options.seal,
+    },
+    failures.length === 0,
+    failures.length === 0
+      ? "V2 detached folder signing completed successfully."
+      : "V2 detached folder signing completed with failures.",
+  );
+}
+
+async function signFolderMapV2(
+  inputDirectory: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+  expectedSigners?: ExpectedSignerV2[],
+): Promise<CliResult> {
+  const files = await readFolderFiles(inputDirectory);
+  let map = MajikSignatureMapV2.empty(options.timestamp ?? new Date().toISOString());
+  const failures: Array<{ path: string; error: string }> = [];
+  const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+
+  for (const file of files) {
+    try {
+      const signed = await MajikSignatureEmbedV2.signFileDetached(file.blob, signingKey, {
+        contentType: options.contentType,
+        timestamp: options.timestamp,
+        mimeType: file.mimeType,
+        algorithms: algorithms as KeyId[],
+        ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+        expectedSigners,
+        validUntil: options.validUntil,
+      });
+      const envelope = options.seal
+        ? signed.envelope.withSeal(signingKey.fingerprint, options.timestamp, options.hashAlgorithm)
+        : signed.envelope;
+      map = map.withEntry({
+        path: file.relativePath,
+        contentHash: signed.signature.contentHash.toJSON(),
+        size: file.size,
+        mimeType: file.mimeType,
+        envelope: envelope.toJSON(),
+      });
+    } catch (error) {
+      const message = errorMessage(error);
+      failures.push({ path: file.relativePath, error: message });
+      if (!options.continueOnError) {
+        throw new Error(`V2 MJKSMAP creation stopped at "${file.relativePath}": ${message}`);
+      }
+    }
+  }
+
+  const mapBlob = map.toMJKSMAP();
+  const mapPath = options.output
+    ? resolveCliPath(options.output)
+    : outputPathForMap(inputDirectory);
+  await writeBlob(mapPath, mapBlob, options.overwrite);
+  let bundlePath: string | undefined;
+  if (options.bundle) {
+    bundlePath = outputPathForMapBundle(inputDirectory, mapPath);
+    await writeMapBundle(inputDirectory, files, mapPath, mapBlob, bundlePath, options.overwrite);
+  }
+  return result(
+    "sign",
+    {
+      mode: "map",
+      schemaVersion: 2,
+      input: inputDirectory,
+      map: mapPath,
+      bundle: bundlePath,
+      signerId: signingKey.fingerprint,
+      algorithms,
+      hashAlgorithm: options.hashAlgorithm ?? "hash:sha-256",
+      files: files.length,
+      entries: map.entries.length,
+      failures,
+      sealed: options.seal,
+    },
+    failures.length === 0,
+    failures.length === 0
+      ? "V2 MJKSMAP created successfully."
+      : "V2 MJKSMAP created with failures.",
+  );
+}
+
+async function cosignFolderMapV2(
+  inputDirectory: string,
+  options: SignCliOptions,
+  signingKey: MajikKey,
+): Promise<CliResult> {
+  if (!options.cosignMapPath) {
+    throw new Error("An existing map path is required for cosign mode.");
+  }
+  const files = await readFolderFiles(inputDirectory);
+  const mapPath = resolveCliPath(options.cosignMapPath);
+  let map = await MajikSignatureMapV2.fromMJKSMAP(await readBlob(mapPath));
+  const failures: Array<{ path: string; error: string }> = [];
+  let updatedEntries = 0;
+
+  for (const file of files) {
+    try {
+      const bytes = new Uint8Array(await file.blob.arrayBuffer());
+      const lookup = map.resolve(file.relativePath, bytes);
+      if (!lookup.found || !lookup.entry) {
+        throw new Error("File is not present in the supplied .mjksmap.");
+      }
+      if (lookup.hashMatches === false) {
+        throw new Error("File content does not match the hash recorded in the .mjksmap.");
+      }
+      const signed = await MajikSignatureEmbedV2.signFileDetached(file.blob, signingKey, {
+        contentType: lookup.entry.mimeType ?? file.mimeType,
+        timestamp: options.timestamp,
+        mimeType: lookup.entry.mimeType ?? file.mimeType,
+        existingEnvelope: lookup.entry.envelope,
+        algorithms: (options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS) as KeyId[],
+        ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
+        validUntil: options.validUntil,
+      });
+      const envelope = options.seal
+        ? signed.envelope.withSeal(signingKey.fingerprint, options.timestamp, options.hashAlgorithm)
+        : signed.envelope;
+      map = map.withEntry({ ...lookup.entry, envelope: envelope.toJSON() });
+      updatedEntries++;
+    } catch (error) {
+      const message = errorMessage(error);
+      failures.push({ path: file.relativePath, error: message });
+      if (!options.continueOnError) {
+        throw new Error(`V2 MJKSMAP cosigning stopped at "${file.relativePath}": ${message}`);
+      }
+    }
+  }
+
+  const outputMapPath = options.output ? resolveCliPath(options.output) : mapPath;
+  const outputMapBlob = map.toMJKSMAP();
+  await writeBlob(outputMapPath, outputMapBlob, options.overwrite || outputMapPath === mapPath);
+  let bundlePath: string | undefined;
+  if (options.bundle) {
+    bundlePath = outputPathForMapBundle(inputDirectory, outputMapPath);
+    await writeMapBundle(inputDirectory, files, outputMapPath, outputMapBlob, bundlePath, options.overwrite);
+  }
+  return result(
+    "sign",
+    {
+      mode: "cosign-map",
+      schemaVersion: 2,
+      input: inputDirectory,
+      map: outputMapPath,
+      bundle: bundlePath,
+      signerId: signingKey.fingerprint,
+      files: files.length,
+      updatedEntries,
+      failures,
+      sealed: options.seal,
+    },
+    failures.length === 0,
+    failures.length === 0
+      ? "V2 MJKSMAP cosigning completed successfully."
+      : "V2 MJKSMAP cosigning completed with failures.",
+  );
+}
+
+
 export async function runSign(options: SignCliOptions): Promise<CliResult> {
   const inputPath = resolveCliPath(options.input);
   const kind = await getPathKind(inputPath);
