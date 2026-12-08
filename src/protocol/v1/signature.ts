@@ -170,6 +170,12 @@ function deepFreezeJSON<T>(value: T): T {
 
 const V1_RECORD_CONSTRUCTION_TOKEN = Symbol("V1 record construction");
 
+/**
+ * Immutable legacy V1 signature record using the fixed Ed25519 + ML-DSA-87
+ * profile and its original canonical-payload and wire-format semantics.
+ * Prefer the root V2 facade for new signatures; use this class to verify,
+ * serialize, or explicitly maintain V1 records.
+ */
 export class MajikSignatureRecordV1 {
   readonly #recordBrand = true;
   private readonly _version: 1;
@@ -988,6 +994,7 @@ export class MajikSignatureRecordV1 {
     );
   }
 
+  /** Parse and structurally validate a V1 JSON object or JSON string; signatures are not verified here. */
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
     if (MajikSignatureRecordV1.isRecordInstance(json)) return json;
     try {

@@ -7,6 +7,11 @@ import { MajikSignatureEmbedV2 } from "../../protocol/v2/embed.js";
 
 export type { MajikSignatureAdapter, MajikSignatureStaticAdapter } from "../../protocol/v1/embed.js";
 
+/**
+ * Version-neutral file-embedding facade. Unsuffixed inherited operations use
+ * the V1 compatibility implementation; explicit V1 and V2 static handlers are
+ * available through the `v1` and `v2` properties respectively.
+ */
 export class MajikSignatureEmbed extends MajikSignatureEmbedV1 {
   static readonly v1 = MajikSignatureEmbedV1;
   static readonly v2 = MajikSignatureEmbedV2;
