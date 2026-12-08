@@ -146,10 +146,10 @@ export class MajikHash {
 
   /** Compare algorithm and digest bytes without exposing internal storage. */
   equals(other: unknown): boolean {
-    if (!(other instanceof MajikHash) || this.#alg !== other._alg) return false;
+    if (!(other instanceof MajikHash) || this.#alg !== other.#alg) return false;
     let difference = 0;
     for (let index = 0; index < this.#bytes.length; index++) {
-      difference |= this.#bytes[index] ^ other._bytes[index];
+      difference |= this.#bytes[index] ^ other.#bytes[index];
     }
     return difference === 0;
   }
