@@ -41,6 +41,7 @@ import {
   MAX_TSA_FIELD_CHARS,
   MAX_TIMESTAMP_CHARS,
   MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+  MAX_ALGORITHM_ID_CHARS,
   MAX_TSA_SIGNATURE_NESTING,
 } from "../../core/constants.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
@@ -1427,6 +1428,23 @@ export class MajikSignatureRecordV2 {
         ["alg", "signature"],
         `signatures[${String(entry.alg)}]`,
       );
+    }
+
+    if (
+      keys.some(
+        (entry) =>
+          typeof entry.id !== "string" ||
+          entry.id.length === 0 ||
+          entry.id.length > MAX_ALGORITHM_ID_CHARS,
+      ) ||
+      signatures.some(
+        (entry) =>
+          typeof entry.alg !== "string" ||
+          entry.alg.length === 0 ||
+          entry.alg.length > MAX_ALGORITHM_ID_CHARS,
+      )
+    ) {
+      throw new TypeError("V2 algorithm identifiers are malformed or oversized");
     }
 
     const keyIds = keys.map((entry) => entry.id);
