@@ -71,9 +71,9 @@ for (const file of CRITICAL_FILES) {
   const source = ts.createSourceFile(
     file,
     contents,
-    ts.ScriptTarget.Latest,
+    ts.ScriptTarget?.Latest ?? 99,
     true,
-    ts.ScriptKind.TS,
+    ts.ScriptKind?.TS ?? 3,
   );
 
   function visit(node) {
