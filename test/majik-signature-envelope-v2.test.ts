@@ -80,23 +80,29 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(envelope.toJSON().alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
   });
 
-  it("defaults to the issuer's exact algorithm set and authenticates the policy", async () => {
+  it("commits to one versioned envelope policy and defaults to issuer-exact algorithms", async () => {
     const content = "issuer-pinned algorithm profile";
-    const unsigned = MajikSignatureEnvelopeV2.empty().withAlgorithmPolicy(
-      { mode: "issuer" },
+    const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: { mode: "issuer" },
+      },
       key.fingerprint,
     );
-    const policyHash = unsigned.createAlgorithmPolicyHash([
+    const policyHash = unsigned.createPolicyHash([
       KeyId.ED25519,
       KeyId.ML_DSA_87,
     ]);
-    const issuer = await MajikSignatureRecordV2.sign(content, key, {
-      algorithmPolicyHash: policyHash,
-    });
+    const issuer = await MajikSignatureRecordV2.sign(content, key, { policyHash });
     const envelope = unsigned.withSignature(issuer);
 
-    expect(envelope.verifyAlgorithmPolicyIntegrity().valid).toBe(true);
-    expect(envelope.algorithmPolicy).toEqual({ mode: "issuer" });
+    expect(envelope.policy).toEqual({
+      version: 1,
+      issuerSignerId: key.fingerprint,
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+    });
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
 
     const matchingSigner = await MajikSignatureRecordV2.sign(content, secondKey);
     expect(() => envelope.withSignature(matchingSigner)).not.toThrow();
@@ -108,25 +114,34 @@ describe("MajikSignatureEnvelopeV2", () => {
       .toThrow(/exact algorithm set/i);
 
     const roundTrip = MajikSignatureEnvelopeV2.fromCBOR(envelope.toCBOR());
-    expect(roundTrip.algorithmPolicy).toEqual({ mode: "issuer" });
-    expect(roundTrip.verifyAlgorithmPolicyIntegrity().valid).toBe(true);
+    expect(roundTrip.policy).toEqual(envelope.policy);
+    expect(roundTrip.verifyPolicyIntegrity().valid).toBe(true);
 
     const tampered = envelope.toJSON();
-    tampered.algorithmPolicy = { mode: "open" };
+    tampered.policy = {
+      ...tampered.policy!,
+      algorithms: { mode: "open" },
+    } as typeof tampered.policy;
     expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
       .toThrow(/policy/i);
   });
 
-  it("allows signer-selected subsets of the issuer's algorithm allowlist and rejects others", async () => {
+  it("allows any configured algorithm subset and rejects algorithms outside the policy allowlist", async () => {
     const content = "issuer allowlisted algorithm profile";
-    const unsigned = MajikSignatureEnvelopeV2.empty().withAlgorithmPolicy(
-      { mode: "allowlist", algorithms: [KeyId.ML_DSA_87] },
+    const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
+        },
+      },
       key.fingerprint,
     );
-    const policyHash = unsigned.createAlgorithmPolicyHash([KeyId.ML_DSA_87]);
+    const policyHash = unsigned.createPolicyHash([KeyId.ED25519]);
     const issuer = await MajikSignatureRecordV2.sign(content, key, {
-      algorithms: [KeyId.ML_DSA_87],
-      algorithmPolicyHash: policyHash,
+      algorithms: [KeyId.ED25519],
+      policyHash,
     });
     const envelope = unsigned.withSignature(issuer);
 
@@ -134,12 +149,13 @@ describe("MajikSignatureEnvelopeV2", () => {
       algorithms: [KeyId.ML_DSA_87],
     });
     expect(() => envelope.withSignature(permitted)).not.toThrow();
-    expect(envelope.verifyAlgorithmPolicyIntegrity().valid).toBe(true);
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
 
-    const denied = await MajikSignatureRecordV2.sign(content, secondKey, {
-      algorithms: [KeyId.ED25519],
-    });
-    expect(() => envelope.withSignature(denied)).toThrow(/outside the issuer's envelope allowlist/i);
+    expect(() => envelope.assertPolicyAllows(
+      secondKey.fingerprint,
+      [],
+      [KeyId.SLH_DSA_SHA2_128S],
+    )).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
   });
 
   it("rejects an allowlist that omits its recorded issuer", () => {
