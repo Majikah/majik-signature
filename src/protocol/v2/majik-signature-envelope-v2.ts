@@ -1677,6 +1677,12 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   #computeV2SealHash(timestamp: string, sealedBy: MajikKeyFingerprint, hashAlgorithm: HashAlgorithmId): MajikHash {
+    const legacyPolicyFields = this.#policy?.version === 0
+      ? {
+          allowlist: this.#policy.signers.allowedSigners.map(copySigner),
+          allowlistSignerId: this.#policy.issuerSignerId,
+        }
+      : {};
     const body = JSON.stringify({
       version: 2,
       timestamp,
@@ -1685,7 +1691,10 @@ export class MajikSignatureEnvelopeV2 {
       signatures: [...this.#signatures]
         .sort((a, b) => compareText(a.signerId, b.signerId))
         .map((signature) => signature.toJSON()),
-      ...(this.#policy ? { policy: canonicalEnvelopePolicy(this.#policy) } : {}),
+      ...legacyPolicyFields,
+      ...(this.#policy?.version === 1
+        ? { policy: canonicalEnvelopePolicy(this.#policy) }
+        : {}),
       fileVersions: this.#fileVersions.map(fileVersionJSON),
     });
     const domain = new TextEncoder().encode(MAJIK_SEAL_V2_DOMAIN);
