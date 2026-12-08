@@ -1,15 +1,98 @@
 /**
- * Shared contract implemented by each versioned signing protocol.
+ * Shared typed contract implemented by each versioned signing protocol.
  *
- * Protocol handlers are instances so the stable MajikSignature facade can
- * delegate without binding application code to a wire-format implementation.
- * Every handler shares the same operation names; their wire records, trusted
- * signer models, options, and results remain version-specific and typed.
+ * All protocol handler operations accept a named input object. This makes
+ * options self-documenting and lets future fields be added without changing
+ * positional argument order. Concrete handlers may additionally expose
+ * deprecated positional overloads for source compatibility.
  */
 import type { MajikKey } from "@majikah/majik-key";
 import type { StreamingByteSource } from "../core/streaming/types.js";
 
 export type ProtocolVersion = 1 | 2;
+
+export interface ProtocolSignInput<TOptions> {
+  content: Uint8Array | string;
+  key: MajikKey;
+  options?: TOptions;
+}
+
+export interface ProtocolSignStreamInput<TOptions> {
+  source: StreamingByteSource;
+  key: MajikKey;
+  options?: TOptions;
+}
+
+export interface ProtocolVerifyInput<TSignatureInput, TSigner, TOptions> {
+  content: Uint8Array | string;
+  signature: TSignatureInput;
+  signer: TSigner;
+  options?: TOptions;
+}
+
+export interface ProtocolVerifyStreamInput<TSignatureInput, TSigner, TOptions> {
+  source: StreamingByteSource;
+  signature: TSignatureInput;
+  signer: TSigner;
+  options?: TOptions;
+}
+
+export interface ProtocolExpectedSignerInput {
+  key: MajikKey;
+  algorithms?: readonly string[];
+}
+
+export interface ProtocolPublicKeysInput {
+  key: MajikKey;
+}
+
+export interface ProtocolVerifyWithKeyInput<TSignatureInput> {
+  content: Uint8Array | string;
+  signature: TSignatureInput;
+  key: MajikKey;
+}
+
+export interface ProtocolFileSignInput<TFile, TOptions> {
+  file: TFile;
+  key: MajikKey;
+  options?: TOptions;
+}
+
+export interface ProtocolFileDetachedSignInput<TFile, TOptions> {
+  file: TFile;
+  key: MajikKey;
+  options?: TOptions;
+}
+
+export interface ProtocolFileInput<TFile, TOptions = undefined> {
+  file: TFile;
+  options?: TOptions;
+}
+
+export interface ProtocolSealFileInput<TFile, TSealer, TOptions> {
+  file: TFile;
+  sealer: TSealer;
+  options?: TOptions;
+}
+
+export interface ProtocolSignTSAInput<TRequest, TTsa, TOptions> {
+  request: TRequest;
+  key: MajikKey;
+  tsa: TTsa;
+  options?: TOptions;
+}
+
+export interface ProtocolSignSessionFileInput<TFile, TOptions> {
+  file: TFile;
+  key: MajikKey;
+  options: TOptions;
+}
+
+export interface ProtocolVerifySessionFileInput<TFile, TEnvelope, TOptions> {
+  file: TFile;
+  envelope: TEnvelope;
+  options: TOptions;
+}
 
 export interface ProtocolHandler<
   TVersion extends ProtocolVersion,
@@ -28,8 +111,8 @@ export interface ProtocolHandler<
   TFileSignResult,
   TFileDetachedSignResult,
   TFileVerification,
-  TVerifyFileArgs extends unknown[],
-  TVerifyFileDetachedArgs extends unknown[],
+  TVerifyFileInput,
+  TVerifyFileDetachedInput,
   TSealer,
   TSealOptions,
   TSealResult,
@@ -38,16 +121,16 @@ export interface ProtocolHandler<
   TTimestamp,
 > {
   readonly version: TVersion;
-  sign(content: Uint8Array | string, key: MajikKey, options?: TSignOptions): Promise<TSignature>;
-  signStream(source: StreamingByteSource, key: MajikKey, options?: TStreamSignOptions): Promise<TSignature>;
-  verify(content: Uint8Array | string, signature: TSignatureInput, signer: TSigner, options?: TVerifyOptions): TVerification | Promise<TVerification>;
-  verifyStream(source: StreamingByteSource, signature: TSignatureInput, signer: TSigner, options?: TStreamVerifyOptions): Promise<TVerification>;
+  sign(input: ProtocolSignInput<TSignOptions>): Promise<TSignature>;
+  signStream(input: ProtocolSignStreamInput<TStreamSignOptions>): Promise<TSignature>;
+  verify(input: ProtocolVerifyInput<TSignatureInput, TSigner, TVerifyOptions>): TVerification | Promise<TVerification>;
+  verifyStream(input: ProtocolVerifyStreamInput<TSignatureInput, TSigner, TStreamVerifyOptions>): Promise<TVerification>;
   fromJSON(input: unknown): TSignature;
-  expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): TExpectedSigner;
-  signFile(file: TFile, key: MajikKey, options?: TFileSignOptions): Promise<TFileSignResult>;
-  signFileDetached(file: TFile, key: MajikKey, options?: TFileDetachedSignOptions): Promise<TFileDetachedSignResult>;
-  verifyFile(...args: TVerifyFileArgs): Promise<TFileVerification>;
-  verifyFileDetached(...args: TVerifyFileDetachedArgs): Promise<TFileVerification>;
-  sealFile(file: TFile, sealer: TSealer, options?: TSealOptions): Promise<TSealResult>;
-  signTSA(request: TTsaRequest, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options?: TTsaOptions): Promise<TTimestamp>;
+  expectedSignerFromKey(input: ProtocolExpectedSignerInput): TExpectedSigner;
+  signFile(input: ProtocolFileSignInput<TFile, TFileSignOptions>): Promise<TFileSignResult>;
+  signFileDetached(input: ProtocolFileDetachedSignInput<TFile, TFileDetachedSignOptions>): Promise<TFileDetachedSignResult>;
+  verifyFile(input: TVerifyFileInput): Promise<TFileVerification>;
+  verifyFileDetached(input: TVerifyFileDetachedInput): Promise<TFileVerification>;
+  sealFile(input: ProtocolSealFileInput<TFile, TSealer, TSealOptions>): Promise<TSealResult>;
+  signTSA(input: ProtocolSignTSAInput<TTsaRequest, { id: string; signerFingerprint: string }, TTsaOptions>): Promise<TTimestamp>;
 }

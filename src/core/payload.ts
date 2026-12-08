@@ -27,7 +27,7 @@ import {
   MAJIK_SIGNATURE_VERSION,
   MAJIK_TSA_DOMAIN,
 } from "./constants.js";
-import type { MajikSignatureJSON, MajikTSAPayload } from "./types.js";
+import type { MajikSignatureJSON, MajikTSAPayload } from "../protocol/v1/types.js";
 
 /**
  * Fields used to construct a canonical Majik Signature signing payload.
@@ -305,6 +305,7 @@ export interface PayloadFieldsV2 {
   validUntil?: ISODateString;
   versionChainHash?: import("./majik-hash.js").MajikHashJSON;
   sessionContextHash?: import("./majik-hash.js").MajikHashJSON;
+  policyHash?: import("./majik-hash.js").MajikHashJSON;
 }
 
 /** V2 domain separator; do not reuse or modify the frozen v1 separator. */
@@ -333,6 +334,9 @@ export function buildSigningPayloadV2(fields: PayloadFieldsV2): Uint8Array {
     hash: fields.contentHash,
     ...(fields.allowlistHash !== undefined
       ? { alh: fields.allowlistHash }
+      : {}),
+    ...(fields.policyHash !== undefined
+      ? { ph: fields.policyHash }
       : {}),
     ...(fields.validUntil !== undefined ? { vu: fields.validUntil } : {}),
     ...(fields.versionChainHash !== undefined
@@ -363,7 +367,7 @@ export const MAJIK_TSA_V2_DOMAIN = "majikah-tsa-v2:" as const;
  * The TSA property is omitted so attaching the token cannot change its digest.
  */
 export function buildSignatureAttestationBytesV2(
-  signature: import("./v2-types.js").MajikSignatureV2JSON,
+  signature: import("../protocol/v2/types.js").MajikSignatureV2JSON,
 ): Uint8Array {
   const {
     tsa: _tsa,
@@ -385,6 +389,9 @@ export function buildSignatureAttestationBytesV2(
     ...(unsigned.allowlistHash !== undefined
       ? { alh: unsigned.allowlistHash }
       : {}),
+    ...(unsigned.policyHash !== undefined
+      ? { ph: unsigned.policyHash }
+      : {}),
     ...(unsigned.validUntil !== undefined ? { vu: unsigned.validUntil } : {}),
     ...(unsigned.versionChainHash !== undefined
       ? { vch: unsigned.versionChainHash }
@@ -403,7 +410,7 @@ export function buildSignatureAttestationBytesV2(
 
 /** Build the canonical bytes signed by a v2 Trusted Timestamp Authority. */
 export function buildTSACanonicalBytesV2(
-  payload: import("./v2-types.js").MajikTSAPayloadV2,
+  payload: import("../protocol/v2/types.js").MajikTSAPayloadV2,
 ): Uint8Array {
   const meta = JSON.stringify({
     digest: {

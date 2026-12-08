@@ -3,7 +3,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikHash, HASH_ALGORITHM_ID } from "../src/core/majik-hash.js";
-import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 import { buildSessionContextHashV2 } from "../src/core/session-context.js";
 import { bytesToBase64, hashContent } from "../src/core/hash.js";
 import { getTestKey } from "./helpers/crypto.js";
@@ -75,7 +75,16 @@ describe("SignRoom v2 session-bound file workflows", () => {
     const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
       sessionContext: issuerContext,
       contentType: "text/plain",
-      expectedSigners: [issuerSigner, participantSigner],
+      policy: {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [issuerSigner, participantSigner],
+        },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [...new Set([...issuerProfile, ...participantProfile])],
+        },
+      },
     });
     const participant = await MajikSignature.signSessionFile(
       issuer.blob,
@@ -118,7 +127,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(verified.results).toHaveLength(2);
     expect(verified.results.every((entry) => entry.valid)).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
-    expect(verified.allowlistIntegrity.valid).toBe(true);
+    expect(verified.policyIntegrity.valid).toBe(true);
   });
 
   it("rejects a latest v2 FileVersion that has no matching signer record", async () => {

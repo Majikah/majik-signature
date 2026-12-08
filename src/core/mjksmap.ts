@@ -42,7 +42,7 @@ import type {
   MjksMapFindResult,
   MjksMapJSON,
   MjksMapResolveResult,
-} from "./types.js";
+} from "../protocol/v1/types.js";
 
 // ─── Path normalization ────────────────────────────────────────────────────────
 

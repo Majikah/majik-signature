@@ -5,10 +5,10 @@ import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
-import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2 } from "../src/core/v2-types.js";
+import type { ExpectedSignerV2, MultiSigEnvelopeV2JSON } from "../src/protocol/v2/types.js";
 
 const STAMP = "2026-12-07T12:00:00.000Z";
 
@@ -80,17 +80,170 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(envelope.toJSON().alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
   });
 
-  it("rejects an allowlist that omits its recorded issuer", () => {
-    const envelope = MajikSignatureEnvelopeV2.empty().withAllowlist(
-      [expectedSigner(key)],
+  it("commits to one versioned envelope policy and defaults to issuer-exact algorithms", async () => {
+    const content = "issuer-pinned algorithm profile";
+    const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+    const policyHash = unsigned.createPolicyHash([
+      KeyId.ED25519,
+      KeyId.ML_DSA_87,
+    ]);
+    const issuer = await MajikSignatureRecordV2.sign(content, key, { policyHash });
+    const envelope = unsigned.withSignature(issuer);
+
+    expect(envelope.policy).toEqual({
+      version: 1,
+      issuerSignerId: key.fingerprint,
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+    });
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
+
+    const matchingSigner = await MajikSignatureRecordV2.sign(content, secondKey);
+    expect(() => envelope.withSignature(matchingSigner)).not.toThrow();
+
+    const differentProfile = await MajikSignatureRecordV2.sign(content, secondKey, {
+      algorithms: [KeyId.ML_DSA_87],
+    });
+    expect(() => envelope.withSignature(differentProfile))
+      .toThrow(/exact algorithm set/i);
+
+    const roundTrip = MajikSignatureEnvelopeV2.fromCBOR(envelope.toCBOR());
+    expect(roundTrip.policy).toEqual(envelope.policy);
+    expect(roundTrip.verifyPolicyIntegrity().valid).toBe(true);
+
+    const tampered = envelope.toJSON();
+    tampered.policy = {
+      ...tampered.policy!,
+      algorithms: { mode: "open" },
+    } as typeof tampered.policy;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
+      .toThrow(/policy/i);
+  });
+
+  it("allows any configured algorithm subset and rejects algorithms outside the policy allowlist", async () => {
+    const content = "issuer allowlisted algorithm profile";
+    const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
+        },
+      },
+      key.fingerprint,
+    );
+    const policyHash = unsigned.createPolicyHash([KeyId.ED25519]);
+    const issuer = await MajikSignatureRecordV2.sign(content, key, {
+      algorithms: [KeyId.ED25519],
+      policyHash,
+    });
+    const envelope = unsigned.withSignature(issuer);
+
+    const permitted = await MajikSignatureRecordV2.sign(content, secondKey, {
+      algorithms: [KeyId.ML_DSA_87],
+    });
+    expect(() => envelope.withSignature(permitted)).not.toThrow();
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
+
+    expect(() => envelope.assertPolicyAllows(
+      secondKey.fingerprint,
+      [],
+      [KeyId.SLH_DSA_SHA2_128S],
+    )).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
+  });
+
+  it("rejects undeclared fields in a versioned policy and its nested rules", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+    const json = envelope.toJSON();
+
+    const unknownPolicy = {
+      ...json,
+      policy: { ...json.policy!, futureRule: { mode: "open" } },
+    } as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownPolicy))
+      .toThrow(/policy contains unsupported field/i);
+
+    const unknownSignerRule = {
+      ...json,
+      policy: {
+        ...json.policy!,
+        signers: { mode: "open", allowedSigners: [] },
+      },
+    } as unknown as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerRule))
+      .toThrow(/policy\.signers contains unsupported field/i);
+
+    const allowed = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(key)],
+        },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+    const allowedJSON = allowed.toJSON();
+    const allowedPolicy = allowedJSON.policy;
+    if (!allowedPolicy || allowedPolicy.version !== 1 || allowedPolicy.signers.mode !== "allowlist") {
+      throw new Error("Test setup did not produce the expected signer policy");
+    }
+    const allowedSigner = allowedPolicy.signers.allowedSigners[0];
+    const unknownSignerKey = {
+      ...allowedJSON,
+      policy: {
+        ...allowedPolicy,
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [{
+            ...allowedSigner,
+            keys: [{
+              ...allowedSigner.keys[0],
+              futureKeyField: true,
+            }],
+          }],
+        },
+      },
+    } as unknown as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerKey))
+      .toThrow(/allowedSigners\[\]\.keys\[\] contains unsupported field/i);
+  });
+
+  it("rejects a unified signer policy that omits its recorded issuer", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(key)],
+        },
+        algorithms: { mode: "issuer" },
+      },
       key.fingerprint,
     );
     const tampered = envelope.toJSON();
-    tampered.allowlist = [expectedSigner(secondKey)];
-    expect(tampered.allowlistSignerId).toBe(key.fingerprint);
-    expect(tampered.allowlist?.[0].signerId).toBe(secondKey.fingerprint);
+    tampered.policy = {
+      ...tampered.policy!,
+      signers: {
+        mode: "allowlist",
+        allowedSigners: [expectedSigner(secondKey)],
+      },
+    };
+    expect(tampered.policy?.issuerSignerId).toBe(key.fingerprint);
+    expect(tampered.policy?.signers.mode).toBe("allowlist");
     expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
-      .toThrow(/allowlist must include its issuer/i);
+      .toThrow(/policy signer allowlist must include its issuer/i);
   });
 
   it("seals the complete signer records and content hashes using MajikHash", async () => {
@@ -118,6 +271,32 @@ describe("MajikSignatureEnvelopeV2", () => {
     changedSealer.seal!.sealedBy = secondKey.fingerprint;
     const parsedChangedSealer = MajikSignatureEnvelopeV2.fromJSON(changedSealer);
     expect(parsedChangedSealer.verifySeal().valid).toBe(false);
+  });
+
+  it("retains the original V2 allowlist seal preimage through policy-v0 normalization", async () => {
+    const content = "legacy v2 allowlist seal compatibility";
+    const allowedSigners = [expectedSigner(key)];
+    const allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(allowedSigners);
+    const signature = await MajikSignatureRecordV2.sign(content, key, {
+      allowlistHash,
+    });
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withAllowlist(allowedSigners, key.fingerprint)
+      .withSignature(signature);
+    const sealed = envelope.withSeal(key.fingerprint, STAMP);
+
+    expect(sealed.policy?.version).toBe(0);
+    expect(sealed.verifyPolicyIntegrity().valid).toBe(true);
+    expect(sealed.verifySeal().valid).toBe(true);
+
+    const fromJSON = MajikSignatureEnvelopeV2.fromJSON(sealed.toJSON());
+    expect(fromJSON.policy?.version).toBe(0);
+    expect(fromJSON.verifySeal().valid).toBe(true);
+
+    const fromCBOR = MajikSignatureEnvelopeV2.fromCBOR(sealed.toCBOR());
+    expect(fromCBOR.policy?.version).toBe(0);
+    expect(fromCBOR.verifyPolicyIntegrity().valid).toBe(true);
+    expect(fromCBOR.verifySeal().valid).toBe(true);
   });
 
   it("produces different seals when the signed content changes", async () => {

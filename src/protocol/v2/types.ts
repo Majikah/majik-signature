@@ -11,6 +11,53 @@ import type { HashEntry, HashAlgorithmId } from "../../core/majik-hash.js";
 import type { TSADigestScope } from "../v1/types.js";
 import type { VerificationResultV2 } from "./majik-signature-v2.js";
 
+/**
+ * Who may append a signature to a V2 envelope. An allowlist binds both signer
+ * identity and its complete public-key set.
+ */
+export type EnvelopeSignerRuleV2 =
+  | { mode: "open" }
+  | { mode: "allowlist"; allowedSigners: readonly ExpectedSignerV2[] };
+
+/** Which registered algorithms may be used by envelope signers. */
+export type EnvelopeAlgorithmRuleV2 =
+  | { mode: "issuer" }
+  | { mode: "allowlist"; allowedAlgorithms: readonly KeyId[] }
+  | { mode: "open" };
+
+/**
+ * The complete issuer-authenticated envelope policy. Its version field versions
+ * this policy schema independently from the enclosing signature protocol.
+ */
+export interface EnvelopePolicyV2 {
+  version: 1;
+  issuerSignerId: MajikKeyFingerprint;
+  signers: EnvelopeSignerRuleV2;
+  algorithms: EnvelopeAlgorithmRuleV2;
+}
+
+/** Policy settings supplied by the issuer before the first signature. */
+export type EnvelopePolicyOptionsV2 = Pick<EnvelopePolicyV2, "signers" | "algorithms">;
+
+/** Read-only compatibility representation for V2 envelopes with legacy allowlists. */
+export interface LegacyEnvelopePolicyV2 {
+  version: 0;
+  issuerSignerId: MajikKeyFingerprint;
+  signers: { mode: "allowlist"; allowedSigners: readonly ExpectedSignerV2[] };
+  algorithms: { mode: "open" };
+}
+
+export type EnvelopePolicyDataV2 = EnvelopePolicyV2 | LegacyEnvelopePolicyV2;
+
+/** Result of validating the complete issuer-authenticated envelope policy. */
+export interface PolicyIntegrityV2 {
+  valid: boolean;
+  policyVersion?: number;
+  issuerSignerId?: MajikKeyFingerprint;
+  issuerAlgorithms?: readonly KeyId[];
+  reason?: string;
+}
+
 /** Public key material associated with one registered signature algorithm. */
 export interface SignerKeyEntry {
   id: KeyId;
@@ -46,6 +93,9 @@ export interface SessionFileSignOptionsV2 {
   contentType?: string;
   timestamp?: string;
   mimeType?: string;
+  /** Unified issuer policy; defaults to open signer admission + issuer-exact algorithms. */
+  policy?: EnvelopePolicyOptionsV2;
+  /** @deprecated Supply the signer allowlist through policy.signers instead. */
   expectedSigners?: readonly ExpectedSignerV2[];
   validUntil?: string;
   existingEnvelope?: import("./majik-signature-envelope-v2.js").MajikSignatureEnvelopeV2 | MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
@@ -82,7 +132,7 @@ export interface SessionFileVerificationResultV2 {
   valid: boolean;
   results: VerificationResultV2[];
   tsaResults: SessionFileTsaVerificationResultV2[];
-  allowlistIntegrity: { valid: boolean; reason?: string };
+  policyIntegrity: PolicyIntegrityV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: { valid: boolean; reason?: string };
   reason?: string;
@@ -97,11 +147,37 @@ export interface MajikSignatureV2JSON {
   contentType?: string;
   timestamp: string;
   signatures: SignatureEntry[];
+  /** Legacy V1 allowlist commitment retained for exact migrated-payload verification. */
   allowlistHash?: HashEntry;
   validUntil?: string;
   versionChainHash?: HashEntry;
   sessionContextHash?: HashEntry;
+  /** Single issuer-signed commitment to the complete versioned envelope policy. */
+  policyHash?: HashEntry;
   tsa?: MajikTimestampV2;
+}
+
+/**
+ * Compact V2 signature without signer public keys.
+ *
+ * Resolve the exact key set from a trusted registry and supply it to
+ * fromCompact()/verifyCompact(). The v2 compact payload preserves the
+ * algorithm list and every signed commitment while omitting key material.
+ */
+export interface MajikSignatureCompactV2JSON {
+  v: 2;
+  payloadVersion: 1 | 2;
+  signerId: MajikKeyFingerprint;
+  contentHash: HashEntry;
+  contentType?: string;
+  timestamp: string;
+  signatures: SignatureEntry[];
+  /** Legacy V1 allowlist commitment retained for exact migrated-payload verification. */
+  allowlistHash?: HashEntry;
+  validUntil?: string;
+  versionChainHash?: HashEntry;
+  sessionContextHash?: HashEntry;
+  policyHash?: HashEntry;
 }
 
 /** V2 TSA digest and timestamp record; digest values use the common HashEntry type. */
@@ -183,8 +259,8 @@ export interface EnvelopeSealV2 {
 export interface MultiSigEnvelopeV2JSON {
   version: 2;
   alg: KeyId[];
-  allowlist?: ExpectedSignerV2[];
-  allowlistSignerId?: MajikKeyFingerprint;
+  /** One versioned object contains signer admission and algorithm rules. */
+  policy?: EnvelopePolicyDataV2;
   signatures: MajikSignatureV2JSON[];
   seal?: EnvelopeSealV2;
   chainAnchors?: Array<{
