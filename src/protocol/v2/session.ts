@@ -101,8 +101,7 @@ export class MajikSignatureSessionV2 {
         valid: false,
         results: [],
         tsaResults: [],
-        allowlistIntegrity: envelope.verifyAllowlistIntegrity(),
-        algorithmPolicyIntegrity: envelope.verifyAlgorithmPolicyIntegrity(),
+        policyIntegrity: envelope.verifyPolicyIntegrity(),
         versionChainIntegrity: envelope.verifyVersionChainIntegrity(),
         sealIntegrity: envelope.isSealed ? envelope.verifySeal() : { valid: true },
         reason: "Session envelope contains no participant signatures",
@@ -307,8 +306,7 @@ export class MajikSignatureSessionV2 {
       });
     }
 
-    const allowlistIntegrity = envelope.verifyAllowlistIntegrity();
-    const algorithmPolicyIntegrity = envelope.verifyAlgorithmPolicyIntegrity();
+    const policyIntegrity = envelope.verifyPolicyIntegrity();
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const sealIntegrity = envelope.isSealed
       ? envelope.verifySeal()
@@ -323,8 +321,7 @@ export class MajikSignatureSessionV2 {
       latestContentMatches &&
       latestRevisionSigned &&
       results.every((result) => result.valid) &&
-      allowlistIntegrity.valid &&
-      algorithmPolicyIntegrity.valid &&
+      policyIntegrity.valid &&
       versionChainIntegrity.valid &&
       sealIntegrity.valid &&
       tsaValid &&
@@ -338,8 +335,7 @@ export class MajikSignatureSessionV2 {
         ? "The latest v2 FileVersion is not signed by its recorded creator"
         : undefined) ??
       results.find((result) => !result.valid)?.reason ??
-      allowlistIntegrity.reason ??
-      algorithmPolicyIntegrity.reason ??
+      policyIntegrity.reason ??
       versionChainIntegrity.reason ??
       sealIntegrity.reason ??
       tsaResults.find((result) => !result.valid)?.reason ??
@@ -351,8 +347,7 @@ export class MajikSignatureSessionV2 {
       valid,
       results,
       tsaResults,
-      allowlistIntegrity,
-      algorithmPolicyIntegrity,
+      policyIntegrity,
       versionChainIntegrity,
       sealIntegrity,
       ...(reason ? { reason } : {}),
