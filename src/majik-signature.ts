@@ -207,6 +207,9 @@ export class MajikSignature {
 
   /** Parse a record only when it explicitly declares a supported schema version. */
   static fromJSON(input: unknown): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    if (input instanceof MajikSignatureRecordV1 || input instanceof MajikSignatureRecordV2) {
+      return input;
+    }
     if (
       typeof input === "string" &&
       exceedsUtf8ByteLimit(input, MAX_SIGNATURE_RECORD_JSON_BYTES)
