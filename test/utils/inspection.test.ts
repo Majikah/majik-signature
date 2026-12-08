@@ -6,10 +6,10 @@ import { MajikSignatureEnvelope } from "../../src/protocol/v1/envelope.js";
 import { MajikSignatureRecordV2 } from "../../src/protocol/v2/signature.js";
 import { MajikSignatureEnvelopeV2 } from "../../src/protocol/v2/envelope.js";
 import {
-  HASH_ALGORITHM_ID,
   MJKSIG_MAGIC_LEN,
   MJKSMAP_MAGIC_LEN,
 } from "../../src/core/constants.js";
+import { HASH_ALGORITHM_ID } from "../../src/core/hash/index.js";
 import { inspectMajikArtifact, migrateToLatest } from "../../src/utils/index.js";
 import {
   createMjksMapEntryV2,
