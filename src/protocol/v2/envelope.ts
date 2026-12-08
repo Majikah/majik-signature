@@ -496,6 +496,11 @@ function parseFileVersion(input: unknown, index: number): InternalFileVersion {
   ) {
     throw new TypeError(`fileVersions[${index}] is malformed`);
   }
+  assertExactKeys(
+    input,
+    ["hashVersion", "version", "timestamp", "contentHash", "previousVersionHash", "createdBy", "message"],
+    `fileVersions[${index}]`,
+  );
   validTimestamp(input.timestamp, `fileVersions[${index}].timestamp`);
   if (input.createdBy !== undefined && typeof input.createdBy !== "string") {
     throw new TypeError(`fileVersions[${index}].createdBy must be a string`);
@@ -535,7 +540,11 @@ function parseAnchor(input: unknown, index: number): InternalChainAnchor {
     )
   ) {
     throw new TypeError(`chainAnchors[${index}] is malformed`);
-  }
+  }  assertExactKeys(
+    input,
+    ["version", "id", "chain", "network", "digest", "memo", "txSignature", "slot", "blockTime", "confirmedAt", "status"],
+    `chainAnchors[${index}]`,
+  );
 
   const isNullableNumber = (value: unknown) =>
     value === null ||
@@ -1173,9 +1182,10 @@ export class MajikSignatureEnvelopeV2 {
       ) {
         throw new TypeError("V2 envelope seal is malformed");
       }
+      assertExactKeys(input.seal, ["hash", "timestamp", "sealedBy", "payloadVersion"], "seal");
       validTimestamp(input.seal.timestamp, "seal.timestamp");
       if (
-        canonicalBase64(input.seal.sealedBy, "seal.sealedBy").byteLength !== 32
+        canonicalBase64(input.seal.sealedBy, "seal.sealedBy", 32).byteLength !== 32
       ) {
         throw new TypeError("seal.sealedBy must encode a 32-byte fingerprint");
       }
