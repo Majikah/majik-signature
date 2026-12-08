@@ -29,7 +29,7 @@ import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
   VerificationResult,
-} from "./types.js";
+} from "../protocol/v1/types.js";
 
 // ─── Public types ──────────────────────────────────────────────────────────
 

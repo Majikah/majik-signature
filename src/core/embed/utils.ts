@@ -3,7 +3,7 @@
  */
 
 import { MajikSignatureValidationError } from "../errors.js";
-import { FileLike } from "../types.js";
+import { FileLike } from "../../protocol/v1/types.js";
 import {
   CANONICAL_MTIME,
   TRAILER_MAGIC,
@@ -331,11 +331,15 @@ export function toZippable(files: Record<string, Uint8Array>) {
   return out;
 }
 
-
 /** Check whether a byte pattern matches at an exact offset without allocating. */
-export function matchesAt(bytes: Uint8Array, pattern: Uint8Array, offset: number): boolean {
+export function matchesAt(
+  bytes: Uint8Array,
+  pattern: Uint8Array,
+  offset: number,
+): boolean {
   if (offset < 0 || offset + pattern.length > bytes.length) return false;
-  for (let i = 0; i < pattern.length; i++) if (bytes[offset + i] !== pattern[i]) return false;
+  for (let i = 0; i < pattern.length; i++)
+    if (bytes[offset + i] !== pattern[i]) return false;
   return true;
 }
 

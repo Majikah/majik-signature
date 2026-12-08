@@ -38,7 +38,7 @@ import type {
   MajikTimestamp,
   MajikTSAPayload,
   MultiSigEnvelope,
-} from "./types.js";
+} from "../protocol/v1/types.js";
 
 /**
  * Shared structural and cryptographic-input validation rules for the public API.

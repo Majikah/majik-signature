@@ -27,7 +27,7 @@ import {
   MAJIK_SIGNATURE_VERSION,
   MAJIK_TSA_DOMAIN,
 } from "./constants.js";
-import type { MajikSignatureJSON, MajikTSAPayload } from "./types.js";
+import type { MajikSignatureJSON, MajikTSAPayload } from "../protocol/v1/types.js";
 
 /**
  * Fields used to construct a canonical Majik Signature signing payload.
@@ -367,7 +367,7 @@ export const MAJIK_TSA_V2_DOMAIN = "majikah-tsa-v2:" as const;
  * The TSA property is omitted so attaching the token cannot change its digest.
  */
 export function buildSignatureAttestationBytesV2(
-  signature: import("./v2-types.js").MajikSignatureV2JSON,
+  signature: import("../protocol/v2/types.js").MajikSignatureV2JSON,
 ): Uint8Array {
   const {
     tsa: _tsa,
@@ -410,7 +410,7 @@ export function buildSignatureAttestationBytesV2(
 
 /** Build the canonical bytes signed by a v2 Trusted Timestamp Authority. */
 export function buildTSACanonicalBytesV2(
-  payload: import("./v2-types.js").MajikTSAPayloadV2,
+  payload: import("../protocol/v2/types.js").MajikTSAPayloadV2,
 ): Uint8Array {
   const meta = JSON.stringify({
     digest: {

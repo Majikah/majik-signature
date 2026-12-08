@@ -91,7 +91,7 @@ import type {
   SignatoriesFilter,
   SignatoriesResult,
   SignatoryInfo,
-} from "./types.js";
+} from "../protocol/v1/types.js";
 import type { MajikChainAnchor } from "../anchor/types.js";
 import { normalizeToBytes } from "./embed/utils.js";
 import {

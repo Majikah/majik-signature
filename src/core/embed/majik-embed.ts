@@ -66,7 +66,7 @@ import type {
   SignatoriesResult,
   SignOptions,
   VerificationResult,
-} from "../../core/types.js";
+} from "../../protocol/v1/types.js";
 import { FormatHandler, ExtractResult, EmbedResult } from "./types.js";
 import { MajikSignatureEnvelope } from "../../core/envelope.js";
 import { FormatHandlerRegistry } from "./registry.js";
@@ -2111,7 +2111,7 @@ export class MajikSignatureEmbed {
   static async getIssuer(
     file: FileLike,
     options?: ExtractOptions,
-  ): Promise<import("../../core/types.js").SignatoryInfo | null> {
+  ): Promise<import("../../protocol/v1/types.js").SignatoryInfo | null> {
     const result = await MajikSignatureEmbed.extract(file, options);
     return result ? result.envelope.resolveIssuer() : null;
   }

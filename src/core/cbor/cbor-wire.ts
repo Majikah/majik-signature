@@ -28,7 +28,7 @@ import {
   MajikTimestamp,
   MjksMapEntry,
   MjksMapJSON,
-} from "../types.js";
+} from "../../protocol/v1/types.js";
 
 // Prevent pathological recursion through nested TSA signature records.
 const MAX_NESTING = 8;
@@ -253,8 +253,14 @@ function timestampFromCBOR(input: unknown, depth: number): MajikTimestamp {
     throw new TypeError("tsa.payload.digest.algorithm must be SHA-256");
   }
   const digestScope = optionalString(digest.scope, "tsa.payload.digest.scope");
-  if (digestScope !== undefined && digestScope !== "content" && digestScope !== "signature") {
-    throw new TypeError("tsa.payload.digest.scope must be content or signature");
+  if (
+    digestScope !== undefined &&
+    digestScope !== "content" &&
+    digestScope !== "signature"
+  ) {
+    throw new TypeError(
+      "tsa.payload.digest.scope must be content or signature",
+    );
   }
 
   return {
@@ -653,7 +659,6 @@ export function envelopeFromCBOR(input: unknown): MajikSignatureEnvelopeJSON {
       : {}),
   };
 }
-
 
 // ─── MJKSMAP manifest ────────────────────────────────────────────────────────
 
