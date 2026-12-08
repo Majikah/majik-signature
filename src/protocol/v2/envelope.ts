@@ -695,11 +695,6 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
   };
 }
 
-/**
- * Runtime v2 multi-signature envelope. The aggregate algorithm list is derived,
- * all digest fields are MajikHash instances, and a v2 seal commits to complete
- * signer records plus revision history.
- */
 /** Private construction capability; envelope instances are created through empty() or validated parsers. */
 const V2_ENVELOPE_CONSTRUCTION_TOKEN = Symbol("V2 envelope construction");
 
@@ -1578,8 +1573,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     });
   }
 
-  /** Return a detached JSON snapshot with canonical digest values and derived algorithm list. */
-  /** Return a detached JSON snapshot with normalized policy and derived algorithm list. */
+  /** Return a detached JSON snapshot with normalized policy, canonical digest values, and the derived algorithm list. */
   toJSON(): MultiSigEnvelopeV2JSON {
     return {
       version: 2,
@@ -1598,8 +1592,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     };
   }
 
-  /** Serialize the complete V2 envelope to its standard CBOR representation. */
-  /** Serialize the complete V2 envelope to its CBOR wire representation. */
+  /** Serialize the complete V2 envelope to its standard CBOR wire representation. */
   toCBOR(): Uint8Array {
     const json = this.toJSON();
     const cbor = {

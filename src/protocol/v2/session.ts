@@ -22,11 +22,10 @@ import type {
   SessionFileTsaVerificationResultV2,
 } from "./types.js";
 
-/** V2 SignRoom session APIs. */
 /**
- * Session-bound V2 file workflow. The caller supplies authoritative session
- * contexts and signer keys during verification; the embedded envelope alone
- * is not a source of session or identity trust.
+ * V2 SignRoom session APIs for detached, session-context-bound file signatures.
+ * Verification requires authoritative session contexts and caller-supplied
+ * signer keys; the embedded envelope alone is not a source of session or identity trust.
  */
 export class MajikSignatureSessionV2 {
   /** Create a detached V2 signature bound to the participant's session context. */

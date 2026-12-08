@@ -90,12 +90,11 @@ export class TextHandler implements FormatHandler {
   }
 
   /**
-   * Append the signature block. Pure append: does NOT strip first.
-   * Callers (MajikSignatureEmbed) always strip() before embed(); stripping
-   * again here would silently drop a second well-formed block that is part of
-   * the content the signature was computed over.
+   * Append a marker-delimited Base64 signature block. This is pure append and
+   * does not strip first: callers strip before embedding, because stripping
+   * again here could remove a second well-formed block that is part of the
+   * content the signature was computed over.
    */
-  /** Append a marker-delimited Base64 representation of the signature JSON. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const encoded = btoa(signatureJson);
     const block = `\n\n${BEGIN_MARKER}\n${encoded}\n${END_MARKER}\n`;
@@ -112,11 +111,7 @@ export class TextHandler implements FormatHandler {
     return this.split(bytes)?.original ?? bytes;
   }
 
-  /**
-   * The single parser. Returns the signature payload and the bytes before the
-   * block, or null when the file does not END with a well-formed block.
-   */
-  /** Parse the trailing marker block and return its Base64 payload and original bytes. */
+  /** Parse the trailing marker block, returning its Base64 payload and preceding bytes, or null unless it ends with a well-formed block. */
   split(bytes: Uint8Array): { payload: string; original: Uint8Array } | null {
     // 1. The file must end with "\n<END marker>\n" — nothing may follow.
     const tailStart = bytes.length - TAIL_BYTES.length;
@@ -148,11 +143,7 @@ export class TextHandler implements FormatHandler {
     return { payload, original: bytes.slice(0, headStart) };
   }
 
-  /**
-   * Human-readable reason when a marker is present but no well-formed
-   * tail-anchored block exists (e.g. content appended after the signature).
-   */
-  /** Return a diagnostic for a malformed possible trailing block, or null when none is present. */
+  /** Return a diagnostic when a possible marker block is malformed or not tail-anchored; return null when no marker is present. */
   diagnose(bytes: Uint8Array): string | null {
     if (this.split(bytes)) return null;
     if (

@@ -90,11 +90,9 @@ export class MsixHandler implements FormatHandler {
   }
 
   /**
-   * MSIX is intentionally NOT modified by Majik Signature embedding.
-   *
-   * Use detached signatures / MJKS Maps instead.
+   * MSIX is intentionally not modified by Majik Signature embedding.
+   * Use detached signatures or MJKSMAP manifests instead.
    */
-  /** MSIX embedding is intentionally unsupported; callers should use a detached envelope. */
   async embed(_bytes: Uint8Array, _signatureJson: string): Promise<Uint8Array> {
     throw new Error(
       "MsixHandler does not support embedded signatures. " +
@@ -103,23 +101,12 @@ export class MsixHandler implements FormatHandler {
     );
   }
 
-  /**
-   * No embedded Majik Signature is extracted from MSIX packages because
-   * this handler does not write one.
-   */
-  /** MSIX does not currently expose embedded Majik metadata; always returns null. */
+  /** MSIX has no embedded Majik metadata; extraction always returns null. */
   async extract(_bytes: Uint8Array): Promise<string | null> {
     return null;
   }
 
-  /**
-   * MSIX is an opaque release artifact.
-   *
-   * Do NOT unzip, normalize, strip, or reconstruct it.
-   *
-   * The exact bytes on disk are the bytes that get hashed/signed.
-   */
-  /** MSIX files are returned unchanged because this handler does not embed metadata. */
+  /** Return MSIX bytes unchanged; the exact package bytes are the bytes to hash and sign. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     return bytes;
   }

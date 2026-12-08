@@ -38,8 +38,10 @@ export class PdfHandler implements FormatHandler {
     );
   }
 
-  /** Pure append (callers strip first) — same reasoning as TextHandler.embed. */
-  /** Append a length-delimited Majik signature trailer after the PDF bytes. */
+  /**
+   * Append a length-delimited Majik signature trailer after the PDF bytes.
+   * This operation is intentionally pure append; callers strip first.
+   */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const sigBytes = new TextEncoder().encode(signatureJson);
     const lenBytes = new Uint8Array(4);
@@ -57,8 +59,7 @@ export class PdfHandler implements FormatHandler {
     return this.split(bytes)?.original ?? bytes;
   }
 
-  /** Single tail-anchored parser shared by extract() and strip(). */
-  /** Parse the trailer into its decoded payload and original PDF byte sequence. */
+  /** Parse the tail-anchored trailer shared by extract() and strip(), returning its payload and original PDF bytes. */
   split(bytes: Uint8Array): { payload: string; original: Uint8Array } | null {
     if (bytes.length < MAGIC.length + 1 + 4) return null;
 
