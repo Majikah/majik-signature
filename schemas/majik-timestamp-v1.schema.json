@@ -17,7 +17,7 @@
   },
   "required": ["version", "id", "payload", "signature"],
   "$defs": {
-    "Base64Sha256": {
+    "Base64_32_Bytes": {
       "type": "string",
       "pattern": "^[A-Za-z0-9+/]{43}=$",
       "contentEncoding": "base64",
@@ -29,7 +29,7 @@
       "additionalProperties": false,
       "properties": {
         "digest": { "$ref": "#/$defs/TSADigestV1" },
-        "nonce": { "$ref": "#/$defs/Base64Sha256" },
+        "nonce": { "$ref": "#/$defs/Base64_32_Bytes" },
         "timestamp": { "type": "string", "format": "date-time" },
         "tsa": { "$ref": "#/$defs/TSAIdentityV1" }
       },
@@ -40,7 +40,7 @@
       "additionalProperties": false,
       "properties": {
         "algorithm": { "const": "SHA-256" },
-        "value": { "$ref": "#/$defs/Base64Sha256" },
+        "value": { "$ref": "#/$defs/Base64_32_Bytes" },
         "scope": { "enum": ["content", "signature"] }
       },
       "required": ["algorithm", "value"]
@@ -50,7 +50,7 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "signerFingerprint": { "$ref": "#/$defs/Base64Sha256" }
+        "signerFingerprint": { "$ref": "#/$defs/Base64_32_Bytes" }
       },
       "required": ["id", "signerFingerprint"]
     },
@@ -59,18 +59,18 @@
       "additionalProperties": false,
       "properties": {
         "version": { "const": 1 },
-        "signerId": { "$ref": "#/$defs/Base64Sha256" },
+        "signerId": { "$ref": "#/$defs/Base64_32_Bytes" },
         "signerEdPublicKey": { "type": "string", "contentEncoding": "base64" },
         "signerMlDsaPublicKey": { "type": "string", "contentEncoding": "base64" },
-        "contentHash": { "$ref": "#/$defs/Base64Sha256" },
+        "contentHash": { "$ref": "#/$defs/Base64_32_Bytes" },
         "contentType": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
         "edSignature": { "type": "string", "contentEncoding": "base64" },
         "mlDsaSignature": { "type": "string", "contentEncoding": "base64" },
-        "allowlistHash": { "$ref": "#/$defs/Base64Sha256" },
+        "allowlistHash": { "$ref": "#/$defs/Base64_32_Bytes" },
         "validUntil": { "type": "string", "format": "date-time" },
-        "versionChainHash": { "$ref": "#/$defs/Base64Sha256" },
-        "sessionContextHash": { "$ref": "#/$defs/Base64Sha256" },
+        "versionChainHash": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "sessionContextHash": { "$ref": "#/$defs/Base64_32_Bytes" },
         "tsa": { "$ref": "#/$defs/MajikTimestampV1" }
       },
       "required": [
