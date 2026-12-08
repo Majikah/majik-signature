@@ -9,6 +9,7 @@ import {
   type SignatureHandler,
 } from "./algorithms.js";
 import { isPlainDataRecord } from "../security/untrusted-input.js";
+import { MAX_ALGORITHM_ID_CHARS } from "../constants.js";
 
 type SignatureBytesInput = Uint8Array | string;
 
@@ -98,8 +99,15 @@ function toBytes(
 export class SignatureValidator {
   /** Resolve a supported signature-purpose algorithm. KEM and unknown IDs fail closed. */
   static getHandler(keyId: unknown): SignatureHandler {
-    if (typeof keyId !== "string") {
-      throw new MajikSignatureValidationError("Signature algorithm ID must be a string", "alg");
+    if (
+      typeof keyId !== "string" ||
+      keyId.length === 0 ||
+      keyId.length > MAX_ALGORITHM_ID_CHARS
+    ) {
+      throw new MajikSignatureValidationError(
+        `Signature algorithm ID must be a non-empty string of at most ${MAX_ALGORITHM_ID_CHARS} characters`,
+        "alg",
+      );
     }
     const handler = SIGNATURE_HANDLER_REGISTRY.get(keyId);
     if (!handler) {
