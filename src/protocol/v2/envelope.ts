@@ -702,8 +702,16 @@ export class MajikSignatureEnvelopeV2 {
       ? canonicalEnvelopePolicy(data.policy)
       : undefined;
     this.#seal = data.seal ? Object.freeze({ ...data.seal }) : undefined;
-    this.#chainAnchors = Object.freeze([...(data.chainAnchors ?? [])]);
-    this.#fileVersions = Object.freeze([...(data.fileVersions ?? [])]);
+    this.#chainAnchors = Object.freeze(
+      (data.chainAnchors ?? []).map((anchor) =>
+        Object.freeze({ ...anchor }),
+      ),
+    );
+    this.#fileVersions = Object.freeze(
+      (data.fileVersions ?? []).map((entry) =>
+        Object.freeze({ ...entry }),
+      ),
+    );
     Object.freeze(this);
   }
 
