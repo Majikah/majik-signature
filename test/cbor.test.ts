@@ -3,7 +3,7 @@ import type { MajikKey } from "@majikah/majik-key";
 
 import { getTestKey } from "./helpers/crypto";
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1";
-import { MajikSignatureEnvelope } from "../src/core/envelope";
+
 import { encodeCBOR, decodeCBOR } from "../src/core/cbor";
 import {
   envelopeFromCBOR,
@@ -12,11 +12,7 @@ import {
   signatureToCBOR,
 } from "../src/core/cbor/cbor-wire";
 import { base64ToBytes, bytesToBase64, hashContent } from "../src/core/hash";
-import type {
-  MajikSignatureJSON,
-  MajikSignatureEnvelopeJSON,
-  MajikTimestamp,
-} from "../src/core/types";
+
 import type { MajikChainAnchor } from "../src/anchor/types";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,6 +29,7 @@ import {
 } from "../src/core/constants";
 import { TextHandler } from "../src/core/embed/handlers";
 import { EMBEDDED_CBOR_PREFIX } from "../src/core/embed/embedded-envelope-codec";
+import { MajikSignatureEnvelope, MajikSignatureEnvelopeJSON, MajikSignatureJSON, MajikTimestamp } from "../src/protocol/v1";
 
 const CONTENT = new TextEncoder().encode(
   "Majik Signature CBOR round-trip fixture — signed bytes must remain identical.",
@@ -167,14 +164,14 @@ describe("CBOR serialization — Majik Signature", () => {
     ];
 
     const contentHash = bytesToBase64(hashContent(CONTENT));
-    const previousVersion: import("../src/core/types").FileVersion = {
+    const previousVersion: import("../src/protocol/v1").FileVersion = {
       version: 1,
       timestamp: "2026-10-13T09:00:00.000Z",
       contentHash: bytesToBase64(hashContent("previous revision bytes")),
       createdBy: keyB.fingerprint,
       message: "Previous revision for CBOR coverage",
     };
-    const currentVersion: import("../src/core/types").FileVersion = {
+    const currentVersion: import("../src/protocol/v1").FileVersion = {
       version: 2,
       timestamp: SIGNED_AT,
       contentHash,

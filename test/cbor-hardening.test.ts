@@ -1,15 +1,11 @@
-
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 
 import { getTestKey } from "./helpers/crypto";
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1";
-import { MajikSignatureEnvelope } from "../src/core/envelope";
+
 import { encodeCBOR, decodeCBOR } from "../src/core/cbor";
-import {
-  signatureFromCBOR,
-  signatureToCBOR,
-} from "../src/core/cbor/cbor-wire";
+import { signatureFromCBOR, signatureToCBOR } from "../src/core/cbor/cbor-wire";
 import {
   MJKSIG_CBOR_VERSION,
   MJKSIG_HEADER_LEN,
@@ -18,6 +14,7 @@ import {
   MJKSIG_MAGIC_LEN,
   MJKSIG_MEDIA_TYPE,
 } from "../src/core/constants";
+import { MajikSignatureEnvelope } from "../src/protocol/v1";
 
 const CONTENT = new TextEncoder().encode(
   "Majik Signature CBOR hardening regression fixture.",
@@ -48,20 +45,14 @@ function makeMJKSIGContainer(
   payload: Uint8Array,
   options: ContainerOptions = {},
 ): Uint8Array {
-  const out = new Uint8Array(
-    MJKSIG_HEADER_LEN + payload.byteLength,
-  );
+  const out = new Uint8Array(MJKSIG_HEADER_LEN + payload.byteLength);
 
   out.set(MJKSIG_MAGIC, 0);
   out[MJKSIG_MAGIC_LEN] = version & 0xff;
   out[MJKSIG_MAGIC_LEN + 1] = options.reserved ?? 0;
 
   const lengthOffset = MJKSIG_MAGIC_LEN + 2;
-  const view = new DataView(
-    out.buffer,
-    out.byteOffset,
-    out.byteLength,
-  );
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
 
   view.setUint32(
     lengthOffset,
@@ -77,20 +68,13 @@ function makeMJKSIGContainer(
  * Creates a legacy v1 container using UTF-8 JSON.
  * Do not replace this with the current production writer.
  */
-function makeLegacyV1Container(
-  envelope: MajikSignatureEnvelope,
-): Uint8Array {
-  const json = new TextEncoder().encode(
-    JSON.stringify(envelope.toJSON()),
-  );
+function makeLegacyV1Container(envelope: MajikSignatureEnvelope): Uint8Array {
+  const json = new TextEncoder().encode(JSON.stringify(envelope.toJSON()));
 
   return makeMJKSIGContainer(MJKSIG_JSON_VERSION, json);
 }
 
-function appendBytes(
-  input: Uint8Array,
-  suffix: Uint8Array,
-): Uint8Array {
+function appendBytes(input: Uint8Array, suffix: Uint8Array): Uint8Array {
   const result = new Uint8Array(input.byteLength + suffix.byteLength);
   result.set(input, 0);
   result.set(suffix, input.byteLength);
@@ -121,9 +105,7 @@ describe("CBOR hardening and backward compatibility", () => {
       contentType: "application/octet-stream",
     });
 
-    envelope = MajikSignatureEnvelope.empty().withSignature(
-      signature.toJSON(),
-    );
+    envelope = MajikSignatureEnvelope.empty().withSignature(signature.toJSON());
   }, 120000);
 
   // ── Decoder input validation ─────────────────────────────────────────────
@@ -182,10 +164,7 @@ describe("CBOR hardening and backward compatibility", () => {
 
     it("rejects trailing data after a valid CBOR item", () => {
       const encoded = encodeCBOR({ valid: true });
-      const trailing = appendBytes(
-        encoded,
-        new Uint8Array([0x00]),
-      );
+      const trailing = appendBytes(encoded, new Uint8Array([0x00]));
 
       // The payload contract requires exactly one CBOR data item.
       expect(() => decodeCBOR(trailing)).toThrow();
@@ -193,14 +172,9 @@ describe("CBOR hardening and backward compatibility", () => {
 
     it("rejects trailing data after a CBOR envelope", () => {
       const encoded = envelope.toCBOR();
-      const trailing = appendBytes(
-        encoded,
-        new Uint8Array([0x00]),
-      );
+      const trailing = appendBytes(encoded, new Uint8Array([0x00]));
 
-      expect(() =>
-        MajikSignatureEnvelope.fromCBOR(trailing),
-      ).toThrow();
+      expect(() => MajikSignatureEnvelope.fromCBOR(trailing)).toThrow();
     });
 
     it("rejects CBOR values that are not envelope maps", () => {
@@ -212,13 +186,9 @@ describe("CBOR hardening and backward compatibility", () => {
         MajikSignatureEnvelope.fromCBOR(encodeCBOR("not an envelope")),
       ).toThrow();
 
-      expect(() =>
-        MajikSignatureEnvelope.fromCBOR(encodeCBOR(null)),
-      ).toThrow();
+      expect(() => MajikSignatureEnvelope.fromCBOR(encodeCBOR(null))).toThrow();
 
-      expect(() =>
-        MajikSignatureEnvelope.fromCBOR(encodeCBOR({})),
-      ).toThrow();
+      expect(() => MajikSignatureEnvelope.fromCBOR(encodeCBOR({}))).toThrow();
     });
 
     it("accepts ArrayBuffer input for a valid envelope", () => {
@@ -250,20 +220,11 @@ describe("CBOR hardening and backward compatibility", () => {
       const wire = signatureToCBOR(signature.toJSON());
 
       expectByteString(wire.signerId, SHA256_BYTES);
-      expectByteString(
-        wire.signerEdPublicKey,
-        ED25519_PUBLIC_KEY_BYTES,
-      );
-      expectByteString(
-        wire.signerMlDsaPublicKey,
-        ML_DSA_87_PUBLIC_KEY_BYTES,
-      );
+      expectByteString(wire.signerEdPublicKey, ED25519_PUBLIC_KEY_BYTES);
+      expectByteString(wire.signerMlDsaPublicKey, ML_DSA_87_PUBLIC_KEY_BYTES);
       expectByteString(wire.contentHash, SHA256_BYTES);
       expectByteString(wire.edSignature, ED25519_SIGNATURE_BYTES);
-      expectByteString(
-        wire.mlDsaSignature,
-        ML_DSA_87_SIGNATURE_BYTES,
-      );
+      expectByteString(wire.mlDsaSignature, ML_DSA_87_SIGNATURE_BYTES);
 
       expect(signatureFromCBOR(wire)).toEqual(signature.toJSON());
     });
@@ -271,9 +232,9 @@ describe("CBOR hardening and backward compatibility", () => {
     it("rejects a signature encoded with an unsupported schema version", () => {
       const wire = signatureToCBOR(signature.toJSON());
 
-      expect(() =>
-        signatureFromCBOR({ ...wire, version: 99 }),
-      ).toThrow(/version/i);
+      expect(() => signatureFromCBOR({ ...wire, version: 99 })).toThrow(
+        /version/i,
+      );
     });
 
     it("rejects Base64 strings where CBOR byte strings are required", () => {
@@ -324,21 +285,13 @@ describe("CBOR hardening and backward compatibility", () => {
     });
 
     it("rejects malformed CBOR passed to the signature deserializer", () => {
-      expect(() =>
-        MajikSignature.fromCBOR(new Uint8Array()),
-      ).toThrow();
+      expect(() => MajikSignature.fromCBOR(new Uint8Array())).toThrow();
 
-      expect(() =>
-        MajikSignature.fromCBOR(new Uint8Array([0xff])),
-      ).toThrow();
+      expect(() => MajikSignature.fromCBOR(new Uint8Array([0xff]))).toThrow();
 
-      expect(() =>
-        MajikSignature.fromCBOR(encodeCBOR([1, 2, 3])),
-      ).toThrow();
+      expect(() => MajikSignature.fromCBOR(encodeCBOR([1, 2, 3]))).toThrow();
 
-      expect(() =>
-        MajikSignature.fromCBOR(encodeCBOR({})),
-      ).toThrow();
+      expect(() => MajikSignature.fromCBOR(encodeCBOR({}))).toThrow();
     });
 
     it("retains valid signature verification after CBOR decoding", () => {
@@ -376,9 +329,7 @@ describe("CBOR hardening and backward compatibility", () => {
         bytes.byteLength,
       ).getUint32(MJKSIG_MAGIC_LEN + 2, false);
 
-      expect(declaredLength).toBe(
-        bytes.byteLength - MJKSIG_HEADER_LEN,
-      );
+      expect(declaredLength).toBe(bytes.byteLength - MJKSIG_HEADER_LEN);
 
       const payload = bytes.subarray(MJKSIG_HEADER_LEN);
       const restored = await MajikSignatureEnvelope.fromMJKSIG(bytes);
@@ -413,9 +364,7 @@ describe("CBOR hardening and backward compatibility", () => {
 
       expect(restored.toJSON()).toEqual(envelope.toJSON());
 
-      const restoredSignature = MajikSignature.fromJSON(
-        restored.signatures[0],
-      );
+      const restoredSignature = MajikSignature.fromJSON(restored.signatures[0]);
 
       const verification = MajikSignature.verify(
         CONTENT,
@@ -448,89 +397,76 @@ describe("CBOR hardening and backward compatibility", () => {
       const bytes = envelope.toMJKSIGBytes();
       bytes[0] ^= 0xff;
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow(/magic/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow(
+        /magic/i,
+      );
     });
 
     it("rejects a nonzero reserved header byte", async () => {
       const bytes = envelope.toMJKSIGBytes();
       bytes[MJKSIG_MAGIC_LEN + 1] = 0x01;
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow(/reserved/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow(
+        /reserved/i,
+      );
     });
 
     it("rejects unsupported container versions", async () => {
       const bytes = envelope.toMJKSIGBytes();
       bytes[MJKSIG_MAGIC_LEN] = 0x7f;
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow(/version/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow(
+        /version/i,
+      );
     });
 
     it("rejects empty payloads", async () => {
-      const bytes = makeMJKSIGContainer(
-        MJKSIG_CBOR_VERSION,
-        new Uint8Array(),
-      );
+      const bytes = makeMJKSIGContainer(MJKSIG_CBOR_VERSION, new Uint8Array());
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects a declared payload length larger than the buffer", async () => {
       const payload = envelope.toCBOR();
 
-      const bytes = makeMJKSIGContainer(
-        MJKSIG_CBOR_VERSION,
-        payload,
-        { declaredLength: payload.byteLength + 1 },
-      );
+      const bytes = makeMJKSIGContainer(MJKSIG_CBOR_VERSION, payload, {
+        declaredLength: payload.byteLength + 1,
+      });
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow(/length|payload|buffer/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow(
+        /length|payload|buffer/i,
+      );
     });
 
     it("rejects a declared payload length larger than available data, including UINT32_MAX", async () => {
       const payload = envelope.toCBOR();
 
-      const bytes = makeMJKSIGContainer(
-        MJKSIG_CBOR_VERSION,
-        payload,
-        { declaredLength: 0xffff_ffff },
-      );
+      const bytes = makeMJKSIGContainer(MJKSIG_CBOR_VERSION, payload, {
+        declaredLength: 0xffff_ffff,
+      });
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects a declared payload length shorter than the actual payload", async () => {
       const payload = envelope.toCBOR();
 
-      const bytes = makeMJKSIGContainer(
-        MJKSIG_CBOR_VERSION,
-        payload,
-        { declaredLength: payload.byteLength - 1 },
-      );
+      const bytes = makeMJKSIGContainer(MJKSIG_CBOR_VERSION, payload, {
+        declaredLength: payload.byteLength - 1,
+      });
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow(/trailing|length|payload/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow(
+        /trailing|length|payload/i,
+      );
     });
 
     it("rejects bytes appended outside the declared container payload", async () => {
       const valid = envelope.toMJKSIGBytes();
       const modified = appendBytes(valid, new Uint8Array([0x00]));
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(modified),
-      ).rejects.toThrow(/trailing|length|payload/i);
+      await expect(MajikSignatureEnvelope.fromMJKSIG(modified)).rejects.toThrow(
+        /trailing|length|payload/i,
+      );
     });
 
     it("rejects invalid UTF-8 in a legacy v1 container", async () => {
@@ -539,9 +475,7 @@ describe("CBOR hardening and backward compatibility", () => {
         new Uint8Array([0xff, 0xfe]),
       );
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects malformed JSON in a legacy v1 container", async () => {
@@ -550,9 +484,7 @@ describe("CBOR hardening and backward compatibility", () => {
         new TextEncoder().encode("{"),
       );
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects malformed CBOR in a v2 container", async () => {
@@ -561,9 +493,7 @@ describe("CBOR hardening and backward compatibility", () => {
         new Uint8Array([0xff]),
       );
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects a valid CBOR value of the wrong envelope shape", async () => {
@@ -572,25 +502,15 @@ describe("CBOR hardening and backward compatibility", () => {
         encodeCBOR([1, 2, 3]),
       );
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
 
     it("rejects a v2 payload containing a valid envelope plus another CBOR item", async () => {
-      const payload = appendBytes(
-        envelope.toCBOR(),
-        new Uint8Array([0x00]),
-      );
+      const payload = appendBytes(envelope.toCBOR(), new Uint8Array([0x00]));
 
-      const bytes = makeMJKSIGContainer(
-        MJKSIG_CBOR_VERSION,
-        payload,
-      );
+      const bytes = makeMJKSIGContainer(MJKSIG_CBOR_VERSION, payload);
 
-      await expect(
-        MajikSignatureEnvelope.fromMJKSIG(bytes),
-      ).rejects.toThrow();
+      await expect(MajikSignatureEnvelope.fromMJKSIG(bytes)).rejects.toThrow();
     });
   });
 
@@ -627,9 +547,7 @@ describe("CBOR hardening and backward compatibility", () => {
       const signatureBefore = signature.toJSON();
       const envelopeBefore = envelope.toJSON();
 
-      const restoredSignature = MajikSignature.fromCBOR(
-        signature.toCBOR(),
-      );
+      const restoredSignature = MajikSignature.fromCBOR(signature.toCBOR());
       const restoredEnvelope = MajikSignatureEnvelope.fromCBOR(
         envelope.toCBOR(),
       );
