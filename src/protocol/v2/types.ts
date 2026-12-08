@@ -98,7 +98,7 @@ export interface SessionFileSignOptionsV2 {
   /** @deprecated Supply the signer allowlist through policy.signers instead. */
   expectedSigners?: readonly ExpectedSignerV2[];
   validUntil?: string;
-  existingEnvelope?: import("./majik-signature-envelope-v2.js").MajikSignatureEnvelopeV2 | MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
+  existingEnvelope?: import("./envelope.js").MajikSignatureEnvelopeV2 | MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
   fileVersion?: Omit<FileVersionV2, "hashVersion">;
   message?: string;
   tsa?: MajikTimestampV2;

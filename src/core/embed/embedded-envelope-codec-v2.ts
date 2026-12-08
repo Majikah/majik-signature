@@ -13,7 +13,7 @@ import { base64ToBytes, bytesToBase64 } from "../hash/index.js";
 import { EMBEDDED_CBOR_PREFIX } from "./embedded-envelope-codec.js";
 
 
-import { MajikSignatureEnvelopeV2 } from "../../protocol/v2/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelopeV2 } from "../../protocol/v2/envelope.js";
 import { MultiSigEnvelope } from "../../protocol/v1/types.js";
 
 const STRICT_BASE64 =
