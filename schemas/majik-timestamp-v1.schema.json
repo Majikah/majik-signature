@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Majikah/majik-signature/blob/main/schemas/majik-timestamp-v1.schema.json",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/majik-timestamp-v1.schema.json",
   "title": "MajikTimestamp V1",
   "description": "Structural JSON schema for the V1 Majik-native timestamp record. This schema does not verify the digest, signature, or external TSA trust.",
   "type": "object",
