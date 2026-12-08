@@ -6,7 +6,7 @@
  * modules.
  */
 import { readFile } from "node:fs/promises";
-import ts from "typescript";
+import * as ts from "typescript";
 
 const CRITICAL_FILES = [
   "src/majik-signature.ts",
