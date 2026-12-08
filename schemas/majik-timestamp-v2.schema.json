@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Majikah/majik-signature/blob/main/schemas/majik-timestamp-v2.schema.json",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/majik-timestamp-v2.schema.json",
   "title": "MajikTimestamp V2",
   "description": "Structural JSON schema for the V2 Majik-native timestamp record. Runtime validation must additionally enforce hash and signature registry constraints and cryptographic verification.",
   "type": "object",
