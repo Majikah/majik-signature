@@ -1,6 +1,7 @@
 /** Structural validation and content matching for registered digest algorithms. */
 
 import { MajikSignatureValidationError } from "../errors.js";
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 import {
   resolveHashAlgorithm,
   type HashAlgorithmId,
@@ -17,8 +18,7 @@ export interface ParsedHashDigest {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" &&
-    !Array.isArray(value) && !(value instanceof Uint8Array);
+  return isPlainDataRecord(value);
 }
 
 function bytesFromHex(value: unknown, expectedBytes: number, field: string, canonicalLowercase: boolean): Uint8Array {
