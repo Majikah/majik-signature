@@ -73,13 +73,13 @@ function toBytes(
       ? maximumChars
       : Math.ceil(constraint.min / 3) * 4;
     if (value.length < minimumChars || value.length > maximumChars) {
-      const message = `${field} exceeds the encoded length allowed for ${describeLength(constraint)}`;
+      const message = `${field} must be canonical Base64 encoding of ${describeLength(constraint)}; encoded length is outside the permitted range`;
       if (keyMaterial) throw new MajikSignatureKeyError(message);
       throw new MajikSignatureValidationError(message, field);
     }
     const bytes = decodeCanonicalBase64(value, field);
     if (!isValidLength(bytes.byteLength, constraint)) {
-      const message = `${field} must encode ${describeLength(constraint)}`;
+      const message = `${field} must be canonical Base64 encoding of ${describeLength(constraint)}`;
       if (keyMaterial) throw new MajikSignatureKeyError(message);
       throw new MajikSignatureValidationError(message, field);
     }
