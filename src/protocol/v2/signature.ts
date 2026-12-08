@@ -1336,12 +1336,6 @@ export class MajikSignatureRecordV2 {
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
-    if (input instanceof MajikSignatureRecordV2) {
-      if (depth > MAX_TSA_SIGNATURE_NESTING) {
-        throw new TypeError("TSA signature nesting exceeds the supported maximum");
-      }
-      return input;
-    }
     if (
       !Number.isSafeInteger(depth) ||
       depth < 0 ||
@@ -1351,6 +1345,7 @@ export class MajikSignatureRecordV2 {
         "TSA signature nesting exceeds the supported maximum",
       );
     }
+    if (input instanceof MajikSignatureRecordV2) return input;
     if (
       !isRecord(input) ||
       input.version !== 2 ||
@@ -1418,6 +1413,12 @@ export class MajikSignatureRecordV2 {
       throw new TypeError(
         "V2 key and signature entries must be plain data objects without accessors",
       );
+    }
+    for (const entry of keys) {
+      assertExactKeys(entry, ["id", "publicKey"], `keys[${String(entry.id)}]`);
+    }
+    for (const entry of signatures) {
+      assertExactKeys(entry, ["alg", "signature"], `signatures[${String(entry.alg)}]`);
     }
 
     const keyIds = keys.map((entry) => entry.id);
