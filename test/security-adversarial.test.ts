@@ -183,6 +183,60 @@ describe("adversarial protocol input hardening", () => {
     expect(getterCalled).toBe(false);
   });
 
+  it("rejects forged objects that only inherit a protocol record prototype", () => {
+    const forgedV2 = Object.create(
+      MajikSignatureRecordV2.prototype,
+    ) as MajikSignatureRecordV2;
+    expect(() => MajikSignatureRecordV2.fromJSON(forgedV2)).toThrow();
+    expect(() => MajikSignature.fromJSON(forgedV2)).toThrow();
+
+    const forgedV1 = Object.create(
+      MajikSignatureRecordV1.prototype,
+    ) as MajikSignatureRecordV1;
+    expect(() => MajikSignatureRecordV1.fromJSON(forgedV1 as never)).toThrow();
+    expect(() => MajikSignature.fromJSON(forgedV1)).toThrow();
+  });
+
+  it("freezes legacy records and nested V2 revision and chain-anchor state", async () => {
+    const legacy = await MajikSignature.v1.sign(content, key);
+    expect(Object.isFrozen(legacy)).toBe(true);
+
+    const revisionEnvelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withFileVersion({
+        version: 1,
+        timestamp: "2026-12-08T12:00:00.000Z",
+        contentHash: signature.contentHash.toJSON(),
+        createdBy: key.fingerprint,
+        message: "initial revision",
+      });
+    expect(Object.isFrozen(revisionEnvelope.fileVersions)).toBe(true);
+    expect(Object.isFrozen(revisionEnvelope.fileVersions[0])).toBe(true);
+    expect(
+      Object.isFrozen(revisionEnvelope.fileVersions[0].contentHash),
+    ).toBe(true);
+
+    const sealed = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSeal(key.fingerprint, "2026-12-08T12:00:00.000Z");
+    const anchored = sealed.withChainAnchor({
+      version: 2,
+      id: "anchor-security-test",
+      chain: "solana",
+      network: "devnet",
+      digest: sealed.seal!.hash,
+      memo: "majik-notary-security-test",
+      txSignature: "transaction-signature",
+      slot: 1,
+      blockTime: 1,
+      confirmedAt: "2026-12-08T12:00:00.000Z",
+      status: "confirmed",
+    });
+    expect(Object.isFrozen(anchored.chainAnchors)).toBe(true);
+    expect(Object.isFrozen(anchored.chainAnchors[0])).toBe(true);
+    expect(Object.isFrozen(anchored.chainAnchors[0].digest)).toBe(true);
+  });
+
   it("rejects accessor-backed legacy V1 records without invoking attacker getters", async () => {
     const legacy = await MajikSignature.v1.sign(content, key);
     const input = legacy.toJSON();
