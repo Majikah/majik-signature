@@ -54,7 +54,8 @@ import type {
   PolicyIntegrityV2,
 } from "./types.js";
 import type { MultiSigEnvelope } from "../v1/types.js";
-import { resolveSignatureAlgorithms, SignatureValidator } from "../../core/signature/index.js";
+import { resolveSignatureAlgorithms, SIGNATURE_HANDLER_REGISTRY, SignatureValidator } from "../../core/signature/index.js";
+import type { EnvelopeHandler } from "../envelope-handler.js";
 
 const MAJIK_SEAL_V2_DOMAIN = "majik-seal-v2:" as const;
 
@@ -700,7 +701,7 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
  */
 const V2_ENVELOPE_CONSTRUCTION_TOKEN = Symbol("V2 envelope construction");
 
-export class MajikSignatureEnvelopeV2 {
+export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatureRecordV2> {
   readonly #version = 2 as const;
   readonly #signatures: readonly MajikSignatureRecordV2[];
   readonly #policy?: EnvelopePolicyDataV2;
@@ -745,6 +746,43 @@ export class MajikSignatureEnvelopeV2 {
   get signatures(): readonly MajikSignatureRecordV2[] {
     return this.#signatures;
   }
+
+  /**
+   * Effective algorithm choices under the envelope's policy.
+   *
+   * Before the issuer's first signature, the getter returns the policy's
+   * selectable set (or all registered handlers for open/issuer modes).
+   * Afterwards it returns the intersection of that set and the exact profile
+   * committed by the issuer's signature.
+   */
+  get allowedSigningAlgorithms(): readonly KeyId[] {
+    const allRegistered = SIGNATURE_HANDLER_REGISTRY.list().map(
+      (handler) => handler.keyId,
+    );
+    const policy = this.#policy;
+    if (!policy || policy.version === 0) {
+      return Object.freeze(allRegistered);
+    }
+
+    const policyAllowed =
+      policy.algorithms.mode === "allowlist"
+        ? [...policy.algorithms.allowedAlgorithms]
+        : allRegistered;
+    const issuer = this.#signatures.find(
+      (entry) => entry.signerId === policy.issuerSignerId,
+    );
+    if (!issuer) {
+      return Object.freeze(policyAllowed.sort(compareText));
+    }
+
+    const issuerAlgorithms = new Set(issuer.algorithms);
+    return Object.freeze(
+      policyAllowed
+        .filter((algorithm) => issuerAlgorithms.has(algorithm))
+        .sort(compareText),
+    );
+  }
+
   get policy(): EnvelopePolicyDataV2 | undefined {
     return this.#policy ? canonicalEnvelopePolicy(this.#policy) : undefined;
   }

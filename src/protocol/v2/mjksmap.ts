@@ -18,6 +18,7 @@ import type { MjksMapEntry, MjksMapJSON } from "../v1/types.js";
 import  {
   type HashEntry,
   type MajikHashJSON,
+  HASH_ALGORITHM_ID,
   MajikHash,
 } from "../../core/hash/index.js";
 import type { MultiSigEnvelopeV2JSON } from "./types.js";
@@ -43,11 +44,27 @@ export interface MjksMapEntryV2 {
   envelope: MultiSigEnvelopeV2JSON;
 }
 
+/**
+ * Canonical payload committed by a schema-v2 MJKSMAP integrity hash.
+ * The count is derived and must equal entries.length; the hash field itself
+ * is deliberately excluded from this preimage.
+ */
+export interface MjksMapV2HashPayload {
+  version: 2;
+  createdAt: string;
+  entries: MjksMapEntryV2[];
+  count: number;
+}
+
 export interface MjksMapV2JSON {
   version: 2;
   createdAt: string;
   entries: MjksMapEntryV2[];
+  hash: MajikHashJSON;
 }
+
+/** Read-only input compatibility for schema-v2 maps written before hash support. */
+export type MjksMapV2LegacyJSON = Omit<MjksMapV2JSON, "hash">;
 
 export interface MjksMapV2FindResult {
   found: boolean;
@@ -136,6 +153,40 @@ function hashKey(hash: HashEntry): string {
   return `${hash.alg}:${hash.hash}`;
 }
 
+/** Recursively sort JSON object keys while preserving every array's order. */
+function sortJsonObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortJsonObjectKeys);
+  if (!isRecord(value)) return value;
+
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sortJsonObjectKeys(value[key])]),
+  );
+}
+
+function createHashPayload(
+  createdAt: string,
+  entries: readonly MjksMapEntryV2[],
+): MjksMapV2HashPayload {
+  return {
+    version: 2,
+    createdAt,
+    entries: entries.map(copyEntry),
+    count: entries.length,
+  };
+}
+
+function computeManifestHash(payload: MjksMapV2HashPayload): MajikHash {
+  const canonical = JSON.stringify(sortJsonObjectKeys(payload));
+  if (typeof canonical !== "string") {
+    throw new MajikSignatureSerializationError(
+      "MJKSMAP hash payload could not be serialized",
+    );
+  }
+  return MajikHash.digest(canonical, HASH_ALGORITHM_ID.SHA3_512);
+}
+
 function parseEntry(value: unknown, index: number): MjksMapEntryV2 {
   if (!isRecord(value)) {
     throw new MajikSignatureValidationError(
@@ -216,10 +267,11 @@ export class MajikSignatureMapV2 {
   readonly #version = 2 as const;
   readonly #createdAt: string;
   readonly #entries: readonly MjksMapEntryV2[];
+  readonly #hash: MajikHash;
   readonly #byPath: ReadonlyMap<string, MjksMapEntryV2>;
   readonly #byHash: ReadonlyMap<string, readonly MjksMapEntryV2[]>;
 
-  private constructor(data: MjksMapV2JSON) {
+  private constructor(data: MjksMapV2LegacyJSON & { hash?: MajikHashJSON }) {
     const serialized = JSON.stringify(data);
     if (
       typeof serialized !== "string" ||
@@ -255,10 +307,24 @@ export class MajikSignatureMapV2 {
       else byHash.set(key, [entry]);
     }
 
+    const expectedHash = computeManifestHash(
+      createHashPayload(data.createdAt, entries),
+    );
+    if (data.hash !== undefined) {
+      const suppliedHash = MajikHash.fromJSON(data.hash);
+      if (!suppliedHash.equals(expectedHash)) {
+        throw new MajikSignatureValidationError(
+          "MJKSMAP hash does not match the canonical manifest payload",
+          "hash",
+        );
+      }
+    }
+
     this.#createdAt = data.createdAt;
     this.#entries = Object.freeze(
       entries.map((entry) => Object.freeze(copyEntry(entry))),
     );
+    this.#hash = expectedHash;
     this.#byPath = byPath;
     this.#byHash = new Map(
       [...byHash].map(([key, values]) => [key, Object.freeze(values)]),
@@ -278,6 +344,14 @@ export class MajikSignatureMapV2 {
   get size(): number {
     return this.#entries.length;
   }
+  /** SHA3-512 commitment to this map's canonical manifest payload. */
+  get hash(): MajikHashJSON {
+    return this.#hash.toJSON();
+  }
+  /** Immutable SHA3-512 digest value object. */
+  get hashValue(): MajikHash {
+    return this.#hash;
+  }
 
   static empty(
     createdAt: string = new Date().toISOString(),
@@ -286,7 +360,9 @@ export class MajikSignatureMapV2 {
     return new MajikSignatureMapV2({ version: 2, createdAt, entries: [] });
   }
 
-  static fromJSON(input: MjksMapV2JSON | string): MajikSignatureMapV2 {
+  static fromJSON(
+    input: MjksMapV2JSON | MjksMapV2LegacyJSON | string,
+  ): MajikSignatureMapV2 {
     let parsed: unknown;
     try {
       if (typeof input === "string") {
@@ -319,8 +395,18 @@ export class MajikSignatureMapV2 {
         "Invalid MJKSMAP v2 JSON model",
       );
     }
+    const unsupportedField = Object.keys(parsed).find(
+      (key) => !["version", "createdAt", "entries", "hash"].includes(key),
+    );
+    if (unsupportedField) {
+      throw new MajikSignatureSerializationError(
+        `MJKSMAP v2 JSON contains unsupported field: ${unsupportedField}`,
+      );
+    }
     validateTimestamp(parsed.createdAt);
-    return new MajikSignatureMapV2(parsed as unknown as MjksMapV2JSON);
+    return new MajikSignatureMapV2(
+      parsed as unknown as MjksMapV2LegacyJSON & { hash?: MajikHashJSON },
+    );
   }
 
   /** Normalize a legacy logical schema-v1 manifest into the v2 runtime model. */
@@ -422,6 +508,7 @@ export class MajikSignatureMapV2 {
       version: 2,
       createdAt: this.#createdAt,
       entries: this.#entries.map(copyEntry),
+      hash: this.#hash.toJSON(),
     };
   }
 
@@ -431,6 +518,7 @@ export class MajikSignatureMapV2 {
       version: 2,
       createdAt: this.#createdAt,
       entries: this.#entries.map(entryToCBOR),
+      hash: this.#hash.toCBOR(),
     });
     if (payload.byteLength > MAX_MJKSMAP_BYTES) {
       throw new MajikSignatureSerializationError(
@@ -576,10 +664,15 @@ export class MajikSignatureMapV2 {
           envelope,
         };
       });
+      const hash =
+        decoded.hash === undefined
+          ? undefined
+          : MajikHash.fromCBOR(decoded.hash).toJSON();
       return MajikSignatureMapV2.fromJSON({
         version: 2,
         createdAt: decoded.createdAt as string,
         entries,
+        ...(hash ? { hash } : {}),
       });
     }
 

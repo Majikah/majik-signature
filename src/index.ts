@@ -4,6 +4,7 @@
  */
 
 export type * from "./protocol/protocol-handler.js";
+export type * from "./protocol/envelope-handler.js";
 
 // ── Main class ────────────────────────────────────────────────────────────────
 /** Main high-level signing, verification, embedding, and batch API. */

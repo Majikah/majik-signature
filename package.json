@@ -48,6 +48,11 @@
       "types": "./dist/protocol/protocol-handler.d.ts",
       "import": "./dist/protocol/protocol-handler.js",
       "default": "./dist/protocol/protocol-handler.js"
+    },
+    "./envelope-handler": {
+      "types": "./dist/protocol/envelope-handler.d.ts",
+      "import": "./dist/protocol/envelope-handler.js",
+      "default": "./dist/protocol/envelope-handler.js"
     }
   },
   "bin": {
