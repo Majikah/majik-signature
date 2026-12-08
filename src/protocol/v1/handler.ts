@@ -45,6 +45,7 @@ import type {
   VerificationResult,
 } from "./types.js";
 
+/** Options for creating a legacy V1 signature and embedding it in a file. */
 export interface V1FileSignOptions {
   contentType?: string;
   timestamp?: string;
@@ -54,6 +55,7 @@ export interface V1FileSignOptions {
   message?: string;
   priorSignedFile?: Blob;
 }
+/** Options for creating a legacy V1 detached signature and envelope. */
 export interface V1DetachedSignOptions {
   contentType?: string;
   timestamp?: string;
@@ -65,11 +67,13 @@ export interface V1DetachedSignOptions {
   priorFile?: FileLike;
   message?: string;
 }
+/** Verification options for files containing a legacy V1 envelope. */
 export interface V1VerifyFileOptions {
   expectedSignerId?: string;
   mimeType?: string;
   now?: Date;
 }
+/** Verification options for a legacy V1 detached envelope. */
 export interface V1VerifyDetachedOptions {
   expectedSignerId?: string;
   mimeType?: string;
@@ -83,22 +87,26 @@ type V1SealResult = Awaited<ReturnType<typeof MajikSignatureRecordV1.seal>>;
 type V1StreamSignOptions = SignOptions & { streaming?: StreamingHashOptions };
 type V1StreamVerifyOptions = { now?: Date; streaming?: StreamingHashOptions };
 
+/** Named input for verifying a file with the V1 protocol handler. */
 export interface VerifyFileV1Input {
   file: FileLike;
   keyOrPublicKeys: MajikKey | MajikSignerPublicKeys;
   options?: V1VerifyFileOptions;
 }
+/** Named input for verifying file bytes against a detached V1 envelope. */
 export interface VerifyFileDetachedV1Input {
   file: FileLike;
   envelope: EnvelopeInput;
   keyOrPublicKeys: MajikKey | MajikSignerPublicKeys;
   options?: V1VerifyDetachedOptions;
 }
+/** Named input for creating a legacy V1 session-bound file signature. */
 export interface SignSessionFileV1Input {
   file: FileLike;
   key: MajikKey;
   options: SessionFileSignOptions;
 }
+/** Named input for verifying a legacy V1 session-bound file signature. */
 export interface VerifySessionFileV1Input {
   file: FileLike;
   envelope: EnvelopeInput;
@@ -136,6 +144,10 @@ function hasField<T extends string>(value: unknown, field: T): value is Record<T
   return typeof value === "object" && value !== null && field in value;
 }
 
+/**
+ * Explicit legacy V1 handler. It preserves the V1 record and canonical-payload
+ * semantics for compatibility; use the root facade or V2 handler for new writes.
+ */
 export class MajikSignatureV1 implements V1Contract {
   readonly version = 1 as const;
 
@@ -147,6 +159,7 @@ export class MajikSignatureV1 implements V1Contract {
   readonly Envelope = MajikSignatureEnvelope;
   readonly Map = MajikSignatureMap;
 
+  /** Create a V1 record using the fixed legacy signing profile. */
   sign(input: ProtocolSignInput<SignOptions>): Promise<MajikSignatureRecordV1>;
   /** @deprecated Use sign({ content, key, options }). */
   sign(content: Uint8Array | string, key: MajikKey, options?: SignOptions): Promise<MajikSignatureRecordV1>;
@@ -159,6 +172,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.sign(inputOrContent, key, options);
   }
 
+  /** Create a V1 record from a streaming source using the legacy content-hash profile. */
   signStream(input: ProtocolSignStreamInput<V1StreamSignOptions>): Promise<MajikSignatureRecordV1>;
   /** @deprecated Use signStream({ source, key, options }). */
   signStream(source: StreamingByteSource, key: MajikKey, options?: V1StreamSignOptions): Promise<MajikSignatureRecordV1>;
@@ -171,6 +185,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.signStream(inputOrSource, key, options);
   }
 
+  /** Verify V1 content synchronously against caller-supplied signer public keys. */
   verify(input: ProtocolVerifyInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, Date>): VerificationResult;
   /** @deprecated Use verify({ content, signature, signer, options }). */
   verify(content: Uint8Array | string, signature: MajikSignatureRecordV1 | MajikSignatureJSON, signer: MajikSignerPublicKeys, options?: Date): VerificationResult;
@@ -183,6 +198,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verify(inputOrContent, signature, signer, options);
   }
 
+  /** Verify V1 content supplied as a streaming byte source. */
   verifyStream(input: ProtocolVerifyStreamInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, V1StreamVerifyOptions>): Promise<VerificationResult>;
   /** @deprecated Use verifyStream({ source, signature, signer, options }). */
   verifyStream(source: StreamingByteSource, signature: MajikSignatureRecordV1 | MajikSignatureJSON, signer: MajikSignerPublicKeys, options?: V1StreamVerifyOptions): Promise<VerificationResult>;
@@ -195,10 +211,12 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verifyStream(inputOrSource, signature, signer, options);
   }
 
+  /** Parse and validate a V1 signature record; this handler does not dispatch to V2. */
   fromJSON(input: unknown): MajikSignatureRecordV1 {
     return MajikSignatureRecordV1.fromJSON(input as MajikSignatureJSON | string);
   }
 
+  /** Build the V1 expected-signer descriptor from a MajikKey. */
   expectedSignerFromKey(input: ProtocolExpectedSignerInput): ExpectedSigner;
   /** @deprecated Use expectedSignerFromKey({ key }). */
   expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): ExpectedSigner;
@@ -212,6 +230,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.expectedSignerFromKey(args.key);
   }
 
+  /** Extract the legacy V1 signer public-key shape from a MajikKey. */
   publicKeysFromMajikKey(input: ProtocolPublicKeysInput): MajikSignerPublicKeys;
   /** @deprecated Use publicKeysFromMajikKey({ key }). */
   publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys;
@@ -222,6 +241,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.publicKeysFromMajikKey(key);
   }
 
+  /** Verify a V1 record using public keys derived from the supplied MajikKey. */
   verifyWithKey(input: ProtocolVerifyWithKeyInput<MajikSignatureRecordV1 | MajikSignatureJSON>): VerificationResult;
   /** @deprecated Use verifyWithKey({ content, signature, key }). */
   verifyWithKey(content: Uint8Array | string, signature: MajikSignatureRecordV1 | MajikSignatureJSON, key: MajikKey): VerificationResult;
@@ -234,6 +254,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verifyWithKey(inputOrContent, signature, key);
   }
 
+  /** Sign a file and embed a V1 envelope. Retained for legacy write compatibility. */
   signFile(input: ProtocolFileSignInput<FileLike, V1FileSignOptions>): Promise<V1FileSignResult>;
   /** @deprecated Use signFile({ file, key, options }). */
   signFile(file: FileLike, key: MajikKey, options?: V1FileSignOptions): Promise<V1FileSignResult>;
@@ -246,6 +267,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.signFile(inputOrFile, key, options);
   }
 
+  /** Create a detached V1 envelope while returning the clean file bytes. */
   signFileDetached(input: ProtocolFileDetachedSignInput<FileLike, V1DetachedSignOptions>): Promise<V1FileDetachedSignResult>;
   /** @deprecated Use signFileDetached({ file, key, options }). */
   signFileDetached(file: FileLike, key: MajikKey, options?: V1DetachedSignOptions): Promise<V1FileDetachedSignResult>;
@@ -258,6 +280,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.signFileDetached(inputOrFile, key, options);
   }
 
+  /** Extract and verify all V1 signatures embedded in a file. */
   verifyFile(input: VerifyFileV1Input): Promise<VerificationResult[]>;
   /** @deprecated Use verifyFile({ file, keyOrPublicKeys, options }). */
   verifyFile(file: FileLike, keyOrPublicKeys: MajikKey | MajikSignerPublicKeys, options?: V1VerifyFileOptions): Promise<VerificationResult[]>;
@@ -270,6 +293,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verifyFile(inputOrFile, keyOrPublicKeys, options);
   }
 
+  /** Verify file bytes against a detached V1 envelope. */
   verifyFileDetached(input: VerifyFileDetachedV1Input): Promise<VerificationResult[]>;
   /** @deprecated Use verifyFileDetached({ file, envelope, keyOrPublicKeys, options }). */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInput, keyOrPublicKeys: MajikKey | MajikSignerPublicKeys, options?: V1VerifyDetachedOptions): Promise<VerificationResult[]>;
@@ -282,6 +306,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verifyFileDetached(inputOrFile, envelope, keyOrPublicKeys, options);
   }
 
+  /** Apply the legacy V1 envelope seal to a file. */
   sealFile(input: ProtocolSealFileInput<FileLike, MajikKey, V1SealOptions>): Promise<V1SealResult>;
   /** @deprecated Use sealFile({ file, sealer, options }). */
   sealFile(file: FileLike, sealer: MajikKey, options?: V1SealOptions): Promise<V1SealResult>;
@@ -294,6 +319,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.seal(inputOrFile, sealer, options);
   }
 
+  /** Create a legacy V1 session-bound detached file signature. */
   signSessionFile(input: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptions>): ReturnType<typeof MajikSignatureRecordV1.signSessionFile>;
   /** @deprecated Use signSessionFile({ file, key, options }). */
   signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptions): ReturnType<typeof MajikSignatureRecordV1.signSessionFile>;
@@ -306,6 +332,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.signSessionFile(inputOrFile, key, options);
   }
 
+  /** Verify a legacy V1 session-bound file and its envelope. */
   verifySessionFile(input: ProtocolVerifySessionFileInput<FileLike, EnvelopeInput, SessionFileVerifyOptions>): Promise<SessionFileVerificationResult>;
   /** @deprecated Use verifySessionFile({ file, envelope, options }). */
   verifySessionFile(file: FileLike, envelope: EnvelopeInput, options: SessionFileVerifyOptions): Promise<SessionFileVerificationResult>;
@@ -318,6 +345,7 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.verifySessionFile(inputOrFile, envelope, options);
   }
 
+  /** Issue a legacy V1 TSA token using the supplied TSA key and identity. */
   signTSA(input: ProtocolSignTSAInput<MajikTSARequest, { id: string; signerFingerprint: string }, { timestamp?: string }>): Promise<MajikTimestamp>;
   /** @deprecated Use signTSA({ request, key, tsa, options }). */
   signTSA(request: MajikTSARequest, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options?: { timestamp?: string }): Promise<MajikTimestamp>;
@@ -331,36 +359,43 @@ export class MajikSignatureV1 implements V1Contract {
   }
 
   /** Extract legacy v1 signer records from an embedded file. */
+  /** Extract V1 signature records from a supported embedded file. */
   extractFrom(file: FileLike, options?: { mimeType?: string }): Promise<MajikSignatureRecordV1[]> {
     return MajikSignatureRecordV1.extractFrom(file, options);
   }
 
   /** Remove the legacy v1 envelope while preserving canonical source bytes. */
+  /** Return a copy of the file with its embedded V1 signature metadata removed. */
   stripFrom(file: FileLike, options?: { mimeType?: string }): Promise<Blob> {
     return MajikSignatureRecordV1.stripFrom(file, options);
   }
 
   /** Read the legacy v1 signer allowlist from an embedded file. */
+  /** Read the V1 signer allowlist without treating it as an identity trust source. */
   getAllowlist(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getAllowlist(file, options);
   }
 
   /** Read seal metadata from a legacy v1 embedded file. */
+  /** Read the V1 envelope seal metadata without verifying it. */
   getSealInfo(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getSealInfo(file, options);
   }
 
   /** Verify the legacy v1 seal independently of its signer signatures. */
+  /** Recompute and compare the V1 envelope seal commitment. */
   verifySeal(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.verifySeal(file, options);
   }
 
   /** Read general legacy v1 envelope metadata without performing verification. */
+  /** Summarize the V1 envelope and signer state for a file. */
   getEnvelopeInfo(file: FileLike, options?: { mimeType?: string }) {
     return MajikSignatureRecordV1.getEnvelopeInfo(file, options);
   }
 
   /** Structural signed-state check for the legacy v1 file format. */
+  /** Check for a structurally present V1 signature envelope; this does not verify it. */
   isSigned(file: FileLike, options?: { mimeType?: string }): Promise<boolean> {
     return MajikSignatureRecordV1.isSigned(file, options);
   }

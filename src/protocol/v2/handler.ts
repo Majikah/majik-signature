@@ -65,15 +65,18 @@ type V2SealOptions = {
 };
 type V2SealResult = Awaited<ReturnType<typeof MajikSignatureEmbedV2.sealFile>>;
 
+/** Named input for extracting and verifying an embedded v2 file envelope. */
 export interface VerifyFileV2Input {
   file: FileLike;
   options?: VerifyFileV2Options;
 }
+/** Named input for verifying file bytes against a detached v2 envelope. */
 export interface VerifyFileDetachedV2Input {
   file: FileLike;
   envelope: EnvelopeInputV2;
   options?: VerifyFileV2Options;
 }
+/** Named input for extracting a v2 envelope without performing signer verification. */
 export interface ExtractEnvelopeV2Input {
   file: FileLike;
   options?: { mimeType?: string; forceFallback?: boolean };
@@ -110,6 +113,10 @@ function hasField<T extends string>(value: unknown, field: T): value is Record<T
   return typeof value === "object" && value !== null && field in value;
 }
 
+/**
+ * Explicit V2 protocol handler. Prefer named input objects for new code;
+ * positional overloads remain available but are deprecated for compatibility.
+ */
 export class MajikSignatureV2 implements V2Contract {
   readonly version = 2 as const;
 
@@ -124,6 +131,7 @@ export class MajikSignatureV2 implements V2Contract {
   readonly Map = MajikSignatureMapV2;
   readonly Session = MajikSignatureSessionV2;
 
+  /** Create a V2 signature record for content bytes or UTF-8 text. */
   sign(input: ProtocolSignInput<SignOptionsV2>): Promise<MajikSignatureRecordV2>;
   /** @deprecated Use sign({ content, key, options }). */
   sign(content: Uint8Array | string, key: MajikKey, options?: SignOptionsV2): Promise<MajikSignatureRecordV2>;
@@ -136,6 +144,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureRecordV2.sign(inputOrContent, key, options);
   }
 
+  /** Sign a streaming source using the V2 hash and signature configuration. */
   signStream(input: ProtocolSignStreamInput<V2StreamSignOptions>): Promise<MajikSignatureRecordV2>;
   /** @deprecated Use signStream({ source, key, options }). */
   signStream(source: StreamingByteSource, key: MajikKey, options?: V2StreamSignOptions): Promise<MajikSignatureRecordV2>;
@@ -148,6 +157,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureRecordV2.signStream(inputOrSource, key, options);
   }
 
+  /** Verify a V2 record using the supplied ExpectedSignerV2 trust descriptor. */
   verify(input: ProtocolVerifyInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, VerifyOptionsV2>): Promise<VerificationResultV2>;
   /** @deprecated Use verify({ content, signature, signer, options }). */
   verify(content: Uint8Array | string, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options?: VerifyOptionsV2): Promise<VerificationResultV2>;
@@ -160,6 +170,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureRecordV2.verify(inputOrContent, signature, signer, options);
   }
 
+  /** Verify a V2 record against content supplied as a streaming source. */
   verifyStream(input: ProtocolVerifyStreamInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, V2StreamVerifyOptions>): Promise<VerificationResultV2>;
   /** @deprecated Use verifyStream({ source, signature, signer, options }). */
   verifyStream(source: StreamingByteSource, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options?: V2StreamVerifyOptions): Promise<VerificationResultV2>;
@@ -172,10 +183,12 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureRecordV2.verifyStream(inputOrSource, signature, signer, options);
   }
 
+  /** Parse and structurally validate a V2 record. */
   fromJSON(input: unknown): MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.fromJSON(input);
   }
 
+  /** Build the V2 expected-signer descriptor for a MajikKey. */
   expectedSignerFromKey(input: ProtocolExpectedSignerInput): ExpectedSignerV2;
   /** @deprecated Use expectedSignerFromKey({ key, algorithms }). */
   expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): ExpectedSignerV2;
@@ -186,6 +199,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.expectedSignerFromKey(args.key, args.algorithms);
   }
 
+  /** Sign a file and embed its V2 envelope in the detected or configured format. */
   signFile(input: ProtocolFileSignInput<FileLike, SignFileV2Options>): Promise<SignFileV2Result>;
   /** @deprecated Use signFile({ file, key, options }). */
   signFile(file: FileLike, key: MajikKey, options?: SignFileV2Options): Promise<SignFileV2Result>;
@@ -198,6 +212,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.signFile(inputOrFile, key, options);
   }
 
+  /** Sign a file without embedding; return a detached V2 envelope and clean file. */
   signFileDetached(input: ProtocolFileDetachedSignInput<FileLike, SignFileV2Options>): Promise<SignFileDetachedV2Result>;
   /** @deprecated Use signFileDetached({ file, key, options }). */
   signFileDetached(file: FileLike, key: MajikKey, options?: SignFileV2Options): Promise<SignFileDetachedV2Result>;
@@ -210,6 +225,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.signFileDetached(inputOrFile, key, options);
   }
 
+  /** Extract and verify the embedded V2 envelope using configured expected signers. */
   verifyFile(input: VerifyFileV2Input): Promise<FileVerificationV2>;
   /** @deprecated Use verifyFile({ file, options }). */
   verifyFile(file: FileLike, options?: VerifyFileV2Options): Promise<FileVerificationV2>;
@@ -221,6 +237,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.verifyFile(inputOrFile, options);
   }
 
+  /** Verify file bytes against a separately supplied V2 envelope. */
   verifyFileDetached(input: VerifyFileDetachedV2Input): Promise<FileVerificationV2>;
   /** @deprecated Use verifyFileDetached({ file, envelope, options }). */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInputV2, options?: VerifyFileV2Options): Promise<FileVerificationV2>;
@@ -233,6 +250,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.verifyFileDetached(inputOrFile, envelope, options);
   }
 
+  /** Extract and parse a V2 envelope without deciding whether its signers are trusted. */
   extractEnvelope(input: ProtocolFileInput<FileLike, { mimeType?: string; forceFallback?: boolean }>): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope>;
   /** @deprecated Use extractEnvelope({ file, options }). */
   extractEnvelope(file: FileLike, options?: { mimeType?: string; forceFallback?: boolean }): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope>;
@@ -244,6 +262,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.extractEnvelope(inputOrFile, options);
   }
 
+  /** Seal a V2 envelope's current integrity state; signature verification remains separate. */
   sealFile(input: ProtocolSealFileInput<FileLike, string, V2SealOptions>): Promise<V2SealResult>;
   /** @deprecated Use sealFile({ file, sealer, options }). */
   sealFile(file: FileLike, sealer: string, options?: V2SealOptions): Promise<V2SealResult>;
@@ -256,6 +275,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.sealFile(inputOrFile, sealer, options);
   }
 
+  /** Issue a V2 TSA token for the supplied digest request. */
   signTSA(input: ProtocolSignTSAInput<MajikTSARequestV2, { id: string; signerFingerprint: string }, SignTSAOptionsV2>): Promise<MajikTimestampV2>;
   /** @deprecated Use signTSA({ request, key, tsa, options }). */
   signTSA(request: MajikTSARequestV2, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options?: SignTSAOptionsV2): Promise<MajikTimestampV2>;
@@ -268,6 +288,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureRecordV2.signTSA(inputOrRequest, key, tsa, options);
   }
 
+  /** Create a detached V2 participant signature bound to the supplied session context. */
   signSessionFile(input: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptionsV2>): ReturnType<typeof MajikSignatureSessionV2.signFile>;
   /** @deprecated Use signSessionFile({ file, key, options }). */
   signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptionsV2): ReturnType<typeof MajikSignatureSessionV2.signFile>;
@@ -280,6 +301,7 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureSessionV2.signFile(inputOrFile, key, options);
   }
 
+  /** Verify V2 session context, signer keys, policy, revisions, seal, and TSA requirements. */
   verifySessionFile(input: ProtocolVerifySessionFileInput<FileLike, EnvelopeInputV2, SessionFileVerifyOptionsV2>): Promise<SessionFileVerificationResultV2>;
   /** @deprecated Use verifySessionFile({ file, envelope, options }). */
   verifySessionFile(file: FileLike, envelope: EnvelopeInputV2, options: SessionFileVerifyOptionsV2): Promise<SessionFileVerificationResultV2>;
@@ -293,54 +315,71 @@ export class MajikSignatureV2 implements V2Contract {
   }
 
   /** Static conveniences keep the established direct V2 record API. */
+  /** Direct static convenience for creating a V2 signature record. */
   static sign(content: Uint8Array | string, key: MajikKey, options: SignOptionsV2 = {}) {
     return MajikSignatureRecordV2.sign(content, key, options);
   }
+  /** Direct static convenience for streaming V2 signing. */
   static signStream(source: StreamingByteSource, key: MajikKey, options: V2StreamSignOptions = {}) {
     return MajikSignatureRecordV2.signStream(source, key, options);
   }
+  /** Direct static convenience for V2 verification with an expected signer. */
   static verify(content: Uint8Array | string, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options: VerifyOptionsV2 = {}) {
     return MajikSignatureRecordV2.verify(content, signature, signer, options);
   }
+  /** Direct static convenience for streaming V2 verification. */
   static verifyStream(source: StreamingByteSource, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options: V2StreamVerifyOptions = {}) {
     return MajikSignatureRecordV2.verifyStream(source, signature, signer, options);
   }
+  /** Verify the signed commitments in a V2 record without re-hashing file bytes. */
   static verifyCommitment(signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options: VerifyOptionsV2 = {}) {
     return MajikSignatureRecordV2.verifyCommitment(signature, signer, options);
   }
+  /** Parse a V2 record from an untrusted JSON-compatible input. */
   static fromJSON(input: unknown) {
     return MajikSignatureRecordV2.fromJSON(input);
   }
+  /** Convert a legacy V1 TSA token to its V2-compatible representation. */
   static fromLegacyTSA(input: MajikTimestamp) {
     return MajikSignatureRecordV2.fromLegacyTSA(input);
   }
+  /** Build an expected V2 signer descriptor from a MajikKey. */
   static expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]) {
     return MajikSignatureEmbedV2.expectedSignerFromKey(key, algorithms);
   }
+  /** Direct static convenience for embedded V2 file signing. */
   static signFile(file: FileLike, key: MajikKey, options: SignFileV2Options = {}) {
     return MajikSignatureEmbedV2.signFile(file, key, options);
   }
+  /** Direct static convenience for detached V2 file signing. */
   static signFileDetached(file: FileLike, key: MajikKey, options: SignFileV2Options = {}) {
     return MajikSignatureEmbedV2.signFileDetached(file, key, options);
   }
+  /** Direct static convenience for embedded V2 file verification. */
   static verifyFile(file: FileLike, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFile(file, options);
   }
+  /** Direct static convenience for detached V2 file verification. */
   static verifyFileDetached(file: FileLike, envelope: EnvelopeInputV2, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFileDetached(file, envelope, options);
   }
+  /** Direct static convenience for extracting a V2 envelope from a file. */
   static extractEnvelope(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.extractEnvelope(file, options);
   }
+  /** Direct static convenience for sealing a V2 file envelope. */
   static sealFile(file: FileLike, sealer: string, options: V2SealOptions = {}) {
     return MajikSignatureEmbedV2.sealFile(file, sealer, options);
   }
+  /** Direct static convenience for V2 TSA token issuance. */
   static signTSA(request: MajikTSARequestV2, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options: SignTSAOptionsV2 = {}) {
     return MajikSignatureRecordV2.signTSA(request, key, tsa, options);
   }
+  /** Direct static convenience for session-bound V2 file signing. */
   static signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptionsV2) {
     return MajikSignatureSessionV2.signFile(file, key, options);
   }
+  /** Direct static convenience for session-bound V2 file verification. */
   static verifySessionFile(file: FileLike, envelope: EnvelopeInputV2, options: SessionFileVerifyOptionsV2) {
     return MajikSignatureSessionV2.verifyFile(file, envelope, options);
   }

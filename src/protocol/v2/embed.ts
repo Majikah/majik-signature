@@ -71,6 +71,7 @@ const REGISTRY = new FormatHandlerRegistry()
   .register(new TextHandler())
   .register(new MsixHandler());
 
+/** Options for creating or extending a V2 embedded or detached file signature. */
 export interface SignFileV2Options extends SignOptionsV2 {
   /** Existing detached or embedded v2 envelope to extend. */
   existingEnvelope?: EnvelopeInputV2;
@@ -85,6 +86,7 @@ export interface SignFileV2Options extends SignOptionsV2 {
   message?: string;
 }
 
+/** Options that define signer trust and format handling during V2 file verification. */
 export interface VerifyFileV2Options extends VerifyOptionsV2 {
   /** Verify non-listed signers with embedded keys while keeping their trust source explicit. */
   allowEmbeddedSigners?: boolean;
@@ -93,11 +95,13 @@ export interface VerifyFileV2Options extends VerifyOptionsV2 {
   forceFallback?: boolean;
 }
 
+/** Per-signature V2 file result, including where the verification key came from. */
 export interface FileSignatureVerificationV2 extends VerificationResultV2 {
   keySource: "caller" | "embedded";
   handler: string;
 }
 
+/** Aggregate outcome for verifying all signatures and envelope integrity in a file. */
 export interface FileVerificationV2 {
   valid: boolean;
   results: FileSignatureVerificationV2[];
@@ -110,6 +114,7 @@ export interface FileVerificationV2 {
   reason?: string;
 }
 
+/** Filesystem/browser result returned after signing and embedding a V2 envelope. */
 export interface SignFileV2Result {
   blob: Blob;
   envelope: MajikSignatureEnvelopeV2;
@@ -118,6 +123,7 @@ export interface SignFileV2Result {
   mimeType: string;
 }
 
+/** Result returned when signing a file but keeping the V2 envelope detached. */
 export interface SignFileDetachedV2Result {
   /** Clean/unsigned file bytes; the envelope is kept detached. */
   blob: Blob;
@@ -128,6 +134,7 @@ export interface SignFileDetachedV2Result {
   mimeType: string;
 }
 
+/** Accepted in-memory, JSON-model, and binary inputs for a V2 envelope. */
 export type EnvelopeInputV2 =
   | MajikSignatureEnvelopeV2
   | MultiSigEnvelopeV2JSON
