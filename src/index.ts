@@ -75,6 +75,9 @@ export type {
 
 export * from "./core/order.js";
 
+// ── V1 to V2 migration helpers ───────────────────────────────────────────────
+export * from "./utils.js";
+
 // ── Chain Anchor ─────────────────────────────────────────────────────────────────
 /** Public chain-anchor metadata types. */
 export type * from "./anchor/types.js";

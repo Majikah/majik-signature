@@ -149,7 +149,9 @@ export class MajikSignature {
     const version = assertSupportedWireVersion(signature);
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {
-        throw new TypeError("V2 verification requires an ExpectedSignerV2 key set");
+        throw new TypeError(
+          "V2 verification requires an ExpectedSignerV2 key set",
+        );
       }
       return MajikSignature.v2.verify(
         content,
@@ -185,12 +187,16 @@ export class MajikSignature {
     source: StreamingByteSource,
     signature: SignatureInput,
     signer: ExpectedSignerV2 | MajikSignerPublicKeys,
-    options: (VerifyOptionsV2 & { streaming?: StreamingHashOptions }) | { now?: Date; streaming?: StreamingHashOptions } = {},
+    options:
+      | (VerifyOptionsV2 & { streaming?: StreamingHashOptions })
+      | { now?: Date; streaming?: StreamingHashOptions } = {},
   ): Promise<VerificationResultV2> | Promise<VerificationResult> {
     const version = assertSupportedWireVersion(signature);
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {
-        throw new TypeError("V2 stream verification requires an ExpectedSignerV2 key set");
+        throw new TypeError(
+          "V2 stream verification requires an ExpectedSignerV2 key set",
+        );
       }
       return MajikSignature.v2.verifyStream(
         source,
@@ -200,7 +206,9 @@ export class MajikSignature {
       );
     }
     if (isExpectedSignerV2(signer)) {
-      throw new TypeError("V1 stream verification requires MajikSignerPublicKeys");
+      throw new TypeError(
+        "V1 stream verification requires MajikSignerPublicKeys",
+      );
     }
     return MajikSignature.v1.verifyStream(
       source,
@@ -211,7 +219,9 @@ export class MajikSignature {
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */
-  static fromJSON(input: unknown): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+  static fromJSON(
+    input: unknown,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
     if (
       MajikSignatureRecordV1.isRecordInstance(input) ||
       MajikSignatureRecordV2.isRecordInstance(input)
@@ -226,7 +236,8 @@ export class MajikSignature {
         `Signature JSON exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
       );
     }
-    const value = typeof input === "string" ? JSON.parse(input) as unknown : input;
+    const value =
+      typeof input === "string" ? (JSON.parse(input) as unknown) : input;
     const version = assertSupportedWireVersion(value);
     return version === 2
       ? MajikSignature.v2.fromJSON(value)
@@ -238,7 +249,9 @@ export class MajikSignature {
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
   ): MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.fromLegacyJSON(
-      signature instanceof MajikSignatureRecordV1 ? signature.toJSON() : signature,
+      signature instanceof MajikSignatureRecordV1
+        ? signature.toJSON()
+        : signature,
     );
   }
 
@@ -256,17 +269,27 @@ export class MajikSignature {
   ): MajikSignatureRecordV1;
   static fromCompact(
     compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
-    trustedKeys: ExpectedSignerV2 | Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
+    trustedKeys:
+      | ExpectedSignerV2
+      | Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
   ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
     if (compact.v === 2) {
       if (!isExpectedSignerV2(trustedKeys as ExpectedSignerV2)) {
-        throw new TypeError("V2 compact signatures require an ExpectedSignerV2 key set");
+        throw new TypeError(
+          "V2 compact signatures require an ExpectedSignerV2 key set",
+        );
       }
-      return MajikSignatureRecordV2.fromCompact(compact, trustedKeys as ExpectedSignerV2);
+      return MajikSignatureRecordV2.fromCompact(
+        compact,
+        trustedKeys as ExpectedSignerV2,
+      );
     }
     return MajikSignatureRecordV1.fromCompact(
       compact,
-      trustedKeys as Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
+      trustedKeys as Pick<
+        MajikSignerPublicKeys,
+        "edPublicKey" | "mlDsaPublicKey"
+      >,
     );
   }
 
@@ -290,7 +313,9 @@ export class MajikSignature {
   ): Promise<VerificationResultV2> | VerificationResult {
     if (compact.v === 2) {
       if (!isExpectedSignerV2(trustedKeys)) {
-        throw new TypeError("V2 compact verification requires an ExpectedSignerV2 key set");
+        throw new TypeError(
+          "V2 compact verification requires an ExpectedSignerV2 key set",
+        );
       }
       return MajikSignatureRecordV2.verifyCompact(
         content,
@@ -300,13 +325,11 @@ export class MajikSignature {
       );
     }
     if (isExpectedSignerV2(trustedKeys)) {
-      throw new TypeError("V1 compact verification requires MajikSignerPublicKeys");
+      throw new TypeError(
+        "V1 compact verification requires MajikSignerPublicKeys",
+      );
     }
-    return MajikSignatureRecordV1.verifyCompact(
-      content,
-      compact,
-      trustedKeys,
-    );
+    return MajikSignatureRecordV1.verifyCompact(content, compact, trustedKeys);
   }
 
   static expectedSignerFromKey(
@@ -357,12 +380,21 @@ export class MajikSignature {
   static sealFile(
     file: FileLike,
     sealedBy: string,
-    options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: SignOptionsV2["hashAlgorithm"] } = {},
+    options: {
+      timestamp?: string;
+      mimeType?: string;
+      forceFallback?: boolean;
+      hashAlgorithm?: SignOptionsV2["hashAlgorithm"];
+    } = {},
   ) {
     return MajikSignature.v2.sealFile(file, sealedBy, options);
   }
 
-  static signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptionsV2) {
+  static signSessionFile(
+    file: FileLike,
+    key: MajikKey,
+    options: SessionFileSignOptionsV2,
+  ) {
     return MajikSignature.v2.signSessionFile(file, key, options);
   }
 
