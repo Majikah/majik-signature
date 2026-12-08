@@ -554,91 +554,106 @@ export class MajikSignatureEnvelopeV2 {
     return new MajikSignatureEnvelopeV2({ signatures: [] });
   }
 
-  /** Establish an immutable algorithm policy before the issuer signs. */
-  withAlgorithmPolicy(
-    policy: EnvelopeAlgorithmPolicyV2,
+  /** Establish the complete, immutable policy before the issuer signs. */
+  withPolicy(
+    options: EnvelopePolicyOptionsV2,
     issuerSignerId: MajikKeyFingerprint,
   ): MajikSignatureEnvelopeV2 {
-    if (this.#signatures.length !== 0 || this.#algorithmPolicy || this.#algorithmPolicyIssuerId) {
-      throw new Error("An algorithm policy can only be established once before the first signature");
+    if (this.#signatures.length !== 0 || this.#policy) {
+      throw new Error("An envelope policy can only be established before the first signature");
     }
-    if (canonicalBase64(issuerSignerId, "algorithmPolicyIssuerId").byteLength !== 32) {
-      throw new TypeError("algorithmPolicyIssuerId must encode a 32-byte fingerprint");
+    if (canonicalBase64(issuerSignerId, "policy.issuerSignerId").byteLength !== 32) {
+      throw new TypeError("policy.issuerSignerId must encode a 32-byte fingerprint");
     }
-    return MajikSignatureEnvelopeV2.fromJSON({
-      ...this.toJSON(),
-      algorithmPolicy: canonicalAlgorithmPolicy(policy),
-      algorithmPolicyIssuerId: issuerSignerId,
+    const policy = canonicalEnvelopePolicy({
+      version: 1,
+      issuerSignerId,
+      signers: options.signers,
+      algorithms: options.algorithms,
     });
+    return MajikSignatureEnvelopeV2.fromJSON({ ...this.toJSON(), policy });
   }
 
-  /** Build the issuer's policy commitment with the selected content hash algorithm. */
-  createAlgorithmPolicyHash(
+  /** Create the single issuer commitment for the complete policy and issuer profile. */
+  createPolicyHash(
     issuerAlgorithms: readonly KeyId[],
     hashAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
   ): MajikHash {
-    if (!this.#algorithmPolicy || !this.#algorithmPolicyIssuerId) {
-      throw new Error("No issuer algorithm policy has been configured");
+    if (!this.#policy || this.#policy.version !== 1) {
+      throw new Error("A new version-1 envelope policy has not been configured");
     }
-    return MajikSignatureEnvelopeV2.hashAlgorithmPolicy(
-      this.#algorithmPolicy,
-      this.#algorithmPolicyIssuerId,
-      issuerAlgorithms,
-      hashAlgorithm,
-    );
+    return MajikSignatureEnvelopeV2.hashPolicy(this.#policy, issuerAlgorithms, hashAlgorithm);
   }
 
-  /** Enforce the configured policy for a proposed signer profile. */
-  assertAlgorithmsAllowed(
+  /** Enforce signer authorization and algorithm rules before signing. */
+  assertPolicyAllows(
     signerId: MajikKeyFingerprint,
+    keys: readonly { id: KeyId; publicKey: string }[],
     algorithms: readonly KeyId[],
   ): void {
-    if (!this.#algorithmPolicy) return;
-    const issuerId = this.#algorithmPolicyIssuerId!;
-    const issuer = this.#signatures.find((entry) => entry.signerId === issuerId);
+    if (!this.#policy) return;
+    this.#assertSignerKeysAllowed(signerId, keys);
+    if (this.#policy.version === 0) return;
+
+    const issuer = this.#signatures.find((entry) => entry.signerId === this.#policy!.issuerSignerId);
     if (!issuer) {
-      if (signerId !== issuerId) {
-        throw new TypeError("Only the recorded issuer may establish the first envelope signature");
+      if (signerId !== this.#policy.issuerSignerId) {
+        throw new TypeError("Only the policy issuer may create the first envelope signature");
       }
-      if (this.#algorithmPolicy.mode === "allowlist" &&
-          !algorithmsAreSubset(algorithms, this.#algorithmPolicy.algorithms)) {
-        throw new TypeError("Selected algorithms are outside the issuer's envelope allowlist");
+      if (this.#policy.algorithms.mode === "allowlist" &&
+          !algorithmsAreSubset(algorithms, this.#policy.algorithms.allowedAlgorithms)) {
+        throw new TypeError("Issuer selected an algorithm outside policy.algorithms.allowedAlgorithms");
       }
       return;
     }
-    if (this.#algorithmPolicy.mode === "issuer" && !sameAlgorithms(algorithms, issuer.algorithms)) {
-      throw new TypeError("Every succeeding signer must use the exact algorithm set selected by the issuer");
-    }
-    if (this.#algorithmPolicy.mode === "allowlist" &&
-        !algorithmsAreSubset(algorithms, this.#algorithmPolicy.algorithms)) {
-      throw new TypeError("Selected algorithms are outside the issuer's envelope allowlist");
-    }
+
+    this.#assertAlgorithmsAgainstIssuer(algorithms, issuer.algorithms);
   }
 
-  /** Canonical issuer-authenticated algorithm-policy commitment. */
-  static hashAlgorithmPolicy(
-    policy: EnvelopeAlgorithmPolicyV2,
-    issuerSignerId: MajikKeyFingerprint,
+  /** Canonical issuer-authenticated hash of all policy sections and issuer algorithms. */
+  static hashPolicy(
+    policy: EnvelopePolicyV2,
     issuerAlgorithms: readonly KeyId[],
     hashAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
   ): MajikHash {
-    const normalized = canonicalAlgorithmPolicy(policy);
+    const normalized = canonicalEnvelopePolicy(policy);
+    if (normalized.version !== 1) {
+      throw new TypeError("Only policy schema version 1 can be newly committed");
+    }
     const algorithms = [...issuerAlgorithms].sort(compareText);
     if (algorithms.length === 0 || new Set(algorithms).size !== algorithms.length) {
       throw new TypeError("Issuer algorithm set must be non-empty and unique");
     }
     resolveSignatureAlgorithms(algorithms);
-    if (normalized.mode === "allowlist" &&
-        !algorithmsAreSubset(algorithms, normalized.algorithms)) {
-      throw new TypeError("Issuer selected an algorithm outside its own envelope allowlist");
+    if (normalized.algorithms.mode === "allowlist" &&
+        !algorithmsAreSubset(algorithms, normalized.algorithms.allowedAlgorithms)) {
+      throw new TypeError("Issuer selected an algorithm outside policy.algorithms.allowedAlgorithms");
     }
     return MajikHash.digest(JSON.stringify({
-      version: 2,
-      issuerSignerId,
-      mode: normalized.mode,
-      ...(normalized.mode === "allowlist" ? { algorithms: [...normalized.algorithms] } : {}),
+      policyDomain: "majik-envelope-policy-v1",
+      policy: normalized,
       issuerAlgorithms: algorithms,
     }), hashAlgorithm);
+  }
+
+  /** @deprecated Use withPolicy({ signers, algorithms }, issuerSignerId). */
+  withAllowlist(
+    allowlist: readonly ExpectedSignerV2[],
+    issuerSignerId: MajikKeyFingerprint,
+  ): MajikSignatureEnvelopeV2 {
+    if (this.#signatures.length !== 0 || this.#policy) {
+      throw new Error("A policy can only be established before the first signature");
+    }
+    const allowedSigners = allowlist.map(canonicalSigner).sort((a, b) =>
+      compareText(a.signerId, b.signerId),
+    );
+    const policy: EnvelopePolicyDataV2 = canonicalEnvelopePolicy({
+      version: 0,
+      issuerSignerId,
+      signers: { mode: "allowlist", allowedSigners },
+      algorithms: { mode: "open" },
+    });
+    return MajikSignatureEnvelopeV2.fromJSON({ ...this.toJSON(), policy });
   }
 
   /** Canonical allowlist commitment; keys and signers are sorted deterministically. */
