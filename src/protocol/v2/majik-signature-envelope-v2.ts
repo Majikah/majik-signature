@@ -35,41 +35,16 @@ import type {
   FileVersionV2Input,
   MajikSignatureV2JSON,
   MultiSigEnvelopeV2JSON,
-  EnvelopeAlgorithmPolicyV2,
-  AlgorithmPolicyIntegrityV2,
+  EnvelopePolicyV2,
+  EnvelopePolicyOptionsV2,
+  EnvelopePolicyDataV2,
+  PolicyIntegrityV2,
 } from "./types.js";
 import type { MultiSigEnvelope } from "../v1/types.js";
 import { resolveSignatureAlgorithms } from "../../core/signature-algorithms.js";
 
 const MAJIK_SEAL_V2_DOMAIN = "majik-seal-v2:" as const;
 
-function canonicalAlgorithmPolicy(input: unknown): EnvelopeAlgorithmPolicyV2 {
-  if (!isRecord(input) || typeof input.mode !== "string") {
-    throw new TypeError("V2 envelope algorithmPolicy must declare a supported mode");
-  }
-  if (input.mode === "issuer" || input.mode === "open") {
-    if (input.algorithms !== undefined) {
-      throw new TypeError(`algorithmPolicy mode "${input.mode}" must not include algorithms`);
-    }
-    return Object.freeze({ mode: input.mode });
-  }
-  if (input.mode === "allowlist") {
-    if (!Array.isArray(input.algorithms) || input.algorithms.length === 0 ||
-        input.algorithms.some((id) => typeof id !== "string")) {
-      throw new TypeError("algorithmPolicy allowlist mode requires a non-empty algorithms array");
-    }
-    const ids = input.algorithms as string[];
-    if (new Set(ids).size !== ids.length) {
-      throw new TypeError("algorithmPolicy algorithms must be unique");
-    }
-    const handlers = resolveSignatureAlgorithms(ids as KeyId[]);
-    return Object.freeze({
-      mode: "allowlist",
-      algorithms: Object.freeze(handlers.map((handler) => handler.keyId).sort(compareText)),
-    });
-  }
-  throw new TypeError("Unsupported v2 envelope algorithmPolicy mode");
-}
 
 function sameAlgorithms(left: readonly string[], right: readonly string[]): boolean {
   const a = [...left].sort(compareText);
@@ -82,7 +57,161 @@ function algorithmsAreSubset(candidate: readonly string[], allowed: readonly str
   return candidate.every((algorithm) => permitted.has(algorithm));
 }
 
-type InternalSeal = {
+function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
+  if (!isRecord(input) || (input.version !== 0 && input.version !== 1) ||
+      typeof input.issuerSignerId !== "string") {
+    throw new TypeError("Envelope policy must include a supported version and issuerSignerId");
+  }
+  if (canonicalBase64(input.issuerSignerId, "policy.issuerSignerId").byteLength !== 32) {
+    throw new TypeError("policy.issuerSignerId must encode a 32-byte fingerprint");
+  }
+  if (!isRecord(input.signers) || typeof input.signers.mode !== "string" ||
+      !isRecord(input.algorithms) || typeof input.algorithms.mode !== "string") {
+    throw new TypeError("Envelope policy requires signers and algorithms rules");
+  }
+
+  let signers: EnvelopePolicyDataV2["signers"];
+  if (input.signers.mode === "open") {
+    if (input.signers.allowedSigners !== undefined) {
+      throw new TypeError("Open signer rules must not include allowedSigners");
+    }
+    signers = Object.freeze({ mode: "open" });
+  } else if (input.signers.mode === "allowlist") {
+    if (!Array.isArray(input.signers.allowedSigners) || input.signers.allowedSigners.length === 0) {
+      throw new TypeError("Signer allowlist mode requires a non-empty allowedSigners array");
+    }
+    const allowedSigners = input.signers.allowedSigners
+      .map((entry) => canonicalSigner(entry as ExpectedSignerV2))
+      .sort((a, b) => compareText(a.signerId, b.signerId));
+    if (new Set(allowedSigners.map((entry) => entry.signerId)).size !== allowedSigners.length) {
+      throw new TypeError("Policy allowedSigners must not contain duplicate signer IDs");
+    }
+    if (!allowedSigners.some((entry) => entry.signerId === input.issuerSignerId)) {
+      throw new TypeError("Policy signer allowlist must include its issuer");
+    }
+    signers = Object.freeze({
+      mode: "allowlist",
+      allowedSigners: Object.freeze(allowedSigners.map((entry) => Object.freeze(copySigner(entry)))),
+    });
+  } else {
+    throw new TypeError("Unsupported policy.signers mode");
+  }
+
+  let algorithms: EnvelopePolicyDataV2["algorithms"];
+  if (input.algorithms.mode === "issuer" || input.algorithms.mode === "open") {
+    if (input.algorithms.allowedAlgorithms !== undefined) {
+      throw new TypeError("This algorithm rule must not include allowedAlgorithms");
+    }
+    algorithms = Object.freeze({ mode: input.algorithms.mode });
+  } else if (input.algorithms.mode === "allowlist") {
+    if (!Array.isArray(input.algorithms.allowedAlgorithms) ||
+        input.algorithms.allowedAlgorithms.length === 0 ||
+        input.algorithms.allowedAlgorithms.some((id) => typeof id !== "string")) {
+      throw new TypeError("Algorithm allowlist mode requires a non-empty allowedAlgorithms array");
+    }
+    const ids = input.algorithms.allowedAlgorithms as string[];
+    if (new Set(ids).size !== ids.length) {
+      throw new TypeError("Policy allowedAlgorithms must be unique");
+    }
+    const handlers = resolveSignatureAlgorithms(ids as KeyId[]);
+    algorithms = Object.freeze({
+      mode: "allowlist",
+      allowedAlgorithms: Object.freeze(handlers.map((handler) => handler.keyId).sort(compareText)),
+    });
+  } else {
+    throw new TypeError("Unsupported policy.algorithms mode");
+  }
+
+  if (input.version === 0) {
+    if (signers.mode !== "allowlist" || algorithms.mode !== "open") {
+      throw new TypeError("Legacy policy version 0 only represents the pre-policy signer allowlist");
+    }
+    return Object.freeze({
+      version: 0,
+      issuerSignerId: input.issuerSignerId,
+      signers,
+      algorithms,
+    });
+  }
+
+  return Object.freeze({
+    version: 1,
+    issuerSignerId: input.issuerSignerId,
+    signers,
+    algorithms,
+  });
+}
+
+function policyToCBOR(policy: EnvelopePolicyDataV2): Record<string, unknown> {
+  const normalized = canonicalEnvelopePolicy(policy);
+  return {
+    version: normalized.version,
+    issuerSignerId: canonicalBase64(normalized.issuerSignerId, "policy.issuerSignerId"),
+    signers: normalized.signers.mode === "open"
+      ? { mode: "open" }
+      : {
+          mode: "allowlist",
+          allowedSigners: normalized.signers.allowedSigners.map((signer) => ({
+            signerId: canonicalBase64(signer.signerId, "policy.allowedSigners.signerId"),
+            keys: signer.keys.map((entry) => ({
+              id: entry.id,
+              publicKey: canonicalBase64(entry.publicKey, "policy.allowedSigners.publicKey"),
+            })),
+          })),
+        },
+    algorithms: normalized.algorithms,
+  };
+}
+
+function policyFromCBOR(input: unknown): EnvelopePolicyDataV2 {
+  if (!isRecord(input) || !(input.issuerSignerId instanceof Uint8Array) ||
+      !isRecord(input.signers) || !isRecord(input.algorithms)) {
+    throw new TypeError("V2 CBOR envelope policy is malformed");
+  }
+
+  let signers: Record<string, unknown>;
+  if (input.signers.mode === "open") {
+    signers = { mode: "open" };
+  } else if (input.signers.mode === "allowlist" && Array.isArray(input.signers.allowedSigners)) {
+    signers = {
+      mode: "allowlist",
+      allowedSigners: input.signers.allowedSigners.map((signer, index) => {
+        if (!isRecord(signer) || !(signer.signerId instanceof Uint8Array) || !Array.isArray(signer.keys)) {
+          throw new TypeError("CBOR policy allowedSigners entry " + index + " is malformed");
+        }
+        return {
+          signerId: bytesToBase64(signer.signerId),
+          keys: signer.keys.map((entry) => {
+            if (!isRecord(entry) || typeof entry.id !== "string" || !(entry.publicKey instanceof Uint8Array)) {
+              throw new TypeError("CBOR policy signer key is malformed");
+            }
+            return { id: entry.id, publicKey: bytesToBase64(entry.publicKey) };
+          }),
+        };
+      }),
+    };
+  } else {
+    throw new TypeError("CBOR policy signers rule is unsupported");
+  }
+
+  let algorithms: Record<string, unknown>;
+  if (input.algorithms.mode === "issuer" || input.algorithms.mode === "open") {
+    algorithms = { mode: input.algorithms.mode };
+  } else if (input.algorithms.mode === "allowlist" && Array.isArray(input.algorithms.allowedAlgorithms)) {
+    algorithms = { mode: "allowlist", allowedAlgorithms: input.algorithms.allowedAlgorithms };
+  } else {
+    throw new TypeError("CBOR policy algorithms rule is unsupported");
+  }
+
+  return canonicalEnvelopePolicy({
+    version: input.version,
+    issuerSignerId: bytesToBase64(input.issuerSignerId),
+    signers,
+    algorithms,
+  });
+}
+
+type InternalSeal = {type InternalSeal = {
   hash: MajikHash;
   timestamp: string;
   sealedBy: MajikKeyFingerprint;
