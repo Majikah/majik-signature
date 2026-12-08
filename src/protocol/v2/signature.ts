@@ -219,14 +219,13 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   ) {
     throw new TypeError("V2 TSA record is malformed");
   }
+  if (!isRecord(value.payload.digest)) {
+    throw new TypeError("tsa.payload.digest must be a hash entry");
+  }
   assertExactKeys(value, ["version", "payloadVersion", "id", "payload", "signature"], "tsa");
   assertExactKeys(value.payload, ["digest", "nonce", "timestamp", "tsa"], "tsa.payload");
   assertExactKeys(value.payload.tsa, ["id", "signerFingerprint"], "tsa.payload.tsa");
   assertExactKeys(value.payload.digest, ["alg", "hash", "scope"], "tsa.payload.digest");
-
-  if (!isRecord(value.payload.digest)) {
-    throw new TypeError("tsa.payload.digest must be a hash entry");
-  }
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
   if (
     decodeBase64(value.payload.nonce, "tsa.payload.nonce", 32).byteLength !== 32
@@ -532,10 +531,31 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
       !isRecord(value.tsa) ||
       value.tsa.version !== 2 ||
       !isRecord(value.tsa.payload) ||
-      !isRecord(value.tsa.payload.tsa)
+      !isRecord(value.tsa.payload.tsa) ||
+      !isRecord(value.tsa.payload.digest)
     ) {
       throw new TypeError("CBOR TSA record is malformed");
     }
+    assertExactKeys(
+      value.tsa,
+      ["version", "payloadVersion", "id", "payload", "signature"],
+      "CBOR TSA record",
+    );
+    assertExactKeys(
+      value.tsa.payload,
+      ["digest", "scope", "nonce", "timestamp", "tsa"],
+      "CBOR TSA payload",
+    );
+    assertExactKeys(
+      value.tsa.payload.digest,
+      ["alg", "hash"],
+      "CBOR TSA digest",
+    );
+    assertExactKeys(
+      value.tsa.payload.tsa,
+      ["id", "signerFingerprint"],
+      "CBOR TSA identity",
+    );
     tsa = {
       version: 2,
       payloadVersion: value.tsa.payloadVersion as 1 | 2,
