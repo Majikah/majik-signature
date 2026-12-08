@@ -764,49 +764,82 @@ export class MajikSignatureEnvelopeV2 {
       throw new TypeError("Envelope alg must equal the derived sorted union of signature algorithms");
     }
 
-    let allowlist: ExpectedSignerV2[] | undefined;
-    if (input.allowlist !== undefined) {
-      if (!Array.isArray(input.allowlist) || input.allowlist.length === 0) {
-        throw new TypeError("allowlist must be a non-empty array when present");
-      }
-      allowlist = input.allowlist.map((entry) => canonicalSigner(entry as ExpectedSignerV2))
-        .sort((a, b) => compareText(a.signerId, b.signerId));
-      if (new Set(allowlist.map((entry) => entry.signerId)).size !== allowlist.length) {
-        throw new TypeError("allowlist must not contain duplicate signer IDs");
-      }
+    let policy: EnvelopePolicyDataV2 | undefined;
+    const hasLegacyPolicyFields =
+      input.allowlist !== undefined ||
+      input.allowlistSignerId !== undefined ||
+      input.algorithmPolicy !== undefined ||
+      input.algorithmPolicyIssuerId !== undefined;
+
+    if (input.policy !== undefined && hasLegacyPolicyFields) {
+      throw new TypeError("Envelope policy must not be combined with legacy standalone policy fields");
     }
 
-    const allowlistSignerId = input.allowlistSignerId;
-    let algorithmPolicy: EnvelopeAlgorithmPolicyV2 | undefined;
-    if (input.algorithmPolicy !== undefined) {
-      algorithmPolicy = canonicalAlgorithmPolicy(input.algorithmPolicy);
-    }
-    const algorithmPolicyIssuerId = input.algorithmPolicyIssuerId;
-    if (algorithmPolicyIssuerId !== undefined) {
-      if (typeof algorithmPolicyIssuerId !== "string" ||
-          canonicalBase64(algorithmPolicyIssuerId, "algorithmPolicyIssuerId").byteLength !== 32) {
-        throw new TypeError("algorithmPolicyIssuerId must encode a 32-byte fingerprint");
+    if (input.policy !== undefined) {
+      policy = canonicalEnvelopePolicy(input.policy);
+    } else if (hasLegacyPolicyFields) {
+      let allowedSigners: ExpectedSignerV2[] | undefined;
+      if (input.allowlist !== undefined) {
+        if (!Array.isArray(input.allowlist) || input.allowlist.length === 0) {
+          throw new TypeError("Legacy allowlist must be a non-empty array");
+        }
+        allowedSigners = input.allowlist
+          .map((entry) => canonicalSigner(entry as ExpectedSignerV2))
+          .sort((a, b) => compareText(a.signerId, b.signerId));
+        if (new Set(allowedSigners.map((entry) => entry.signerId)).size !== allowedSigners.length) {
+          throw new TypeError("Legacy allowlist must not contain duplicate signer IDs");
+        }
       }
-    }
-    if ((algorithmPolicy && !algorithmPolicyIssuerId) || (!algorithmPolicy && algorithmPolicyIssuerId)) {
-      throw new TypeError("algorithmPolicy and algorithmPolicyIssuerId must be present together");
-    }
 
-    if (allowlistSignerId !== undefined) {
-      if (typeof allowlistSignerId !== "string" ||
-          canonicalBase64(allowlistSignerId, "allowlistSignerId").byteLength !== 32) {
+      const legacySignerIssuer = input.allowlistSignerId;
+      if (legacySignerIssuer !== undefined &&
+          (typeof legacySignerIssuer !== "string" ||
+           canonicalBase64(legacySignerIssuer, "allowlistSignerId").byteLength !== 32)) {
         throw new TypeError("allowlistSignerId must be a 32-byte fingerprint");
       }
-    }
-    if ((allowlist && !allowlistSignerId) || (!allowlist && allowlistSignerId)) {
-      throw new TypeError("allowlist and allowlistSignerId must be present together");
-    }
-    if (
-      allowlist &&
-      allowlistSignerId &&
-      !allowlist.some((entry) => entry.signerId === allowlistSignerId)
-    ) {
-      throw new TypeError("allowlist must include its issuer");
+      if ((allowedSigners && !legacySignerIssuer) || (!allowedSigners && legacySignerIssuer)) {
+        throw new TypeError("Legacy allowlist and allowlistSignerId must be supplied together");
+      }
+
+      let algorithms: Record<string, unknown> = { mode: "open" };
+      let issuerSignerId = legacySignerIssuer as string | undefined;
+      let policyVersion: 0 | 1 = 0;
+
+      if (input.algorithmPolicy !== undefined || input.algorithmPolicyIssuerId !== undefined) {
+        if (!isRecord(input.algorithmPolicy) || typeof input.algorithmPolicy.mode !== "string" ||
+            typeof input.algorithmPolicyIssuerId !== "string") {
+          throw new TypeError("Legacy algorithm policy requires algorithmPolicy and algorithmPolicyIssuerId");
+        }
+        const algorithmIssuer = input.algorithmPolicyIssuerId;
+        canonicalBase64(algorithmIssuer, "algorithmPolicyIssuerId");
+        if (issuerSignerId && issuerSignerId !== algorithmIssuer) {
+          throw new TypeError("Legacy allowlist and algorithm policy must have the same issuer");
+        }
+        issuerSignerId = algorithmIssuer;
+        policyVersion = 1;
+        if (input.algorithmPolicy.mode === "issuer" || input.algorithmPolicy.mode === "open") {
+          algorithms = { mode: input.algorithmPolicy.mode };
+        } else if (input.algorithmPolicy.mode === "allowlist" &&
+            Array.isArray(input.algorithmPolicy.algorithms)) {
+          algorithms = {
+            mode: "allowlist",
+            allowedAlgorithms: input.algorithmPolicy.algorithms,
+          };
+        } else {
+          throw new TypeError("Legacy algorithm policy mode is unsupported");
+        }
+      }
+
+      if (issuerSignerId) {
+        policy = canonicalEnvelopePolicy({
+          version: policyVersion,
+          issuerSignerId,
+          signers: allowedSigners
+            ? { mode: "allowlist", allowedSigners }
+            : { mode: "open" },
+          algorithms,
+        });
+      }
     }
 
     let seal: InternalSeal | undefined;
@@ -837,8 +870,10 @@ export class MajikSignatureEnvelopeV2 {
       if (!signatures.some((signature) => signature.signerId === seal!.sealedBy)) {
         throw new TypeError("The recorded sealer must be one of the envelope signers");
       }
-      if (allowlistSignerId && seal.sealedBy !== allowlistSignerId) {
-        throw new TypeError("Only the allowlist issuer may seal a restricted envelope");
+      if (policy &&
+          (policy.signers.mode === "allowlist" || policy.algorithms.mode !== "open") &&
+          seal.sealedBy !== policy.issuerSignerId) {
+        throw new TypeError("Only the envelope policy issuer may seal a restricted envelope");
       }
     }
 
@@ -866,10 +901,7 @@ export class MajikSignatureEnvelopeV2 {
 
     const envelope = new MajikSignatureEnvelopeV2({
       signatures,
-      allowlist,
-      ...(allowlistSignerId ? { allowlistSignerId: allowlistSignerId as string } : {}),
-      ...(algorithmPolicy ? { algorithmPolicy } : {}),
-      ...(algorithmPolicyIssuerId ? { algorithmPolicyIssuerId: algorithmPolicyIssuerId as string } : {}),
+      ...(policy ? { policy } : {}),
       ...(seal ? { seal } : {}),
       chainAnchors,
       fileVersions,
@@ -879,9 +911,9 @@ export class MajikSignatureEnvelopeV2 {
     if (!chain.valid) {
       throw new TypeError(chain.reason ?? "V2 file-version chain is invalid");
     }
-    const policyIntegrity = envelope.verifyAlgorithmPolicyIntegrity();
+    const policyIntegrity = envelope.verifyPolicyIntegrity();
     if (signatures.length > 0 && !policyIntegrity.valid) {
-      throw new TypeError(policyIntegrity.reason ?? "V2 envelope algorithm policy is invalid");
+      throw new TypeError(policyIntegrity.reason ?? "V2 envelope policy is invalid");
     }
     return envelope;
   }
