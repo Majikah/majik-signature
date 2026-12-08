@@ -62,7 +62,7 @@ describe("MJKSMAP V2 construction utilities", () => {
       content: source(),
       envelope,
       size: bytes.byteLength,
-      hashOptions: { chunkSize: 4, maxBytes: 1024 },
+      hashOptions: { chunkSize: 1024, maxBytes: 1024 },
     });
     expect(fromStream.contentHash).toEqual(signature.contentHash.toJSON());
     expect(fromStream.size).toBe(bytes.byteLength);

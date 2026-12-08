@@ -273,6 +273,62 @@ export async function inspectMajikArtifact(
   options: InspectMajikArtifactOptions = {},
 ): Promise<MajikArtifactInspection> {
   const validate = options.validate ?? false;
+
+  const inspectInstance = (
+    kind: MajikArtifactKind,
+    schemaVersion: number,
+    validateInstance: () => void,
+  ): MajikArtifactInspection => {
+    if (!validate) {
+      return {
+        kind,
+        schemaVersion,
+        encoding: "object",
+        supported: true,
+        validation: "not-requested",
+      };
+    }
+    try {
+      validateInstance();
+      return {
+        kind,
+        schemaVersion,
+        encoding: "object",
+        supported: true,
+        validation: "valid",
+      };
+    } catch (error) {
+      return {
+        kind,
+        schemaVersion,
+        encoding: "object",
+        supported: false,
+        validation: "invalid",
+        error: errorMessage(error),
+      };
+    }
+  };
+
+  if (input instanceof MajikSignatureRecordV1) {
+    return inspectInstance("signature", 1, () => input.validate());
+  }
+  if (input instanceof MajikSignatureRecordV2) {
+    return inspectInstance("signature", 2, () => input.validate());
+  }
+  if (input instanceof MajikSignatureEnvelope) {
+    return inspectInstance("envelope", 1, () => input.validate());
+  }
+  if (input instanceof MajikSignatureEnvelopeV2) {
+    return inspectInstance("envelope", 2, () => {
+      MajikSignatureEnvelopeV2.fromJSON(input.toJSON());
+    });
+  }
+  if (input instanceof MajikSignatureMap) {
+    return inspectInstance("mjksmap", 1, () => input.validate());
+  }
+  if (input instanceof MajikSignatureMapV2) {
+    return inspectInstance("mjksmap", 2, () => input.validate());
+  }
   if (
     input instanceof Uint8Array ||
     input instanceof ArrayBuffer ||
@@ -307,8 +363,17 @@ export async function inspectMajikArtifact(
     const supported =
       classified.kind !== "unknown" &&
       (classified.schemaVersion === 1 || classified.schemaVersion === 2);
-    if (!validate || !supported) {
+    if (!validate) {
       return { ...classified, encoding: "json", supported, validation: "not-requested" };
+    }
+    if (!supported) {
+      return {
+        ...classified,
+        encoding: "json",
+        supported: false,
+        validation: "invalid",
+        error: "Unsupported or unrecognized Majik Signature JSON model",
+      };
     }
     try {
       await validateModel(parsed, classified.kind, classified.schemaVersion);
@@ -338,8 +403,17 @@ export async function inspectMajikArtifact(
   const supported =
     classified.kind !== "unknown" &&
     (classified.schemaVersion === 1 || classified.schemaVersion === 2);
-  if (!validate || !supported) {
+  if (!validate) {
     return { ...classified, encoding: "object", supported, validation: "not-requested" };
+  }
+  if (!supported) {
+    return {
+      ...classified,
+      encoding: "object",
+      supported: false,
+      validation: "invalid",
+      error: "Unsupported or unrecognized Majik Signature object model",
+    };
   }
   try {
     await validateModel(input, classified.kind, classified.schemaVersion);
