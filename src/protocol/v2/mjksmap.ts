@@ -15,9 +15,9 @@ import { encodeCBOR, decodeCBOR } from "../../core/cbor/cbor.js";
 import { MajikSignatureEnvelopeV2 } from "./envelope.js";
 import { mjksMapFromCBOR } from "../../core/cbor/cbor-wire.js";
 import type { MjksMapEntry, MjksMapJSON } from "../v1/types.js";
-import type {
-  HashEntry,
-  MajikHashJSON,
+import  {
+  type HashEntry,
+  type MajikHashJSON,
   MajikHash,
 } from "../../core/hash/index.js";
 import type { MultiSigEnvelopeV2JSON } from "./types.js";
