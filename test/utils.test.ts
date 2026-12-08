@@ -8,7 +8,6 @@ import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 import { MajikSignatureMapV2 } from "../src/protocol/v2/mjksmap.js";
 import {
-  HASH_ALGORITHM_ID,
   MJKSIG_HEADER_LEN,
   MJKSIG_MAGIC,
   MJKSIG_MAGIC_LEN,
@@ -16,6 +15,7 @@ import {
   MJKSMAP_MAGIC,
   MJKSMAP_MAGIC_LEN,
 } from "../src/core/constants.js";
+import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
 import {
   migrateEnvelopeV1ToV2,
   migrateMjksigV1ToV2,
