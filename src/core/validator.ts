@@ -461,14 +461,19 @@ export class MajikSignatureValidator {
         "version",
       );
 
-    if (!isDenseDataArray(e.signatures, MAX_SIGNATURES_PER_ENVELOPE))
+    if (!Array.isArray(e.signatures))
       throw new MajikSignatureValidationError(
-        "MultiSigEnvelope.signatures must be a dense array within the supported limit",
+        "MultiSigEnvelope.signatures must be an array",
         "signatures",
       );
-    if ((e.signatures as unknown[]).length > MAX_SIGNATURES_PER_ENVELOPE)
+    if (e.signatures.length > MAX_SIGNATURES_PER_ENVELOPE)
       throw new MajikSignatureValidationError(
         `MultiSigEnvelope.signatures exceeds the limit of ${MAX_SIGNATURES_PER_ENVELOPE}`,
+        "signatures",
+      );
+    if (!isDenseDataArray(e.signatures, MAX_SIGNATURES_PER_ENVELOPE))
+      throw new MajikSignatureValidationError(
+        "MultiSigEnvelope.signatures must be a dense array without accessors or holes",
         "signatures",
       );
 
