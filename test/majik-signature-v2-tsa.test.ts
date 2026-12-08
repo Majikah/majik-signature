@@ -34,7 +34,7 @@ describe("MajikSignature v2 TSA", () => {
     expect(request.digest.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
     expect(request.digest.scope).toBe("content");
 
-    const timestamp = await MajikSignature.signTSAV2(
+    const timestamp = await MajikSignature.signTSA(
       request,
       tsaKey,
       {
