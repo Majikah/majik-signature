@@ -1017,7 +1017,12 @@ export class MajikSignatureRecordV1 {
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      return MajikSignatureRecordV1.fromJSON(new TextDecoder().decode(bytes));
+      if (bytesToBase64(bytes) !== base64) {
+        throw new MajikSignatureSerializationError(
+          "Serialized signature must use canonical Base64 encoding",
+        );
+      }
+      return MajikSignatureRecordV1.fromJSON(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
