@@ -305,6 +305,7 @@ export interface PayloadFieldsV2 {
   validUntil?: ISODateString;
   versionChainHash?: import("./majik-hash.js").MajikHashJSON;
   sessionContextHash?: import("./majik-hash.js").MajikHashJSON;
+  algorithmPolicyHash?: import("./majik-hash.js").MajikHashJSON;
 }
 
 /** V2 domain separator; do not reuse or modify the frozen v1 separator. */
@@ -333,6 +334,9 @@ export function buildSigningPayloadV2(fields: PayloadFieldsV2): Uint8Array {
     hash: fields.contentHash,
     ...(fields.allowlistHash !== undefined
       ? { alh: fields.allowlistHash }
+      : {}),
+    ...(fields.algorithmPolicyHash !== undefined
+      ? { aph: fields.algorithmPolicyHash }
       : {}),
     ...(fields.validUntil !== undefined ? { vu: fields.validUntil } : {}),
     ...(fields.versionChainHash !== undefined
@@ -384,6 +388,9 @@ export function buildSignatureAttestationBytesV2(
     ),
     ...(unsigned.allowlistHash !== undefined
       ? { alh: unsigned.allowlistHash }
+      : {}),
+    ...(unsigned.algorithmPolicyHash !== undefined
+      ? { aph: unsigned.algorithmPolicyHash }
       : {}),
     ...(unsigned.validUntil !== undefined ? { vu: unsigned.validUntil } : {}),
     ...(unsigned.versionChainHash !== undefined
