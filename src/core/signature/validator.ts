@@ -44,9 +44,36 @@ function describeLength(constraint: number | { readonly min: number; readonly ma
     : `${constraint.min}–${constraint.max} bytes`;
 }
 
-function toBytes(value: unknown, field: string, keyMaterial: boolean): Uint8Array {
+function toBytes(
+  value: unknown,
+  field: string,
+  keyMaterial: boolean,
+  constraint: number | { readonly min: number; readonly max: number },
+): Uint8Array {
   if (value instanceof Uint8Array) return value;
-  if (typeof value === "string") return decodeCanonicalBase64(value, field);
+  if (typeof value === "string") {
+    // Reject impossible/oversized Base64 lengths before regex validation or
+    // decoding can allocate memory proportional to attacker-controlled input.
+    const maximumBytes = typeof constraint === "number"
+      ? constraint
+      : constraint.max;
+    const maximumChars = Math.ceil(maximumBytes / 3) * 4;
+    const minimumChars = typeof constraint === "number"
+      ? maximumChars
+      : Math.ceil(constraint.min / 3) * 4;
+    if (value.length < minimumChars || value.length > maximumChars) {
+      const message = `${field} exceeds the encoded length allowed for ${describeLength(constraint)}`;
+      if (keyMaterial) throw new MajikSignatureKeyError(message);
+      throw new MajikSignatureValidationError(message, field);
+    }
+    const bytes = decodeCanonicalBase64(value, field);
+    if (!isValidLength(bytes.byteLength, constraint)) {
+      const message = `${field} must encode ${describeLength(constraint)}`;
+      if (keyMaterial) throw new MajikSignatureKeyError(message);
+      throw new MajikSignatureValidationError(message, field);
+    }
+    return bytes;
+  }
   if (keyMaterial) {
     throw new MajikSignatureKeyError(`${field} must be a Uint8Array or canonical Base64 string`);
   }
@@ -77,7 +104,7 @@ export class SignatureValidator {
   /** Decode and validate public-key bytes for the selected signature algorithm. */
   static validatePublicKey(keyId: unknown, value: SignatureBytesInput | unknown, field = "publicKey"): Uint8Array {
     const handler = this.getHandler(keyId);
-    const bytes = toBytes(value, field, true);
+    const bytes = toBytes(value, field, true, handler.sizes.publicKey);
     if (!isValidLength(bytes.byteLength, handler.sizes.publicKey)) {
       throw new MajikSignatureKeyError(
         `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.publicKey)}; received ${bytes.byteLength} bytes`,
@@ -89,7 +116,7 @@ export class SignatureValidator {
   /** Decode and validate private-key bytes for the selected signature algorithm. */
   static validatePrivateKey(keyId: unknown, value: SignatureBytesInput | unknown, field = "privateKey"): Uint8Array {
     const handler = this.getHandler(keyId);
-    const bytes = toBytes(value, field, true);
+    const bytes = toBytes(value, field, true, handler.sizes.privateKey);
     if (!isValidLength(bytes.byteLength, handler.sizes.privateKey)) {
       throw new MajikSignatureKeyError(
         `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.privateKey)}; received ${bytes.byteLength} bytes`,
@@ -101,7 +128,7 @@ export class SignatureValidator {
   /** Decode and validate signature bytes for the selected signature algorithm. */
   static validateSignature(keyId: unknown, value: SignatureBytesInput | unknown, field = "signature"): Uint8Array {
     const handler = this.getHandler(keyId);
-    const bytes = toBytes(value, field, false);
+    const bytes = toBytes(value, field, false, handler.sizes.signature);
     if (!isValidLength(bytes.byteLength, handler.sizes.signature)) {
       throw new MajikSignatureValidationError(
         `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.signature)}; received ${bytes.byteLength} bytes`,
