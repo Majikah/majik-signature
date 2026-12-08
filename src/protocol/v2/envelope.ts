@@ -32,6 +32,7 @@ import {
   MAX_SIGNATURES_PER_ENVELOPE,
   MAX_ALLOWLIST_ENTRIES,
   MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+  MAX_ALGORITHM_ID_CHARS,
   MAX_CHAIN_ANCHORS,
   MAX_FILE_VERSIONS,
   MAX_FILE_VERSION_MESSAGE_CHARS,
@@ -1088,7 +1089,12 @@ export class MajikSignatureEnvelopeV2 {
     ].sort(compareText);
     const suppliedAlg = input.alg;
     if (
-      suppliedAlg.some((value) => typeof value !== "string") ||
+      suppliedAlg.some(
+        (value) =>
+          typeof value !== "string" ||
+          value.length === 0 ||
+          value.length > MAX_ALGORITHM_ID_CHARS,
+      ) ||
       suppliedAlg.length !== derivedAlg.length ||
       suppliedAlg.some((value, index) => value !== derivedAlg[index])
     ) {
@@ -1135,7 +1141,7 @@ export class MajikSignatureEnvelopeV2 {
       if (
         legacySignerIssuer !== undefined &&
         (typeof legacySignerIssuer !== "string" ||
-          canonicalBase64(legacySignerIssuer, "allowlistSignerId")
+          canonicalBase64(legacySignerIssuer, "allowlistSignerId", 32)
             .byteLength !== 32)
       ) {
         throw new TypeError("allowlistSignerId must be a 32-byte fingerprint");
@@ -1167,7 +1173,7 @@ export class MajikSignatureEnvelopeV2 {
           );
         }
         const algorithmIssuer = input.algorithmPolicyIssuerId;
-        canonicalBase64(algorithmIssuer, "algorithmPolicyIssuerId");
+        canonicalBase64(algorithmIssuer, "algorithmPolicyIssuerId", 32);
         if (issuerSignerId && issuerSignerId !== algorithmIssuer) {
           throw new TypeError(
             "Legacy allowlist and algorithm policy must have the same issuer",
