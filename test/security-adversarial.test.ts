@@ -195,6 +195,26 @@ describe("adversarial protocol input hardening", () => {
     ) as MajikSignatureRecordV1;
     expect(() => MajikSignatureRecordV1.fromJSON(forgedV1 as never)).toThrow();
     expect(() => MajikSignature.fromJSON(forgedV1)).toThrow();
+
+    const DirectV1Constructor = MajikSignatureRecordV1 as unknown as new (
+      ...args: unknown[]
+    ) => MajikSignatureRecordV1;
+    const DirectV2Constructor = MajikSignatureRecordV2 as unknown as new (
+      ...args: unknown[]
+    ) => MajikSignatureRecordV2;
+    const DirectEnvelopeConstructor = MajikSignatureEnvelopeV2 as unknown as new (
+      ...args: unknown[]
+    ) => MajikSignatureEnvelopeV2;
+
+    expect(() => new DirectV1Constructor({})).toThrow(
+      /Use MajikSignatureRecordV1/i,
+    );
+    expect(() => new DirectV2Constructor({})).toThrow(
+      /Use MajikSignatureRecordV2/i,
+    );
+    expect(() => new DirectEnvelopeConstructor({ signatures: [] })).toThrow(
+      /Use MajikSignatureEnvelopeV2/i,
+    );
   });
 
   it("freezes legacy records and nested V2 revision and chain-anchor state", async () => {
