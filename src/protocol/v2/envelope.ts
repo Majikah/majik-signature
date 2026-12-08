@@ -49,7 +49,7 @@ import type {
   PolicyIntegrityV2,
 } from "./types.js";
 import type { MultiSigEnvelope } from "../v1/types.js";
-import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
+import { resolveSignatureAlgorithms, SignatureValidator } from "../../core/signature/index.js";
 
 const MAJIK_SEAL_V2_DOMAIN = "majik-seal-v2:" as const;
 
@@ -86,7 +86,7 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
     "policy",
   );
   if (
-    canonicalBase64(input.issuerSignerId, "policy.issuerSignerId")
+    canonicalBase64(input.issuerSignerId, "policy.issuerSignerId", 32)
       .byteLength !== 32
   ) {
     throw new TypeError(
@@ -159,7 +159,10 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
       "policy.algorithms",
     );
     if (
-      !Array.isArray(input.algorithms.allowedAlgorithms) ||
+      !isDenseDataArray(
+        input.algorithms.allowedAlgorithms,
+        MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+      ) ||
       input.algorithms.allowedAlgorithms.length === 0 ||
       input.algorithms.allowedAlgorithms.some((id) => typeof id !== "string")
     ) {
@@ -379,12 +382,28 @@ function validTimestamp(
   }
 }
 
-function canonicalBase64(value: string, field: string): Uint8Array {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`${field} must be a non-empty Base64 string`);
+function canonicalBase64(
+  value: string,
+  field: string,
+  expectedBytes?: number,
+): Uint8Array {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    (expectedBytes !== undefined &&
+      value.length !== Math.ceil(expectedBytes / 3) * 4)
+  ) {
+    throw new TypeError(
+      expectedBytes === undefined
+        ? `${field} must be a non-empty Base64 string`
+        : `${field} must encode exactly ${expectedBytes} bytes`,
+    );
   }
   const bytes = base64ToBytes(value);
-  if (bytesToBase64(bytes) !== value) {
+  if (
+    (expectedBytes !== undefined && bytes.byteLength !== expectedBytes) ||
+    bytesToBase64(bytes) !== value
+  ) {
     throw new TypeError(`${field} must use canonical Base64 encoding`);
   }
   return bytes;
@@ -415,7 +434,7 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
     "policy.signers.allowedSigners[]",
   );
 
-  const fingerprint = canonicalBase64(signer.signerId, "allowlist.signerId");
+  const fingerprint = canonicalBase64(signer.signerId, "allowlist.signerId", 32);
   if (fingerprint.byteLength !== 32) {
     throw new TypeError("Allowlist signerId must encode a 32-byte fingerprint");
   }
@@ -434,7 +453,11 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
         ["id", "publicKey"],
         "policy.signers.allowedSigners[].keys[]",
       );
-      canonicalBase64(entry.publicKey, `allowlist.keys[${entry.id}].publicKey`);
+      SignatureValidator.validatePublicKey(
+        entry.id,
+        entry.publicKey,
+        `allowlist.keys[${entry.id}].publicKey`,
+      );
       return { id: entry.id as KeyId, publicKey: entry.publicKey };
     })
     .sort((a, b) => compareText(a.id, b.id));
