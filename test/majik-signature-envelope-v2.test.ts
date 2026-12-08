@@ -196,20 +196,21 @@ describe("MajikSignatureEnvelopeV2", () => {
       key.fingerprint,
     );
     const allowedJSON = allowed.toJSON();
+    const allowedPolicy = allowedJSON.policy;
+    if (!allowedPolicy || allowedPolicy.version !== 1 || allowedPolicy.signers.mode !== "allowlist") {
+      throw new Error("Test setup did not produce the expected signer policy");
+    }
+    const allowedSigner = allowedPolicy.signers.allowedSigners[0];
     const unknownSignerKey = {
       ...allowedJSON,
       policy: {
-        ...allowedJSON.policy!,
+        ...allowedPolicy,
         signers: {
           mode: "allowlist",
           allowedSigners: [{
-            ...allowedJSON.policy!.signers.mode === "allowlist"
-              ? allowedJSON.policy!.signers.allowedSigners[0]
-              : {},
+            ...allowedSigner,
             keys: [{
-              ...allowedJSON.policy!.signers.mode === "allowlist"
-                ? allowedJSON.policy!.signers.allowedSigners[0].keys[0]
-                : {},
+              ...allowedSigner.keys[0],
               futureKeyField: true,
             }],
           }],
