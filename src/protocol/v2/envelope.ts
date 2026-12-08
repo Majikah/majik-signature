@@ -658,8 +658,22 @@ function fileVersionToCBOR(entry: FileVersionV2): Record<string, unknown> {
 }
 
 function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
-  if (!isRecord(value))
+  if (!isRecord(value)) {
     throw new TypeError(`CBOR fileVersions[${index}] is malformed`);
+  }
+  assertExactKeys(
+    value,
+    [
+      "hashVersion",
+      "version",
+      "timestamp",
+      "contentHash",
+      "previousVersionHash",
+      "createdBy",
+      "message",
+    ],
+    `CBOR fileVersions[${index}]`,
+  );
   return {
     hashVersion: value.hashVersion as 1 | 2,
     version: value.version as number,
@@ -1567,27 +1581,55 @@ export class MajikSignatureEnvelopeV2 {
     if (
       !isRecord(value) ||
       value.version !== 2 ||
-      !Array.isArray(value.alg) ||
-      !Array.isArray(value.signatures)
+      !isDenseDataArray(value.alg, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+      !isDenseDataArray(value.signatures, MAX_SIGNATURES_PER_ENVELOPE)
     ) {
       throw new TypeError("Invalid v2 envelope CBOR");
+    }
+    assertExactKeys(
+      value,
+      [
+        "version",
+        "alg",
+        "policy",
+        "signatures",
+        "seal",
+        "chainAnchors",
+        "fileVersions",
+        "allowlist",
+        "allowlistSignerId",
+        "algorithmPolicy",
+        "algorithmPolicyIssuerId",
+      ],
+      "CBOR V2 envelope",
+    );
+    if (
+      (value.allowlist !== undefined &&
+        !isDenseDataArray(value.allowlist, MAX_ALLOWLIST_ENTRIES)) ||
+      (value.chainAnchors !== undefined &&
+        !isDenseDataArray(value.chainAnchors, MAX_CHAIN_ANCHORS)) ||
+      (value.fileVersions !== undefined &&
+        !isDenseDataArray(value.fileVersions, MAX_FILE_VERSIONS))
+    ) {
+      throw new TypeError("CBOR envelope contains a sparse or oversized collection");
     }
 
     const signatures = value.signatures.map((entry) =>
       MajikSignatureRecordV2.fromCBOR(encodeCBOR(entry)).toJSON(),
     );
-    const allowlist = Array.isArray(value.allowlist)
-      ? value.allowlist.map((signer) => {
+    const allowlist = value.allowlist !== undefined
+      ? value.allowlist.map((signer, signerIndex) => {
           if (
             !isRecord(signer) ||
             !(signer.signerId instanceof Uint8Array) ||
-            !Array.isArray(signer.keys)
+            !isDenseDataArray(signer.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)
           ) {
             throw new TypeError("Invalid CBOR allowlist entry");
           }
+          assertExactKeys(signer, ["signerId", "keys"], `CBOR allowlist[${signerIndex}]`);
           return {
             signerId: bytesToBase64(signer.signerId),
-            keys: signer.keys.map((entry) => {
+            keys: signer.keys.map((entry, keyIndex) => {
               if (
                 !isRecord(entry) ||
                 typeof entry.id !== "string" ||
@@ -1595,6 +1637,7 @@ export class MajikSignatureEnvelopeV2 {
               ) {
                 throw new TypeError("Invalid CBOR allowlist key");
               }
+              assertExactKeys(entry, ["id", "publicKey"], `CBOR allowlist[${signerIndex}].keys[${keyIndex}]`);
               return {
                 id: entry.id as KeyId,
                 publicKey: bytesToBase64(entry.publicKey),
@@ -1612,6 +1655,11 @@ export class MajikSignatureEnvelopeV2 {
       ) {
         throw new TypeError("Invalid CBOR envelope seal");
       }
+      assertExactKeys(
+        value.seal,
+        ["hash", "timestamp", "sealedBy", "payloadVersion"],
+        "CBOR envelope seal",
+      );
       seal = {
         hash: MajikHash.fromCBOR(value.seal.hash).toJSON(),
         timestamp: String(value.seal.timestamp),
@@ -1622,8 +1670,17 @@ export class MajikSignatureEnvelopeV2 {
 
     const chainAnchors = Array.isArray(value.chainAnchors)
       ? value.chainAnchors.map((anchor, index) => {
-          if (!isRecord(anchor))
+          if (!isRecord(anchor)) {
             throw new TypeError(`Invalid CBOR chain anchor ${index}`);
+          }
+          assertExactKeys(
+            anchor,
+            [
+              "version", "id", "chain", "network", "digest", "memo",
+              "txSignature", "slot", "blockTime", "confirmedAt", "status",
+            ],
+            `CBOR chain anchor[${index}]`,
+          );
           return {
             ...anchor,
             digest: MajikHash.fromCBOR(anchor.digest).toJSON(),
