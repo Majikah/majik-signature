@@ -211,8 +211,7 @@ describe("V2 protocol compatibility and hardening", () => {
       unsigned.createPolicyHash([KeyId.SLH_DSA_SHAKE_128F]),
     ).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
 
-    // The issuer is subject to the same allowlist as every later signer.
-    // Use an issuer-specific policy so the rejection reaches the algorithm check.
+    // Build an issuer-specific policy so the rejection reaches the algorithm check.
     const slhIssuerPolicy = MajikSignatureEnvelopeV2.empty().withPolicy(
       {
         signers: { mode: "open" },
@@ -233,7 +232,7 @@ describe("V2 protocol compatibility and hardening", () => {
       },
     });
     expect(() => slhIssuerPolicy.withSignature(slhIssuerSignature)).toThrow(
-      /outside policy\\.algorithms\\.allowedAlgorithms/i,
+      /outside policy\.algorithms\.allowedAlgorithms/i,
     );
 
     const policyHash = unsigned.createPolicyHash([KeyId.ED25519]);
