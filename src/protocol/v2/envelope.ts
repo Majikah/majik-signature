@@ -219,6 +219,7 @@ function policyToCBOR(policy: EnvelopePolicyDataV2): Record<string, unknown> {
     issuerSignerId: canonicalBase64(
       normalized.issuerSignerId,
       "policy.issuerSignerId",
+      32,
     ),
     signers:
       normalized.signers.mode === "open"
@@ -229,6 +230,7 @@ function policyToCBOR(policy: EnvelopePolicyDataV2): Record<string, unknown> {
               signerId: canonicalBase64(
                 signer.signerId,
                 "policy.allowedSigners.signerId",
+                32,
               ),
               keys: signer.keys.map((entry) => ({
                 id: entry.id,
@@ -649,7 +651,7 @@ function fileVersionToCBOR(entry: FileVersionV2): Record<string, unknown> {
         }
       : {}),
     ...(entry.createdBy !== undefined
-      ? { createdBy: canonicalBase64(entry.createdBy, "fileVersion.createdBy") }
+      ? { createdBy: canonicalBase64(entry.createdBy, "fileVersion.createdBy", 32) }
       : {}),
     ...(entry.message !== undefined ? { message: entry.message } : {}),
   };
@@ -803,7 +805,7 @@ export class MajikSignatureEnvelopeV2 {
       );
     }
     if (
-      canonicalBase64(issuerSignerId, "policy.issuerSignerId").byteLength !== 32
+      canonicalBase64(issuerSignerId, "policy.issuerSignerId", 32).byteLength !== 32
     ) {
       throw new TypeError(
         "policy.issuerSignerId must encode a 32-byte fingerprint",
@@ -1485,7 +1487,7 @@ export class MajikSignatureEnvelopeV2 {
             seal: {
               hash: MajikHash.fromJSON(json.seal.hash).toCBOR(),
               timestamp: json.seal.timestamp,
-              sealedBy: canonicalBase64(json.seal.sealedBy, "seal.sealedBy"),
+              sealedBy: canonicalBase64(json.seal.sealedBy, "seal.sealedBy", 32),
               payloadVersion: json.seal.payloadVersion,
             },
           }
@@ -1611,7 +1613,22 @@ export class MajikSignatureEnvelopeV2 {
 
   /** Decode the Base64 JSON representation emitted by serialize(). */
   static deserialize(base64: string): MajikSignatureEnvelopeV2 {
+    const maximumEncodedLength = Math.ceil(MAX_ENVELOPE_BYTES / 3) * 4;
+    if (
+      typeof base64 !== "string" ||
+      base64.length === 0 ||
+      base64.length > maximumEncodedLength
+    ) {
+      throw new RangeError(
+        `Serialized envelope exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+      );
+    }
     const bytes = canonicalBase64(base64, "base64");
+    if (bytes.byteLength > MAX_ENVELOPE_BYTES) {
+      throw new RangeError(
+        `Serialized envelope exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+      );
+    }
     const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     return MajikSignatureEnvelopeV2.fromJSON(JSON.parse(json));
   }
@@ -1820,7 +1837,7 @@ export class MajikSignatureEnvelopeV2 {
     if (this.#signatures.length === 0)
       throw new Error("Cannot seal an unsigned envelope");
     validTimestamp(timestamp, "seal.timestamp");
-    canonicalBase64(sealedBy, "seal.sealedBy");
+    canonicalBase64(sealedBy, "seal.sealedBy", 32);
     if (
       this.#policy &&
       (this.#policy.signers.mode === "allowlist" ||
