@@ -6,7 +6,11 @@
  * modules.
  */
 import { readFile } from "node:fs/promises";
-import * as ts from "typescript";
+import * as tsModule from "typescript";
+
+// TypeScript currently publishes a CommonJS compiler API; Node ESM exposes it
+// under `default`, while some module loaders surface the named API directly.
+const ts = tsModule.default ?? tsModule;
 
 const CRITICAL_FILES = [
   "src/majik-signature.ts",
