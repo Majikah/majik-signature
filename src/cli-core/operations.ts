@@ -2073,7 +2073,7 @@ async function verifyV2File(
       algorithms: verification.envelope?.alg ?? [],
       signatures: verification.results,
       order: orderResult,
-      allowlistIntegrity: verification.allowlistIntegrity,
+      policyIntegrity: verification.policyIntegrity,
       versionChainIntegrity: verification.versionChainIntegrity,
       sealIntegrity: verification.sealIntegrity,
       sealed: verification.envelope?.isSealed ?? false,
