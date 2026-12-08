@@ -95,6 +95,10 @@ export const MAX_CONTENT_TYPE_CHARS = 1024;
 export const MAX_TIMESTAMP_CHARS = 64;
 /** Maximum UTF-16 code-unit length accepted for TSA identity/metadata fields. */
 export const MAX_TSA_FIELD_CHARS = 256;
+/** Maximum registered signature algorithms permitted in one signer profile. */
+export const MAX_SIGNATURE_ALGORITHMS_PER_RECORD = 32;
+/** Maximum size of a directly supplied serialized signature record. */
+export const MAX_SIGNATURE_RECORD_JSON_BYTES = MAX_ENVELOPE_BYTES;
 /** Maximum per-signer records accepted in one multi-signature envelope. */
 export const MAX_SIGNATURES_PER_ENVELOPE = 1024;
 /** Maximum number of signer public-key entries accepted in an allowlist. */
