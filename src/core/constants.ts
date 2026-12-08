@@ -222,6 +222,8 @@ export const MAX_CBOR_INPUT_BYTES = MAX_ENVELOPE_BYTES;
 export const MAX_CHAIN_ANCHORS = 256;
 /** Maximum number of metadata-only revision entries accepted in an envelope. */
 export const MAX_FILE_VERSIONS = 10_000;
+/** Maximum UTF-16 code-unit length accepted for an external chain-anchor field. */
+export const MAX_CHAIN_ANCHOR_FIELD_CHARS = 1_024;
 /** Maximum UTF-16 code-unit length accepted for a revision message. */
 export const MAX_FILE_VERSION_MESSAGE_CHARS = 4_096;
 
