@@ -1,6 +1,7 @@
 // ─── Handler Interface ────────────────────────────────────────────────────────
 
-import { MajikSignatureEnvelope } from "../envelope.js";
+import { MajikSignatureEnvelope } from "../../protocol/v1/index.js";
+
 
 /**
  * Low-level contract implemented by each file-format embedding handler.

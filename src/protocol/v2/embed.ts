@@ -17,12 +17,12 @@ import type {
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   resolveSignatureAlgorithms,
-} from "../../core/signature-algorithms.js";
+} from "../../core/signature/index.js";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
   type HashAlgorithmId,
-} from "../../core/majik-hash.js";
+} from "../../core/hash/index.js";
 import {
   MajikSignatureRecordV2,
   type SignOptionsV2,
@@ -56,7 +56,7 @@ import {
 } from "../../core/embed/utils.js";
 import { serializeEmbeddedEnvelopeV2, parseEmbeddedEnvelopeV2 } from "../../core/embed/embedded-envelope-codec-v2.js";
 import { MajikSignatureValidationError } from "../../core/errors.js";
-import { bytesToBase64 } from "../../core/hash.js";
+import { bytesToBase64 } from "../../core/hash/index.js";
 
 const REGISTRY = new FormatHandlerRegistry()
   .register(new PdfHandler())
