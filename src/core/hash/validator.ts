@@ -152,7 +152,17 @@ export class HashValidator {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash JSON must be an object");
     }
-    assertExactKeys(input, ["alg", "hash"], "Hash JSON");
+    assertExactKeys(input, ["alg", "hash", "scope"], "Hash JSON");
+    if (
+      input.scope !== undefined &&
+      input.scope !== "content" &&
+      input.scope !== "signature"
+    ) {
+      throw new MajikSignatureValidationError(
+        "Hash JSON scope must be content or signature",
+        "scope",
+      );
+    }
     const handler = this.getHandler(input.alg);
     return {
       alg: handler.id,
@@ -170,7 +180,17 @@ export class HashValidator {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash CBOR value must be a map");
     }
-    assertExactKeys(input, ["alg", "hash"], "Hash CBOR");
+    assertExactKeys(input, ["alg", "hash", "scope"], "Hash CBOR");
+    if (
+      input.scope !== undefined &&
+      input.scope !== "content" &&
+      input.scope !== "signature"
+    ) {
+      throw new MajikSignatureValidationError(
+        "Hash CBOR scope must be content or signature",
+        "scope",
+      );
+    }
     this.validateBytes(input.hash, input.alg);
     const handler = this.getHandler(input.alg);
     return { alg: handler.id, bytes: Uint8Array.from(input.hash as Uint8Array) };
