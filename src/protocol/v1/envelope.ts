@@ -236,6 +236,7 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   private readonly _chainAnchors?: readonly MajikChainAnchor[];
   private readonly _fileVersions?: readonly FileVersion[];
 
+  /** Construct only from validated envelope data; callers must use empty() or a parser. */
   private constructor(data: MajikSignatureEnvelopeJSON) {
     let serialized: string;
     try {
@@ -1066,6 +1067,7 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   // ── Seal queries ─────────────────────────────────────────────────────────────
 
   /** Compute the V1 domain-separated SHA3-512 commitment over the envelope's seal payload. */
+  /** Compute the V1 domain-separated SHA3-512 commitment over the envelope seal payload. */
   private computeSealHash(sealTimestamp: string): MajikHash {
     const signatories = [...this._signatures]
       .sort((a, b) => a.signerId.localeCompare(b.signerId))

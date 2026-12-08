@@ -67,6 +67,7 @@ import { MajikSignatureValidator } from "../v1/validator.js";
 import { HashValidator } from "../../core/hash/validator.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 
+/** Options for creating a V2 signature record. */
 export interface SignOptionsV2 {
   /** Selected Majik Key signature IDs; defaults to Ed25519 + ML-DSA-87. */
   algorithms?: readonly KeyId[];
@@ -82,12 +83,14 @@ export interface SignOptionsV2 {
   policyHash?: MajikHash;
 }
 
+/** Caller policy options applied while verifying a V2 signature record. */
 export interface VerifyOptionsV2 {
   now?: Date;
   /** Optional application policy requiring a particular algorithm set. */
   requiredAlgorithms?: readonly KeyId[];
 }
 
+/** Structured result for V2 record verification; a valid result has passed every required check. */
 export interface VerificationResultV2 {
   valid: boolean;
   signerId?: MajikKeyFingerprint;
@@ -615,8 +618,14 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
  * V2 signature value object. Every digest-bearing property is held internally
  * as MajikHash; JSON hex and CBOR byte strings are generated only at boundaries.
  */
+/** Private construction capability; records are created through sign() or validated parsers. */
 const V2_RECORD_CONSTRUCTION_TOKEN = Symbol("V2 record construction");
 
+/**
+ * Immutable V2 signature value object. Digest fields are represented as MajikHash
+ * internally and encoded as canonical JSON hex or native CBOR byte strings.
+ * Parsing validates structure only; use verify() with trusted signer keys to authenticate it.
+ */
 export class MajikSignatureRecordV2 {
   readonly #version = 2 as const;
   readonly #payloadVersion: 1 | 2;
@@ -1253,6 +1262,7 @@ export class MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.signDigest(result.hash, key, options);
   }
 
+  /** Sign a precomputed content digest using the selected V2 algorithm handlers. */
   private static async signDigest(
     contentHash: MajikHash,
     key: MajikKey,
@@ -1368,6 +1378,7 @@ export class MajikSignatureRecordV2 {
     );
   }
 
+  /** Parse and structurally validate an untrusted V2 record, including bounded TSA nesting. */
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
     if (
       !Number.isSafeInteger(depth) ||
@@ -1616,11 +1627,16 @@ export class MajikSignatureRecordV2 {
 
   /** Normalize a validated v1 record into the v2 schema without re-signing. */
   /** Normalize a legacy v1 TSA token into the typed v2 runtime while retaining its original payload version. */
+  /** Normalize a legacy V1 TSA token while retaining its original canonical payload version. */
   static fromLegacyTSA(input: MajikTimestamp): MajikTimestampV2 {
     MajikSignatureValidator.validateMajikTimestamp(input);
     return legacyTimestampToV2(input);
   }
 
+  /**
+   * Normalize a validated V1 signature record into the V2 schema without re-signing.
+   * Historical payload semantics and digest algorithms remain unchanged.
+   */
   static fromLegacyJSON(
     input: MajikSignatureJSON,
     depth = 0,
@@ -1680,10 +1696,12 @@ export class MajikSignatureRecordV2 {
     );
   }
 
+  /** Encode this record as CBOR using native byte strings for digest and signature fields. */
   toCBOR(): Uint8Array {
     return encodeCBOR(signatureToCborModel(this.toJSON()));
   }
 
+  /** Decode and structurally validate a V2 record from CBOR; cryptographic verification is separate. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV2 {
     const decoded = decodeCBOR(input);
     return MajikSignatureRecordV2.fromJSON(signatureFromCborModel(decoded));
@@ -1822,6 +1840,7 @@ export class MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
+  /** Verify a V2 record's canonical payload and algorithm-tagged signatures against trusted keys. */
   private static async verifyRecord(
     record: MajikSignatureRecordV2,
     expectedSigner: ExpectedSignerV2,

@@ -193,6 +193,7 @@ export class MajikSignatureRecordV1 {
   private readonly _sessionContextHash?: MajikHash;
   #tsa?: MajikTimestamp;
 
+  /** Private constructor; use sign() or a validated parser to create V1 records. */
   private constructor(
     data: MajikSignatureJSON,
     token: typeof V1_RECORD_CONSTRUCTION_TOKEN,
@@ -393,6 +394,7 @@ export class MajikSignatureRecordV1 {
     return MajikSignatureRecordV1._signDigest(result.digest, key, options, debug);
   }
 
+  /** Build a V1 record by signing the legacy canonical payload for the supplied content digest. */
   private static async _signDigest(
     contentHashBytes: Uint8Array,
     key: MajikKey,
@@ -572,6 +574,7 @@ export class MajikSignatureRecordV1 {
     );
   }
 
+  /** Verify a V1 record against a precomputed digest and the caller's signer public keys. */
   private static _verifyDigest(
     digest: Uint8Array,
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
@@ -2880,6 +2883,7 @@ export class MajikSignatureRecordV1 {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
+  /** Runtime type guard for the MajikKey object shape accepted by compatibility overloads. */
   private static _isMajikKey(
     v: MajikKey | MajikSignerPublicKeys,
   ): v is MajikKey {
