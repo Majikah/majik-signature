@@ -76,6 +76,10 @@ describe("SignRoom v2 session-bound file workflows", () => {
       sessionContext: issuerContext,
       contentType: "text/plain",
       expectedSigners: [issuerSigner, participantSigner],
+      algorithmPolicy: {
+        mode: "allowlist",
+        algorithms: [...new Set([...issuerProfile, ...participantProfile])],
+      },
     });
     const participant = await MajikSignature.signSessionFile(
       issuer.blob,
