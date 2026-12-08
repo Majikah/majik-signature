@@ -1,3 +1,34 @@
+const STANDARD_OBJECT_PROTOTYPE_KEYS = new Set([
+  "constructor",
+  "__defineGetter__",
+  "__defineSetter__",
+  "hasOwnProperty",
+  "__lookupGetter__",
+  "__lookupSetter__",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "toLocaleString",
+  "toString",
+  "valueOf",
+  "__proto__",
+]);
+
+function hasUnpollutedObjectPrototype(): boolean {
+  try {
+    const keys = Reflect.ownKeys(Object.prototype);
+    return (
+      keys.length === STANDARD_OBJECT_PROTOTYPE_KEYS.size &&
+      keys.every(
+        (key) =>
+          typeof key === "string" &&
+          STANDARD_OBJECT_PROTOTYPE_KEYS.has(key),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Runtime shape checks for untrusted protocol objects.
  *
@@ -21,6 +52,9 @@ export function isPlainDataRecord(
 
   try {
     const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype && !hasUnpollutedObjectPrototype()) {
+      return false;
+    }
     if (prototype !== Object.prototype && prototype !== null) return false;
 
     const ownKeys = Reflect.ownKeys(value);
