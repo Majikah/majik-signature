@@ -272,6 +272,7 @@ describe("V2 protocol compatibility and hardening", () => {
     expect(() =>
       MajikSignatureRecordV2.fromJSON({
         ...json,
+        keys: [...json.keys, { ...json.keys[0] }],
         signatures: [
           ...json.signatures,
           { ...json.signatures[0] },
