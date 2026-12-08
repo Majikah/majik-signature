@@ -7,7 +7,7 @@ import { MajikSignatureRecordV1 } from "../src/protocol/v1/majik-signature-v1.js
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2 } from "../src/core/v2-types.js";
+import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 function expectedSigner(
   key: MajikKey,
