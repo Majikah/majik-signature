@@ -59,6 +59,7 @@ function deepFreezeJson<T>(value: T): T {
   return value;
 }
 
+/** Check UTF-8 byte length against a maximum without allocating an encoded copy. */
 function exceedsUtf8ByteLimit(value: string, maxBytes: number): boolean {
   let bytes = 0;
   for (let i = 0; i < value.length; i++) {
