@@ -1284,7 +1284,7 @@ export class MajikSignatureEnvelopeV2 {
       ? input
       : MajikSignatureRecordV2.fromJSON(input);
     this.#assertCanSign(signature);
-    this.#assertAlgorithmPolicySignature(signature);
+    this.#assertPolicySignature(signature);
 
     const signatures = [
       ...this.#signatures.filter((entry) => entry.signerId !== signature.signerId),
@@ -1566,16 +1566,16 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   #assertCanSign(signature: MajikSignatureRecordV2): void {
-    if (!this.#allowlist) return;
-    const expected = this.#allowlist.find(
-      (entry) => entry.signerId === signature.signerId,
-    );
-    if (!expected) throw new Error("Signer is not present in the envelope allowlist");
+    const rule = this.#policy?.signers;
+    if (!rule || rule.mode === "open") return;
 
-    const expectedMap = new Map(expected.keys.map((entry) => [entry.id, entry.publicKey]));
-    if (expectedMap.size !== signature.keys.length ||
-        signature.keys.some((entry) => expectedMap.get(entry.id) !== entry.publicKey)) {
-      throw new Error("Signer public keys do not match the envelope allowlist");
+    const expected = rule.allowedSigners.find((entry) => entry.signerId === signature.signerId);
+    if (!expected) throw new Error("Signer is not present in envelope.policy.signers.allowedSigners");
+
+    const expectedKeys = new Map(expected.keys.map((entry) => [entry.id, entry.publicKey]));
+    if (expectedKeys.size !== signature.keys.length ||
+        signature.keys.some((entry) => expectedKeys.get(entry.id) !== entry.publicKey)) {
+      throw new Error("Signer public keys do not match envelope.policy.signers.allowedSigners");
     }
   }
 
@@ -1596,66 +1596,76 @@ export class MajikSignatureEnvelopeV2 {
     return MajikHash.fromBytes(sha3_512(bytes), HASH_ALGORITHM_ID.SHA3_512);
   }
 
-  #assertAlgorithmPolicySignature(signature: MajikSignatureRecordV2): void {
-    if (!this.#algorithmPolicy || !this.#algorithmPolicyIssuerId) {
-      if (signature.algorithmPolicyHash) {
-        throw new TypeError("A signature cannot include a policy commitment when the envelope has no policy");
+  #assertPolicySignature(signature: MajikSignatureRecordV2): void {
+    const policy = this.#policy;
+    if (!policy) {
+      if (signature.policyHash) {
+        throw new TypeError("A signature cannot include policyHash when the envelope has no policy");
       }
       return;
     }
-    const issuer = this.#signatures.find((entry) => entry.signerId === this.#algorithmPolicyIssuerId);
+
+    if (policy.version === 0) {
+      if (signature.policyHash) {
+        throw new TypeError("Legacy V2 allowlist signatures must not include policyHash");
+      }
+      return;
+    }
+
+    const issuer = this.#signatures.find((entry) => entry.signerId === policy.issuerSignerId);
     if (!issuer) {
-      if (signature.signerId !== this.#algorithmPolicyIssuerId) {
-        throw new TypeError("Only the recorded issuer may sign first under an envelope algorithm policy");
+      if (signature.signerId !== policy.issuerSignerId) {
+        throw new TypeError("Only the recorded policy issuer may create the first envelope signature");
       }
-      if (!signature.algorithmPolicyHash) {
-        throw new TypeError("The issuer's first signature must commit to the envelope algorithm policy");
+      if (!signature.policyHash) {
+        throw new TypeError("The issuer's first signature must commit to the complete envelope policy");
       }
-      const expected = MajikSignatureEnvelopeV2.hashAlgorithmPolicy(
-        this.#algorithmPolicy,
-        this.#algorithmPolicyIssuerId,
+      const expected = MajikSignatureEnvelopeV2.hashPolicy(
+        policy,
         signature.algorithms,
-        signature.algorithmPolicyHash.alg,
+        signature.policyHash.alg,
       );
-      if (!signature.algorithmPolicyHash.equals(expected)) {
-        throw new TypeError("Issuer signature algorithm-policy commitment does not match the envelope policy");
+      if (!signature.policyHash.equals(expected)) {
+        throw new TypeError("Issuer signature policyHash does not match the envelope policy");
       }
-      this.#assertAlgorithmsAgainstIssuer(signature, signature);
+      this.#assertAlgorithmsAgainstIssuer(signature.algorithms, signature.algorithms);
       return;
     }
-    if (signature.signerId === this.#algorithmPolicyIssuerId) {
+
+    if (signature.signerId === policy.issuerSignerId) {
       if (!sameAlgorithms(signature.algorithms, issuer.algorithms)) {
-        throw new TypeError("The issuer cannot change its selected algorithms after establishing the envelope policy");
+        throw new TypeError("The issuer cannot change its algorithm set after establishing the envelope policy");
       }
-      if (!signature.algorithmPolicyHash) {
-        throw new TypeError("A replacement issuer signature must retain its algorithm-policy commitment");
+      if (!signature.policyHash) {
+        throw new TypeError("A replacement issuer signature must retain the envelope policy commitment");
       }
-      const expected = MajikSignatureEnvelopeV2.hashAlgorithmPolicy(
-        this.#algorithmPolicy,
-        this.#algorithmPolicyIssuerId,
+      const expected = MajikSignatureEnvelopeV2.hashPolicy(
+        policy,
         signature.algorithms,
-        signature.algorithmPolicyHash.alg,
+        signature.policyHash.alg,
       );
-      if (!signature.algorithmPolicyHash.equals(expected)) {
-        throw new TypeError("Replacement issuer signature algorithm-policy commitment is invalid");
+      if (!signature.policyHash.equals(expected)) {
+        throw new TypeError("Replacement issuer signature policyHash is invalid");
       }
-    } else if (signature.algorithmPolicyHash) {
-      throw new TypeError("Only the issuer may carry an algorithm-policy commitment");
+    } else if (signature.policyHash) {
+      throw new TypeError("Only the issuer may carry policyHash");
     }
-    this.#assertAlgorithmsAgainstIssuer(signature, issuer);
+
+    this.#assertAlgorithmsAgainstIssuer(signature.algorithms, issuer.algorithms);
   }
 
   #assertAlgorithmsAgainstIssuer(
-    signature: MajikSignatureRecordV2,
-    issuer: MajikSignatureRecordV2,
+    algorithms: readonly KeyId[],
+    issuerAlgorithms: readonly KeyId[],
   ): void {
-    if (this.#algorithmPolicy?.mode === "issuer" &&
-        !sameAlgorithms(signature.algorithms, issuer.algorithms)) {
+    const rule = this.#policy?.algorithms;
+    if (!rule || rule.mode === "open") return;
+    if (rule.mode === "issuer" && !sameAlgorithms(algorithms, issuerAlgorithms)) {
       throw new TypeError("Every succeeding signer must use the exact algorithm set selected by the issuer");
     }
-    if (this.#algorithmPolicy?.mode === "allowlist" &&
-        !algorithmsAreSubset(signature.algorithms, this.#algorithmPolicy.algorithms)) {
-      throw new TypeError("Signer selected an algorithm outside the issuer's envelope allowlist");
+    if (rule.mode === "allowlist" &&
+        !algorithmsAreSubset(algorithms, rule.allowedAlgorithms)) {
+      throw new TypeError("Signer selected an algorithm outside policy.algorithms.allowedAlgorithms");
     }
   }
 
