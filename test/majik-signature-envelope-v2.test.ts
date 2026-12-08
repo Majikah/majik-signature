@@ -8,7 +8,7 @@ import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
 import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
+import type { ExpectedSignerV2, MultiSigEnvelopeV2JSON } from "../src/protocol/v2/types.js";
 
 const STAMP = "2026-12-07T12:00:00.000Z";
 
@@ -156,6 +156,68 @@ describe("MajikSignatureEnvelopeV2", () => {
       [],
       [KeyId.SLH_DSA_SHA2_128S],
     )).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
+  });
+
+  it("rejects undeclared fields in a versioned policy and its nested rules", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+    const json = envelope.toJSON();
+
+    const unknownPolicy = {
+      ...json,
+      policy: { ...json.policy!, futureRule: { mode: "open" } },
+    } as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownPolicy))
+      .toThrow(/policy contains unsupported field/i);
+
+    const unknownSignerRule = {
+      ...json,
+      policy: {
+        ...json.policy!,
+        signers: { mode: "open", allowedSigners: [] },
+      },
+    } as unknown as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerRule))
+      .toThrow(/policy\.signers contains unsupported field/i);
+
+    const allowed = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(key)],
+        },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+    const allowedJSON = allowed.toJSON();
+    const unknownSignerKey = {
+      ...allowedJSON,
+      policy: {
+        ...allowedJSON.policy!,
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [{
+            ...allowedJSON.policy!.signers.mode === "allowlist"
+              ? allowedJSON.policy!.signers.allowedSigners[0]
+              : {},
+            keys: [{
+              ...allowedJSON.policy!.signers.mode === "allowlist"
+                ? allowedJSON.policy!.signers.allowedSigners[0].keys[0]
+                : {},
+              futureKeyField: true,
+            }],
+          }],
+        },
+      },
+    } as unknown as MultiSigEnvelopeV2JSON;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerKey))
+      .toThrow(/allowedSigners\[\]\.keys\[\] contains unsupported field/i);
   });
 
   it("rejects a unified signer policy that omits its recorded issuer", () => {
