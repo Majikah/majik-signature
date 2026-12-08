@@ -998,6 +998,12 @@ export class MajikSignatureEnvelopeV2 {
       ...(value.allowlistSignerId instanceof Uint8Array
         ? { allowlistSignerId: bytesToBase64(value.allowlistSignerId) }
         : {}),
+      ...(value.algorithmPolicy
+        ? { algorithmPolicy: value.algorithmPolicy as EnvelopeAlgorithmPolicyV2 }
+        : {}),
+      ...(value.algorithmPolicyIssuerId instanceof Uint8Array
+        ? { algorithmPolicyIssuerId: bytesToBase64(value.algorithmPolicyIssuerId) }
+        : {}),
       signatures,
       ...(seal ? { seal } : {}),
       ...(chainAnchors ? { chainAnchors } : {}),
@@ -1496,6 +1502,9 @@ export class MajikSignatureEnvelopeV2 {
       return;
     }
     if (signature.signerId === this.#algorithmPolicyIssuerId) {
+      if (!sameAlgorithms(signature.algorithms, issuer.algorithms)) {
+        throw new TypeError("The issuer cannot change its selected algorithms after establishing the envelope policy");
+      }
       if (!signature.algorithmPolicyHash) {
         throw new TypeError("A replacement issuer signature must retain its algorithm-policy commitment");
       }

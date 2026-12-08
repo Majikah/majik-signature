@@ -343,7 +343,7 @@ export class MajikSignatureEmbedV2 {
       }
     } else if (envelope.signatures.length === 0 && options.expectedSigners?.length) {
       allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(options.expectedSigners, hashAlgorithm);
-      nextEnvelope = envelope.withAllowlist(
+      nextEnvelope = nextEnvelope.withAllowlist(
         options.expectedSigners,
         key.fingerprint,
       );
@@ -456,7 +456,7 @@ export class MajikSignatureEmbedV2 {
       }
     } else if (envelope.signatures.length === 0 && options.expectedSigners?.length) {
       allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(options.expectedSigners, hashAlgorithm);
-      nextEnvelope = envelope.withAllowlist(options.expectedSigners, key.fingerprint);
+      nextEnvelope = nextEnvelope.withAllowlist(options.expectedSigners, key.fingerprint);
     }
 
     const previous = nextEnvelope.fileVersions[nextEnvelope.fileVersions.length - 1];

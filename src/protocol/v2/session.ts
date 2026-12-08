@@ -102,6 +102,7 @@ export class MajikSignatureSessionV2 {
         results: [],
         tsaResults: [],
         allowlistIntegrity: envelope.verifyAllowlistIntegrity(),
+        algorithmPolicyIntegrity: envelope.verifyAlgorithmPolicyIntegrity(),
         versionChainIntegrity: envelope.verifyVersionChainIntegrity(),
         sealIntegrity: envelope.isSealed ? envelope.verifySeal() : { valid: true },
         reason: "Session envelope contains no participant signatures",
