@@ -515,6 +515,9 @@ function parseFileVersion(input: unknown, index: number): InternalFileVersion {
   ) {
     throw new TypeError(`fileVersions[${index}].createdBy must be a string`);
   }
+  if (input.createdBy !== undefined) {
+    canonicalBase64(input.createdBy, `fileVersions[${index}].createdBy`, 32);
+  }
   if (
     input.message !== undefined &&
     (typeof input.message !== "string" ||
@@ -575,12 +578,18 @@ function parseAnchor(input: unknown, index: number): InternalChainAnchor {
     value === null || typeof value === "string";
   if (
     !isNullableNumber(input.slot) ||
+    (typeof input.slot === "number" && input.slot < 0) ||
     !isNullableNumber(input.blockTime) ||
+    (typeof input.blockTime === "number" && input.blockTime < 0) ||
     !isNullableString(input.confirmedAt) ||
     (typeof input.confirmedAt === "string" &&
       input.confirmedAt.length > MAX_TIMESTAMP_CHARS)
   ) {
     throw new TypeError(`chainAnchors[${index}] has invalid chain metadata`);
+  }
+
+  if (typeof input.confirmedAt === "string") {
+    validTimestamp(input.confirmedAt, `chainAnchors[${index}].confirmedAt`);
   }
 
   return {
