@@ -526,7 +526,7 @@ export class MajikSignatureValidator {
     }
 
     // Validate seal fields if any are present
-    MajikSignatureValidator.validateSeal(env as MultiSigEnvelope);
+    MajikSignatureValidator.validateSeal(env as unknown as MultiSigEnvelope);
   }
 
   /** Validate the payload inside a trusted-timestamp token, including digest scope and signer metadata. */
