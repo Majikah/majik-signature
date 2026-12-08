@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/majik-timestamp-v1.schema.json",
+  "title": "MajikTimestamp V1",
+  "description": "Structural JSON schema for the V1 Majik-native timestamp record. This schema does not verify the digest, signature, or external TSA trust.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Issuance/correlation identifier. The current canonical TSA payload does not sign this top-level field."
+    },
+    "payload": { "$ref": "#/$defs/MajikTSAPayloadV1" },
+    "signature": { "$ref": "#/$defs/MajikSignatureV1" }
+  },
+  "required": ["version", "id", "payload", "signature"],
+  "$defs": {
+    "Base64_32_Bytes": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/octet-stream",
+      "description": "Canonical Base64 encoding of exactly 32 bytes."
+    },
+    "MajikTSAPayloadV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "digest": { "$ref": "#/$defs/TSADigestV1" },
+        "nonce": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "tsa": { "$ref": "#/$defs/TSAIdentityV1" }
+      },
+      "required": ["digest", "nonce", "timestamp", "tsa"]
+    },
+    "TSADigestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": { "const": "SHA-256" },
+        "value": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "scope": { "enum": ["content", "signature"] }
+      },
+      "required": ["algorithm", "value"]
+    },
+    "TSAIdentityV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "signerFingerprint": { "$ref": "#/$defs/Base64_32_Bytes" }
+      },
+      "required": ["id", "signerFingerprint"]
+    },
+    "MajikSignatureV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 1 },
+        "signerId": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "signerEdPublicKey": { "type": "string", "contentEncoding": "base64" },
+        "signerMlDsaPublicKey": { "type": "string", "contentEncoding": "base64" },
+        "contentHash": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "contentType": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "edSignature": { "type": "string", "contentEncoding": "base64" },
+        "mlDsaSignature": { "type": "string", "contentEncoding": "base64" },
+        "allowlistHash": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "validUntil": { "type": "string", "format": "date-time" },
+        "versionChainHash": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "sessionContextHash": { "$ref": "#/$defs/Base64_32_Bytes" },
+        "tsa": { "$ref": "#/$defs/MajikTimestampV1" }
+      },
+      "required": [
+        "version",
+        "signerId",
+        "signerEdPublicKey",
+        "signerMlDsaPublicKey",
+        "contentHash",
+        "timestamp",
+        "edSignature",
+        "mlDsaSignature"
+      ]
+    },
+    "MajikTimestampV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": { "const": 1 },
+        "id": { "type": "string", "minLength": 1 },
+        "payload": { "$ref": "#/$defs/MajikTSAPayloadV1" },
+        "signature": { "$ref": "#/$defs/MajikSignatureV1" }
+      },
+      "required": ["version", "id", "payload", "signature"]
+    }
+  }
+}
