@@ -1353,26 +1353,57 @@ export class MajikSignatureEnvelopeV2 {
    * versions so they can be verified exactly as originally produced.
    */
   static fromLegacyJSON(input: MultiSigEnvelope): MajikSignatureEnvelopeV2 {
-    if (!input || input.version !== 1 || !Array.isArray(input.signatures)) {
-      throw new TypeError("Invalid legacy v1 multi-signature envelope");
+    // This is a public compatibility boundary: validate every collection and
+    // nested object before reading any caller-controlled property.
+    if (!isPlainDataRecord(input) || input.version !== 1) {
+      throw new TypeError("Legacy envelope must be a plain V1 data object");
+    }
+    if (
+      !isDenseDataArray(input.signatures, MAX_SIGNATURES_PER_ENVELOPE) ||
+      (input.allowlist !== undefined &&
+        !isDenseDataArray(input.allowlist, MAX_ALLOWLIST_ENTRIES)) ||
+      (input.fileVersions !== undefined &&
+        !isDenseDataArray(input.fileVersions, MAX_FILE_VERSIONS)) ||
+      (input.chainAnchors !== undefined &&
+        !isDenseDataArray(input.chainAnchors, MAX_CHAIN_ANCHORS))
+    ) {
+      throw new TypeError("Legacy envelope contains a sparse or oversized collection");
+    }
+    if (
+      (input.allowlist === undefined) !==
+      (input.allowlistSignerId === undefined)
+    ) {
+      throw new TypeError(
+        "Legacy allowlist and allowlistSignerId must be supplied together",
+      );
+    }
+    if (input.allowlistSignerId !== undefined) {
+      canonicalBase64(input.allowlistSignerId, "allowlistSignerId", 32);
     }
 
-    const allowlist = input.allowlist?.map((entry) =>
-      canonicalSigner({
+    const allowlist = input.allowlist?.map((entry) => {
+      if (!isPlainDataRecord(entry)) {
+        throw new TypeError("Legacy allowlist entries must be plain data objects");
+      }
+      return canonicalSigner({
         signerId: entry.signerId,
         keys: [
           { id: "classic:ed25519", publicKey: entry.edPublicKey },
           { id: "pq:ml-dsa-87", publicKey: entry.mlDsaPublicKey },
         ],
-      }),
-    );
+      });
+    });
 
     const signatures = input.signatures.map((entry) =>
       MajikSignatureRecordV2.fromLegacyJSON(entry),
     );
 
     const fileVersions: FileVersionV2[] | undefined = input.fileVersions?.map(
-      (entry) => ({
+      (entry) => {
+        if (!isPlainDataRecord(entry)) {
+          throw new TypeError("Legacy file-version entries must be plain data objects");
+        }
+        return ({
         version: entry.version,
         timestamp: entry.timestamp,
         hashVersion: 1 as const,
@@ -1392,7 +1423,8 @@ export class MajikSignatureEnvelopeV2 {
           ? { createdBy: entry.createdBy }
           : {}),
         ...(entry.message !== undefined ? { message: entry.message } : {}),
-      }),
+        });
+      },
     );
 
     let seal: EnvelopeSealV2 | undefined;
@@ -1418,6 +1450,15 @@ export class MajikSignatureEnvelopeV2 {
     }
 
     const chainAnchors = input.chainAnchors?.map((anchor) => {
+      if (
+        !isPlainDataRecord(anchor) ||
+        !isPlainDataRecord(anchor.payload) ||
+        !isPlainDataRecord(anchor.payload.digest)
+      ) {
+        throw new TypeError(
+          "Legacy chain-anchor entries must contain plain payload and digest objects",
+        );
+      }
       const digest = anchor.payload.digest;
       if (digest.algorithm !== "SHA3-512") {
         throw new TypeError(
