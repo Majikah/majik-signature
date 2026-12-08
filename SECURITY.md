@@ -1,118 +1,174 @@
 # Security Policy
 
-This policy describes the security properties and limitations of `@majikah/majik-signature` 1.6.0 as implemented in this repository. It covers integrity/signature verification, envelope and manifest parsing, and the boundaries between this library and the application that uses it.
-
-## Supported versions
-
-The `package.json` source manifest declares version **1.6.0** and Node.js `>=22.12.0`. Only the latest published release is intended to receive security fixes; older releases should be upgraded. A repository source version does not, by itself, establish whether that version has been published to the package registry.
-
-There is no long-term support branch or contractual patch window. Security maintenance and response are best-effort.
+This document describes the security model, trust boundaries, and limitations of
+`@majikah/majik-signature`. It is written to reflect the implementation and
+should not be interpreted as a claim of independent cryptographic certification.
 
 ## Reporting a vulnerability
 
-Please do not disclose exploitable security issues in public GitHub issues.
+Please do not disclose an unpatched security vulnerability in a public issue.
 
-Report privately through [GitHub Private Vulnerability Reporting](https://github.com/Majikah/majik-signature/security) or by email to [business@majikah.solutions](mailto:business@majikah.solutions) with `SECURITY` in the subject.
+Report privately through [GitHub Private Vulnerability Reporting](https://github.com/Majikah/majik-signature/security)
+or by email to [business@majikah.solutions](mailto:business@majikah.solutions)
+with `SECURITY` in the subject. Include the affected release/commit, runtime or
+platform, impact, and a minimal reproduction or proof of concept where possible.
 
-Include the affected release/commit, runtime or platform, impact, reproduction steps or a minimal proof of concept, and whether the issue concerns signature verification, parsing, file embedding, streaming, a dependency, or an application integration.
-
-Response and remediation are best-effort. We aim to acknowledge reports within five business days and provide an initial assessment within ten business days where practical; these are targets, not an SLA.
+Response and remediation are best-effort. There is no contractual response SLA
+or paid bug bounty program. Please allow a reasonable opportunity to
+investigate and address a report before public disclosure.
 
 ## Security model
 
-### What the library provides
+Majik Signature signs and verifies content and structured attestations using
+registered signature algorithms. Its security boundary is the relationship
+between the exact bytes being verified, the signature record, the declared
+algorithm set, and the public keys the calling application has chosen to trust.
 
-Majik Signature provides content integrity and cryptographic signer proof. It does not encrypt content, establish the real-world identity of a signer by itself, provide key revocation, or replace application authorization.
+The V2 default signing profile is hybrid Ed25519 + ML-DSA-87. V2 supports
+algorithm agility through an explicit signature-handler registry; it does not
+silently substitute an algorithm when a requested ID is unsupported or
+ineligible for signatures. V1 remains available for compatibility and is
+handled through explicit version dispatch.
 
-Every per-signer signature uses **Ed25519 and ML-DSA-87 (FIPS 204)** over the same canonical signing payload. Verification requires both signature checks to succeed. The signed content is represented by its SHA-256 digest; the full content is hashed before the fixed-size signing payload is constructed.
+### What successful verification means
 
-The canonical payload uses the `majik-signature-v1:` domain separator. Separate domain prefixes are used for seal (`majik-seal-v1:`), TSA (`majikah-tsa-v-1:`), signature-scoped TSA attestation (`majik-signature-attestation-v1:`), and SignRoom session-context (`majik-signature-session-context-v1:`) commitments. These prefixes and canonical field ordering are protocol data; changing them would break compatibility.
+A successful verification means the supplied content matches the signed
+content digest and the included signature primitives verify against the public
+keys supplied to the verification operation.
 
-### Signer identity and key trust
+It does **not**, by itself, establish:
 
-A successful cryptographic result proves that the signature verifies under the public keys supplied for that verification. Applications must obtain or pin those keys through an independently trusted channel and compare the verified `signerId` with the identity they expect. Public keys embedded in an envelope are self-asserted data until authenticated externally.
+- The real-world identity of the key owner.
+- That the supplied public key belongs to a person or organization.
+- That the signer was authorized to approve the content.
+- That the signature has not been revoked or superseded.
+- That the signing time is independently trustworthy.
+- That the content is safe to open, execute, render, or process.
 
-Do not treat `getSignatories()`, `getIssuer()`, `isSigned()`, envelope parsing, or an extracted public key as proof that a person or organization has signed. Use the verification result and application-level identity policy.
+Applications must obtain expected signer keys from an independently trusted
+source and apply their own authorization, revocation, key-rotation, and
+business-policy decisions. A public key embedded in a signature record is
+evidence to verify against, not an independent trust anchor.
 
-### Expiry and timestamps
+### Envelope policies
 
-`validUntil`, when present, is included in the signed canonical payload and is enforced by verification against the caller's verification time (the current time by default). The application controls the clock supplied to verification; clock correctness and any policy requiring a maximum signature age remain application responsibilities.
+V2 envelope policies are integrity commitments, not identity certificates.
+The issuer authenticates the selected policy and issuer algorithm profile by
+including the policy commitment in its signature. Later signatures are checked
+against the policy's signer and algorithm rules.
 
-The ordinary signature `timestamp` is self-reported by the signer. It is covered by the signature, but it is not independently attested. A TSA token can provide an attested timestamp, but the application must trust the TSA public-key identity. Verifying a token only against a public key embedded inside that same token proves internal cryptographic consistency, not that the token came from an authoritative TSA.
+Applications should configure policy before the first signature, use signer
+allowlists where the workflow requires known participants, and treat a policy
+as untrusted until the issuer's signature and the relevant signer keys have
+been verified. An open policy intentionally permits a broader set of signers
+or algorithms and must not be mistaken for an access-control boundary.
 
-TSA request transport, server authentication, trusted-key distribution, nonce/challenge issuance and consumption, replay prevention, and participant authorization are outside this library. Signature-scoped TSA tokens bind to a particular signer record; do not reuse one signer's token for another record.
+### Timestamps and external attestations
 
-### Allowlists, seals, and revision chains
+A timestamp written by a signer is a signed claim, not proof of trusted wall
+clock time. A TSA token is only as trustworthy as the TSA identity and public
+key configured by the application. Merely attaching or parsing a TSA token
+does not establish trust; callers must verify it against a trusted TSA signer
+and enforce nonce, scope, time, and freshness requirements appropriate to
+their workflow.
 
-- **Allowlists:** The allowlist hash is committed by the issuer's signature. The library's signing methods enforce the allowlist when used normally. The envelope's presence or displayed signatory list is not a substitute for verifying the issuer and each signer record.
-- **Seals:** A seal is a SHA3-512 hash commitment over envelope state, not an additional digital signature. `verifySeal()` checks the seal commitment; verify the underlying per-signer Ed25519 and ML-DSA-87 signatures separately.
-- **Revision chains:** Structural previous-version hashes detect inconsistencies in the chain. A signer's `versionChainHash` cryptographically commits to the chain prefix at their signing turn. Commitment-only checks verify the signed commitment but cannot prove that historical bytes actually matched an earlier content hash. Full historical verification requires the actual archived revision bytes.
+Similarly, external chain anchors and notary metadata do not become trusted
+solely because they are present in an envelope. Applications should verify
+external evidence using the relevant chain or service and their own trust
+configuration.
 
-### MJKSMAP batch manifests
+## Untrusted-input handling
 
-MJKSMAP maps normalized paths to content hashes and detached signature envelopes. The envelope signatures authenticate the signed content digest and signed per-signer metadata; they do **not** sign the manifest's path strings or the manifest as a whole. MJKSMAP path mapping, entry ordering, and other manifest metadata must therefore be protected by the application's trusted storage or transport if they have security significance.
+Signature JSON, V1/V2 records, envelopes, detached sidecars, CBOR values,
+signer metadata, and algorithm identifiers must be treated as untrusted input.
 
-File resolution checks the recorded path and digest and can report relocation or tampering. This is not a filesystem sandbox. Applications extracting archives or writing untrusted paths must independently enforce root containment, symlink policy, case/alias rules, and platform-specific filename restrictions.
+The implementation applies structural checks before cryptographic work,
+including:
 
-New `.mjksmap` containers use version 2 CBOR with raw binary byte strings; readers also accept legacy version 1 JSON. The container version selects the decoder but does not authenticate the manifest.
+- Explicit supported-version dispatch; a failed V2 parse or verification is
+  not retried as V1.
+- Canonical Base64 and digest encodings, strict algorithm identifiers, and
+  algorithm-specific public-key/signature lengths.
+- Duplicate and mismatched key/signature rejection, canonical algorithm order,
+  and rejection of undeclared V2 record/envelope fields.
+- Plain-data-object checks that reject accessor-backed protocol objects,
+  inherited schema fields, sparse arrays, and array entries implemented as
+  getters.
+- Bounds on serialized envelope/CBOR input, signer counts, allowlist entries,
+  signature algorithms per signer, metadata strings, and nested TSA depth.
+- CBOR framing checks that reject empty or trailing top-level data.
 
-## Input bounds and streaming
+Current parser limits include a 16 MiB serialized envelope/CBOR ceiling, at
+most 1,024 signatures per envelope, at most 1,024 allowlist entries, at most
+32 algorithms in one signer profile, and a maximum TSA nesting depth of 8.
+These are defensive parser bounds, not guarantees against every form of
+resource exhaustion in an application.
 
-The implementation rejects oversized or malformed envelope/CBOR inputs and applies structural limits to signatures, allowlist entries, TSA nesting, revision metadata, and MJKSMAP entries/paths. MJKSMAP v2 binary payloads are limited to 16 MiB; its JSON compatibility model has a separate 24 MiB input budget for Base64 expansion. The manifest is limited to 10,000 entries, signature arrays and allowlists to 1,024 items, revision arrays to 10,000 entries, nested TSA signature records to depth 8, and original MJKSMAP path inputs to 4,096 UTF-16 code units before normalization.
+The library cannot make hostile JavaScript Proxy traps side-effect free. Code
+that accepts arbitrary JavaScript objects from another trust domain should
+prefer serialized JSON/CBOR bytes and the library's parsers rather than passing
+live objects across a trust boundary.
 
-Streaming SHA-256 uses a 1 MiB default chunk size, accepts configured chunk sizes from 64 KiB through 64 MiB, and uses an 8 MiB default threshold to select buffered versus streaming work when source size is known. There is no default maximum content-file size: applications processing untrusted or resource-sensitive inputs should set the supported maximum-byte option and use cancellation/progress callbacks as appropriate. Supplying an expected total length enables truncation/overrun detection.
+### Content and file handling
 
-These metadata and streaming bounds reduce accidental or adversarial resource use; they do not eliminate denial-of-service risks from all application workloads. Applications should still enforce request, concurrency, storage, and CPU budgets.
+A valid signature authenticates content bytes, not the safety of the content.
+Do not execute, render, extract, or parse a signed file solely because its
+signature verifies. Continue to apply content-type allowlists, sandboxing,
+malware scanning, archive expansion limits, and safe file handling in the
+application.
 
-## Known limitations and non-goals
+The library supports streaming hashing and large-file workflows. Applications
+must still apply workload-specific limits to file sizes, stream duration,
+concurrency, memory use, decompression, and downstream processors.
 
-- **No confidentiality:** signing does not encrypt the document or envelope.
-- **No revocation:** signatures remain cryptographically verifiable after a key is compromised unless the application maintains and checks a revocation/authorization policy.
-- **No automatic identity trust:** an embedded signer or TSA public key is not inherently trusted.
-- **No trusted wall clock:** expiry uses the verification time supplied by the caller or the local clock.
-- **Advisory content type:** `contentType` is signed metadata, not a policy boundary or safe file-type detector.
-- **Signature removal:** embedded signature metadata can be stripped; stripping produces unsigned content and does not create a valid signature over altered bytes.
-- **Manifest paths are not signed:** protect MJKSMAP manifests and path mapping through trusted storage/transport and enforce filesystem containment separately.
-- **Experimental image stamping:** image-stamp helpers are a separate experimental feature and should not be treated as equivalent to the core detached/embedded file-signature workflow.
-- **No automatic external audit:** passing repository CI does not amount to an independent cryptographic review or continuous dependency-advisory monitoring.
+## Cryptographic implementation and agility
 
-## Dependencies and supply chain
+Majik Signature uses algorithm definitions and identifiers provided by Majik
+Key, and its own immutable handler registries for the signature and hash
+operations it implements. Only algorithms registered for signature purpose
+and backed by an installed handler can be used.
 
-Cryptographic primitives are delegated to upstream dependencies: `@stablelib/ed25519` (Ed25519), `@noble/post-quantum` (ML-DSA-87), `@stablelib/sha256` / `@noble/hashes` (hash operations), and `@majikah/majik-key` (key management). The package also uses `cbor-x` for CBOR, `fflate` for ZIP-based formats, and Commander for the CLI. This project does not implement the Ed25519, ML-DSA-87, SHA-256, or SHA3-512 algorithms itself. Dependency vulnerabilities may require upgrading the affected upstream package and then releasing a compatible update.
+The default profile is Ed25519 + ML-DSA-87. Other registered algorithms may
+have different standardization, implementation, and maturity statuses.
+Experimental algorithms must be enabled deliberately by the application and
+must not be described as equivalent in assurance to the default stable profile
+without an independent assessment.
 
-Review dependency updates, use lockfiles where applicable, and run the package manager's advisory tooling in your own release pipeline. Repository CI tests and builds the source but should not be interpreted as an independent software-composition or cryptographic audit.
+Algorithm agility is a migration mechanism, not a promise that every algorithm
+is equally mature, interoperable, performant, or suitable for every use case.
+Applications that require a fixed profile should enforce it using the V2
+policy and their own verification policy.
 
-## Secure usage checklist
+## Runtime and dependency limitations
 
-- Verify the file/content and inspect every per-signer verification result.
-- Authenticate signer public keys independently and enforce the expected signer identity in the application.
-- Verify the allowlist issuer before relying on its policy.
-- Verify seal commitments **and** the underlying signer signatures.
-- Supply trusted TSA public keys when TSA provenance matters.
-- Require the expected SignRoom session context for session-bound digest-only verification.
-- Set maximum input/concurrency limits for untrusted streams and cancel work when the operation is no longer needed.
-- Protect MJKSMAP manifests and enforce filesystem containment independently.
-- Keep `@majikah/majik-key` secret material protected and call the key-management locking API after use.
+Majik Signature runs inside the application's JavaScript runtime. It cannot
+protect signing keys or verified content from an attacker who already controls
+the process, runtime, browser extension environment, host operating system,
+or application code. It is not a hardware security module, certificate
+authority, identity provider, revocation service, trusted timestamp authority,
+malware scanner, or secure execution sandbox.
 
-## Cryptographic parameters
+JavaScript memory handling and garbage collection do not provide a general
+guarantee that every copy of sensitive material can be erased. Key lifecycle
+and secret storage are responsibilities of Majik Key and the application that
+uses it.
 
-| Property | Value |
-|---|---|
-| Classical signature | Ed25519 |
-| Post-quantum signature | ML-DSA-87 (FIPS 204) |
-| Content digest | SHA-256 |
-| Allowlist digest | SHA-256 |
-| Seal digest | SHA3-512 |
-| Signature schema version | 1 |
-| Envelope schema version | 1 |
-| MJKSIG container writer | v2 CBOR (v1 JSON remains readable) |
-| MJKSMAP container writer | v2 CBOR (v1 JSON remains readable) |
+The package depends on upstream cryptographic and serialization libraries.
+Repository CI and regression tests are not a substitute for an independent
+cryptographic audit, dependency review, secure release process, or
+application-level penetration test.
 
-## Disclosure
+## Secure usage guidelines
 
-We follow coordinated disclosure where practical. After a fix is available, maintainers may publish release notes and credit the reporter if requested. We do not currently operate a paid bug-bounty program.
-
-## Contact
-
-- Security: [GitHub Private Vulnerability Reporting](https://github.com/Majikah/majik-signature/security) or [business@majikah.solutions](mailto:business@majikah.solutions) (`SECURITY` subject)
-- Maintainer: [Majikah](https://github.com/Majikah)
+1. Retrieve expected signer public keys from an independently authenticated
+   source. Do not trust keys solely because they are embedded in the envelope.
+2. Enforce the exact signer and algorithm policy required by the workflow.
+   Avoid open policies where participant admission must be restricted.
+3. Treat V1 compatibility as a parsing and verification feature, not as an
+   endorsement of new V1 signatures. Use V2 for new signing operations.
+4. Verify TSA and external anchoring evidence against configured trust anchors;
+   do not equate a timestamp string or metadata field with trusted time.
+5. Apply limits and sandboxing to the content and file-handling pipeline even
+   after signature verification succeeds.
+6. Keep the package and cryptographic dependencies updated, and run the
+   project's typecheck, security lint, and complete test suite in CI.

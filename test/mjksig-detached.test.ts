@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MajikKey } from "@majikah/majik-key";
 
-import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
+import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/signature.js";
 
 import { MJKSIG_VERSION } from "../src/core/constants";
 

@@ -7,6 +7,13 @@
  * retries a failed v2 verification as v1.
  */
 import type { MajikKey } from "@majikah/majik-key";
+import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
+import {
+  exceedsUtf8ByteLimit,
+  getOwnDataProperty,
+  isDenseDataArray,
+  isPlainDataRecord,
+} from "./core/security/untrusted-input.js";
 import { MajikSignatureV1 } from "./protocol/v1/handler.js";
 import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 import { MajikSignatureV2 } from "./protocol/v2/handler.js";
@@ -57,10 +64,10 @@ export type SignatureInput =
   | MajikSignatureV2JSON;
 
 function declaredWireVersion(value: unknown): number | undefined {
-  if (typeof value !== "object" || value === null || !("version" in value)) {
-    return undefined;
-  }
-  const version = (value as { version?: unknown }).version;
+  if (MajikSignatureRecordV1.isRecordInstance(value)) return 1;
+  if (MajikSignatureRecordV2.isRecordInstance(value)) return 2;
+  if (!isPlainDataRecord(value)) return undefined;
+  const version = getOwnDataProperty(value, "version");
   return typeof version === "number" ? version : undefined;
 }
 
@@ -79,9 +86,14 @@ function assertSupportedWireVersion(value: unknown): 1 | 2 {
 function isExpectedSignerV2(
   value: ExpectedSignerV2 | MajikSignerPublicKeys,
 ): value is ExpectedSignerV2 {
-  return typeof value === "object" &&
-    value !== null &&
-    Array.isArray((value as ExpectedSignerV2).keys);
+  if (!isPlainDataRecord(value)) return false;
+  const signerId = getOwnDataProperty(value, "signerId");
+  const keys = getOwnDataProperty(value, "keys");
+  return (
+    typeof signerId === "string" &&
+    isDenseDataArray(keys, 32) &&
+    keys.length > 0
+  );
 }
 
 /**
@@ -200,6 +212,20 @@ export class MajikSignature {
 
   /** Parse a record only when it explicitly declares a supported schema version. */
   static fromJSON(input: unknown): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    if (
+      MajikSignatureRecordV1.isRecordInstance(input) ||
+      MajikSignatureRecordV2.isRecordInstance(input)
+    ) {
+      return input;
+    }
+    if (
+      typeof input === "string" &&
+      exceedsUtf8ByteLimit(input, MAX_SIGNATURE_RECORD_JSON_BYTES)
+    ) {
+      throw new RangeError(
+        `Signature JSON exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
+      );
+    }
     const value = typeof input === "string" ? JSON.parse(input) as unknown : input;
     const version = assertSupportedWireVersion(value);
     return version === 2

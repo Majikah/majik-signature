@@ -3,8 +3,8 @@ import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureRecordV1 } from "../src/protocol/v1/majik-signature-v1.js";
-import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
+import { MajikSignatureRecordV1 } from "../src/protocol/v1/signature.js";
+import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 
 import {
   bytesToBase64,

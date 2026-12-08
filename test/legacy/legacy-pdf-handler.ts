@@ -12,7 +12,9 @@
  * separate display-only step and does not affect verification.
  */
 
-import { FormatHandler } from "../../src/core/types";
+import { FormatHandler } from "../../src/core/embed/types";
+
+
 
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46]; // %PDF
 const MAGIC = new TextEncoder().encode("\n%%MajikSig%%\n");

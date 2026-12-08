@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
-import type { FormatHandler } from "../src/core/types";
+
 import {
   assertCanonical,
   prepareDetachedBytes,
@@ -29,6 +29,7 @@ import { Mp3Handler } from "../src/core/embed/handlers/mp3";
 import { OfficeHandler } from "../src/core/embed/handlers/office";
 import { LegacyTextHandler } from "./legacy/legacy-text-handler";
 import { LegacyPdfHandler } from "./legacy/legacy-pdf-handler";
+import { FormatHandler } from "../src/core/embed/types";
 
 const J = '{"v":1,"note":"hello"}';
 type Mut = { name: string; fn: (s: Uint8Array) => Uint8Array };

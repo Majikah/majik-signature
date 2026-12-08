@@ -19,7 +19,7 @@
  * invalid JSON), which means you should strip before parsing JSON.
  */
 
-import { FormatHandler } from "../../src/core/types";
+import { FormatHandler } from "../../src/core/embed/types";
 import {
   concatBytes,
   textDecode,

@@ -42,6 +42,7 @@ import {
 } from "../../core/errors.js";
 import { hashContent, bytesToBase64 } from "../../core/hash/index.js";
 import { MajikSignatureValidator } from "./validator.js";
+import { isPlainDataRecord } from "../../core/security/untrusted-input.js";
 
 /** Count UTF-8 bytes without allocating a second full-size encoded copy. */
 /** Recursively freeze JSON snapshots so getters cannot expose mutable internals. */
@@ -1813,13 +1814,9 @@ export class MajikSignatureEnvelope {
       );
     }
 
-    if (
-      parsed === null ||
-      typeof parsed !== "object" ||
-      Array.isArray(parsed)
-    ) {
+    if (!isPlainDataRecord(parsed)) {
       throw new MajikSignatureSerializationError(
-        "Embedded signature payload must be a JSON object",
+        "Embedded signature payload must be a plain data object without accessors",
       );
     }
 

@@ -27,6 +27,8 @@ import {
   slh_dsa_shake_256f,
 } from "@noble/post-quantum/slh-dsa.js";
 import { falcon512, falcon1024 } from "@noble/post-quantum/falcon.js";
+import { MAX_ALGORITHM_ID_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD } from "../constants.js";
+import { isDenseDataArray } from "../security/untrusted-input.js";
 import {
   KEY_ALGORITHMS,
   KeyId,
@@ -214,10 +216,20 @@ export class SignatureHandlerRegistry {
     if (!Array.isArray(keyIds) || keyIds.length === 0) {
       throw new TypeError("At least one signature algorithm must be selected");
     }
+    if (!isDenseDataArray(keyIds, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)) {
+      throw new TypeError(
+        `Signature algorithms must be a dense array with at most ${MAX_SIGNATURE_ALGORITHMS_PER_RECORD} entries`,
+      );
+    }
     const seen = new Set<string>();
     const handlers: SignatureHandler[] = [];
     for (const keyId of keyIds) {
-      if (typeof keyId !== "string" || seen.has(keyId)) {
+      if (
+        typeof keyId !== "string" ||
+        keyId.length === 0 ||
+        keyId.length > MAX_ALGORITHM_ID_CHARS ||
+        seen.has(keyId)
+      ) {
         throw new TypeError(
           `Signature algorithms must be unique strings; invalid or duplicate id: ${String(keyId)}`,
         );

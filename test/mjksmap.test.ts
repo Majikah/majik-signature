@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 import { MajikKey } from "@majikah/majik-key";
 
-import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
+import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/signature.js";
 
 import {
   MJKSMAP_MAGIC,
