@@ -156,6 +156,29 @@ describe("V2 protocol compatibility and hardening", () => {
       },
       issuerKey.fingerprint,
     );
+    const slhIssuerPolicy = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "open" },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms,
+        },
+      },
+      slhKey.fingerprint,
+    );
+    const slhIssuerSignature = await MajikSignature.v2.sign({
+      content,
+      key: slhKey,
+      options: {
+        algorithms: [KeyId.SLH_DSA_SHAKE_128F],
+        policyHash: slhIssuerPolicy.createPolicyHash([KeyId.ED25519]),
+        timestamp: STAMP,
+      },
+    });
+    expect(() => slhIssuerPolicy.withSignature(slhIssuerSignature)).toThrow(
+      /outside policy\\.algorithms\\.allowedAlgorithms/i,
+    );
+
     const policyHash = unsigned.createPolicyHash([KeyId.ED25519]);
     const issuer = await MajikSignature.v2.sign({
       content,
