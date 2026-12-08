@@ -302,16 +302,20 @@ describe("V2 protocol compatibility and hardening", () => {
     expect(legacyEnvelope.version).toBe(1);
     expect(legacyEnvelope.signatures.length).toBeGreaterThan(0);
 
-    const firstLegacyRecord = MajikSignatureRecordV1.fromJSON(
-      legacyEnvelope.signatures[0],
+    const legacyVerification = await Promise.all(
+      legacyEnvelope.signatures.map((entry) => {
+        const record = MajikSignatureRecordV1.fromJSON(entry);
+        return MajikSignature.v1.verifyFileDetached({
+          file,
+          envelope: legacyEnvelope,
+          keyOrPublicKeys: record.extractPublicKeys(),
+          options: { expectedSignerId: record.signerId },
+        });
+      }),
     );
-    const legacyVerification = await MajikSignature.v1.verifyFileDetached({
-      file,
-      envelope: legacyEnvelope,
-      keyOrPublicKeys: firstLegacyRecord.extractPublicKeys(),
-    });
-    expect(legacyVerification.length).toBeGreaterThan(0);
-    expect(legacyVerification.every((entry) => entry.valid)).toBe(true);
+    const legacyResults = legacyVerification.flat();
+    expect(legacyResults.length).toBe(legacyEnvelope.signatures.length);
+    expect(legacyResults.every((entry) => entry.valid)).toBe(true);
 
     const migratedEnvelope = MajikSignatureEnvelopeV2.fromLegacyJSON(
       legacyEnvelope.toJSON(),
