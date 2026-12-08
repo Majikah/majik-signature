@@ -39,6 +39,7 @@ import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 
 import {
   MAX_TSA_FIELD_CHARS,
+  MAX_TIMESTAMP_CHARS,
   MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
   MAX_TSA_SIGNATURE_NESTING,
 } from "../../core/constants.js";
@@ -177,6 +178,7 @@ function validIsoTimestamp(
 ): asserts value is string {
   if (
     typeof value !== "string" ||
+    value.length > MAX_TIMESTAMP_CHARS ||
     !Number.isFinite(Date.parse(value)) ||
     new Date(Date.parse(value)).toISOString() !== value
   ) {
@@ -1285,6 +1287,12 @@ export class MajikSignatureRecordV2 {
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
+    if (input instanceof MajikSignatureRecordV2) {
+      if (depth > MAX_TSA_SIGNATURE_NESTING) {
+        throw new TypeError("TSA signature nesting exceeds the supported maximum");
+      }
+      return input;
+    }
     if (
       !Number.isSafeInteger(depth) ||
       depth < 0 ||
@@ -1351,6 +1359,15 @@ export class MajikSignatureRecordV2 {
     if (keys.length === 0 || keys.length !== signatures.length) {
       throw new TypeError(
         "V2 keys and signatures must be non-empty and have matching lengths",
+      );
+    }
+
+    if (
+      keys.some((entry) => !isRecord(entry)) ||
+      signatures.some((entry) => !isRecord(entry))
+    ) {
+      throw new TypeError(
+        "V2 key and signature entries must be plain data objects without accessors",
       );
     }
 
