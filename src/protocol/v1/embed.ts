@@ -1800,6 +1800,11 @@ export class MajikSignatureEmbedV1 {
     );
   }
 
+  /**
+   * Verify a detached V1 revision chain against the supplied final file and
+   * envelope. Every historical revision must be supplied or resolved by the
+   * configured workflow; the result reports the latest and historical checks.
+   */
   static async verifyDetachedChain(
     file: FileLike,
     envelopeInput: EnvelopeInput,
@@ -1838,6 +1843,7 @@ export class MajikSignatureEmbedV1 {
     };
   }
 
+  /** Match normalized supplied revision bytes to the envelope's V1 history and validate each chain link. */
   private static async _checkRevisionSet(
     envelope: MajikSignatureEnvelope,
     normalized: { stripped: Uint8Array; contentHash: string }[],
@@ -2291,6 +2297,7 @@ export class MajikSignatureEmbedV1 {
   // ── Private helpers ───────────────────────────────────────────────────────
 
   // ── Private: detached counterpart to _readAndVerifyPriorEnvelope ─────────────
+  /** Read a prior detached file/envelope pair and verify its signatures and revision-chain integrity before extension. */
   private static async _readAndVerifyPriorDetached(
     priorFile: FileLike,
     envelopeInput: EnvelopeInput,

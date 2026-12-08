@@ -346,7 +346,6 @@ type InternalChainAnchor = {
   status: "pending" | "confirmed" | "finalized" | "failed";
 };
 
-/** Result of recomputing a V2 envelope seal; does not verify individual signatures. */
 export interface SealVerificationV2 {
   valid: boolean;
   sealedBy?: MajikKeyFingerprint;
@@ -695,14 +694,13 @@ function fileVersionFromCBOR(value: unknown, index: number): FileVersionV2 {
   };
 }
 
-/** Private construction capability; use empty() or validated parsers to create envelopes. */
+/**
+ * Runtime v2 multi-signature envelope. The aggregate algorithm list is derived,
+ * all digest fields are MajikHash instances, and a v2 seal commits to complete
+ * signer records plus revision history.
+ */
 const V2_ENVELOPE_CONSTRUCTION_TOKEN = Symbol("V2 envelope construction");
 
-/**
- * Immutable V2 multi-signature envelope. The aggregate algorithm list is derived,
- * digest fields use MajikHash values, and the optional seal commits to signer
- * records and revision history. Parsing does not establish signer trust.
- */
 export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatureRecordV2> {
   readonly #version = 2 as const;
   readonly #signatures: readonly MajikSignatureRecordV2[];
@@ -742,11 +740,9 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     Object.freeze(this);
   }
 
-  /** Logical schema version represented by this envelope. */
   get version(): 2 {
     return this.#version;
   }
-  /** Immutable signer records in envelope order. */
   get signatures(): readonly MajikSignatureRecordV2[] {
     return this.#signatures;
   }
@@ -787,7 +783,6 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     );
   }
 
-  /** Return the normalized issuer policy, or undefined when no policy is configured. */
   get policy(): EnvelopePolicyDataV2 | undefined {
     return this.#policy ? canonicalEnvelopePolicy(this.#policy) : undefined;
   }
@@ -817,7 +812,6 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     );
   }
 
-  /** Return the immutable seal metadata, if the envelope has been sealed. */
   get seal():
     | Readonly<{
         hash: MajikHash;
@@ -829,17 +823,14 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return this.#seal;
   }
 
-  /** Return registered external chain-anchor evidence in insertion order. */
   get chainAnchors(): readonly Readonly<InternalChainAnchor>[] {
     return this.#chainAnchors;
   }
 
-  /** Return immutable file-revision entries associated with this envelope. */
   get fileVersions(): readonly Readonly<InternalFileVersion>[] {
     return this.#fileVersions;
   }
 
-  /** Whether an envelope seal is present; this does not report whether the seal verifies. */
   get isSealed(): boolean {
     return this.#seal !== undefined;
   }
@@ -859,7 +850,6 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     );
   }
 
-  /** Create an empty immutable V2 envelope with no signer records or policy. */
   static empty(): MajikSignatureEnvelopeV2 {
     return new MajikSignatureEnvelopeV2(
       { signatures: [] },
@@ -1572,6 +1562,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     });
   }
 
+  /** Return a detached JSON snapshot with canonical digest values and derived algorithm list. */
   toJSON(): MultiSigEnvelopeV2JSON {
     return {
       version: 2,
@@ -1590,6 +1581,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     };
   }
 
+  /** Serialize the complete V2 envelope to its standard CBOR representation. */
   toCBOR(): Uint8Array {
     const json = this.toJSON();
     const cbor = {
@@ -1624,7 +1616,6 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return encodeCBOR(cbor);
   }
 
-  /** Decode and structurally validate a V2 envelope from CBOR bytes. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureEnvelopeV2 {
     const value = decodeCBOR(input);
     if (
