@@ -21,6 +21,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return isPlainDataRecord(value);
 }
 
+function assertExactKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  field: string,
+): void {
+  const allowedSet = new Set(allowed);
+  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
+  if (unexpected.length > 0) {
+    throw new MajikSignatureValidationError(
+      `${field} contains unsupported field(s): ${unexpected.join(", ")}`,
+      field,
+    );
+  }
+}
+
 function bytesFromHex(value: unknown, expectedBytes: number, field: string, canonicalLowercase: boolean): Uint8Array {
   if (typeof value !== "string" ||
       value.length !== expectedBytes * 2 ||
@@ -137,6 +152,7 @@ export class HashValidator {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash JSON must be an object");
     }
+    assertExactKeys(input, ["alg", "hash"], "Hash JSON");
     const handler = this.getHandler(input.alg);
     return {
       alg: handler.id,
@@ -154,6 +170,7 @@ export class HashValidator {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash CBOR value must be a map");
     }
+    assertExactKeys(input, ["alg", "hash"], "Hash CBOR");
     this.validateBytes(input.hash, input.alg);
     const handler = this.getHandler(input.alg);
     return { alg: handler.id, bytes: Uint8Array.from(input.hash as Uint8Array) };
