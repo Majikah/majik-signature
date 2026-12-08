@@ -30,8 +30,8 @@ import { MajikKey } from "@majikah/majik-key";
 import type { KeyId } from "@majikah/majik-key";
 
 import { MajikSignatureRecordV1 as MajikSignature } from "../protocol/v1/majik-signature-v1.js";
-import { MajikSignatureV2 } from "../protocol/v2/majik-signature-v2.js";
-import type { MajikSignatureV2 as MajikSignatureV2Record } from "../protocol/v2/majik-signature-v2.js";
+import { MajikSignatureV2 } from "../protocol/v2/handler.js";
+import type { MajikSignatureRecordV2 as MajikSignatureV2Record } from "../protocol/v2/majik-signature-v2.js";
 import { MajikSignatureEmbedV2 } from "../protocol/v2/majik-embed-v2.js";
 import { MajikSignatureMapV2 } from "../protocol/v2/mjksmap-v2.js";
 import type { MajikTimestampV2 } from "../protocol/v2/types.js";

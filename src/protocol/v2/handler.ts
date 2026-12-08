@@ -39,7 +39,7 @@ import type {
   VerifyOptionsV2,
   VerificationResultV2,
 } from "./majik-signature-v2.js";
-import type { FileLike } from "../v1/types.js";
+import type { FileLike, MajikTimestamp } from "../v1/types.js";
 
 type V2StreamSignOptions = SignOptionsV2 & { streaming?: StreamingHashOptions };
 type V2StreamVerifyOptions = VerifyOptionsV2 & { streaming?: StreamingHashOptions };

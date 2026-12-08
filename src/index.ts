@@ -10,7 +10,8 @@ export type { ProtocolHandler, ProtocolVersion } from "./protocol/protocol-handl
 export { MajikSignature } from "./majik-signature.js";
 
 // Explicit protocol namespaces and legacy class.
-export { MajikSignatureV1 } from "./protocol/v1/majik-signature-v1.js";
+export { MajikSignatureV1 } from "./protocol/v1/handler.js";
+export { MajikSignatureRecordV1 } from "./protocol/v1/majik-signature-v1.js";
 export * as V1 from "./protocol/v1/index.js";
 export * as V2 from "./protocol/v2/index.js";
 export * as Experimental from "./experimental/index.js";
@@ -19,7 +20,8 @@ export * as Experimental from "./experimental/index.js";
 /** Public signature, envelope, batch, and verification data contracts. */
 export type * from "./core/types.js";
 export type * from "./protocol/v2/types.js";
-export { MajikSignatureV2 } from "./protocol/v2/majik-signature-v2.js";
+export { MajikSignatureV2 } from "./protocol/v2/handler.js";
+export { MajikSignatureRecordV2 } from "./protocol/v2/majik-signature-v2.js";
 export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 export { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
 export type { SealVerificationV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
