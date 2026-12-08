@@ -158,17 +158,29 @@ describe("MajikSignatureEnvelopeV2", () => {
     )).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
   });
 
-  it("rejects an allowlist that omits its recorded issuer", () => {
-    const envelope = MajikSignatureEnvelopeV2.empty().withAllowlist(
-      [expectedSigner(key)],
+  it("rejects a unified signer policy that omits its recorded issuer", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(key)],
+        },
+        algorithms: { mode: "issuer" },
+      },
       key.fingerprint,
     );
     const tampered = envelope.toJSON();
-    tampered.allowlist = [expectedSigner(secondKey)];
-    expect(tampered.allowlistSignerId).toBe(key.fingerprint);
-    expect(tampered.allowlist?.[0].signerId).toBe(secondKey.fingerprint);
+    tampered.policy = {
+      ...tampered.policy!,
+      signers: {
+        mode: "allowlist",
+        allowedSigners: [expectedSigner(secondKey)],
+      },
+    };
+    expect(tampered.policy?.issuerSignerId).toBe(key.fingerprint);
+    expect(tampered.policy?.signers.mode).toBe("allowlist");
     expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
-      .toThrow(/allowlist must include its issuer/i);
+      .toThrow(/policy signer allowlist must include its issuer/i);
   });
 
   it("seals the complete signer records and content hashes using MajikHash", async () => {
