@@ -19,6 +19,9 @@ import type {
   FileLike,
   MajikSignatureJSON,
   MajikSignerPublicKeys,
+  SessionFileSignOptions,
+  SessionFileVerifyOptions,
+  SessionFileVerificationResult,
   MajikTimestamp,
   MajikTSARequest,
   SignOptions,
@@ -76,6 +79,7 @@ type V1Contract = ProtocolHandler<
   V1StreamVerifyOptions,
   VerificationResult,
   V1FileSignOptions,
+  V1DetachedSignOptions,
   V1FileSignResult,
   V1FileDetachedSignResult,
   VerificationResult[],
@@ -120,7 +124,10 @@ export class MajikSignatureV1 implements V1Contract {
     return MajikSignatureRecordV1.fromJSON(input as MajikSignatureJSON | string);
   }
 
-  expectedSignerFromKey(key: MajikKey): ExpectedSigner {
+  expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): ExpectedSigner {
+    if (algorithms && algorithms.length > 0) {
+      throw new TypeError("The fixed v1 protocol does not accept a configurable signature algorithm set");
+    }
     return MajikSignatureRecordV1.expectedSignerFromKey(key);
   }
 
@@ -154,6 +161,22 @@ export class MajikSignatureV1 implements V1Contract {
 
   sealFile(file: FileLike, sealer: MajikKey, options?: V1SealOptions): Promise<V1SealResult> {
     return MajikSignatureRecordV1.seal(file, sealer, options);
+  }
+
+  signSessionFile(
+    file: FileLike,
+    key: MajikKey,
+    options: SessionFileSignOptions,
+  ) {
+    return MajikSignatureRecordV1.signSessionFile(file, key, options);
+  }
+
+  verifySessionFile(
+    file: FileLike,
+    envelope: EnvelopeInput,
+    options: SessionFileVerifyOptions,
+  ): Promise<SessionFileVerificationResult> {
+    return MajikSignatureRecordV1.verifySessionFile(file, envelope, options);
   }
 
   signTSA(
