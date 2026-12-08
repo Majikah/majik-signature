@@ -157,6 +157,7 @@ export class MajikSignature {
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2,
   ): Promise<VerificationResultV2>;
+  /** Verify a legacy V1 record synchronously using caller-supplied public signer keys. */
   static verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
@@ -204,6 +205,7 @@ export class MajikSignature {
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2 & { streaming?: StreamingHashOptions },
   ): Promise<VerificationResultV2>;
+  /** Verify a legacy V1 record from a streaming content source. */
   static verifyStream(
     source: StreamingByteSource,
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
@@ -290,6 +292,7 @@ export class MajikSignature {
     compact: MajikSignatureCompactV2JSON,
     expectedSigner: ExpectedSignerV2,
   ): MajikSignatureRecordV2;
+  /** Rehydrate a legacy V1 compact signature using the public keys resolved by the caller. */
   static fromCompact(
     compact: MajikSignatureCompactJSON,
     publicKeys: Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
@@ -327,6 +330,7 @@ export class MajikSignature {
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2,
   ): Promise<VerificationResultV2>;
+  /** Verify a legacy V1 compact signature using caller-supplied public signer keys. */
   static verifyCompact(
     content: Uint8Array | string,
     compact: MajikSignatureCompactJSON,

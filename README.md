@@ -885,6 +885,8 @@ Migration and inspection are structural operations. They do not establish signer
 | `@majikah/majik-signature/v2` | Explicit current v2 protocol API. |
 | `@majikah/majik-signature/utils` | Migration, artifact inspection, and MJKSMAP builder helpers. |
 | `@majikah/majik-signature/cbor` | Low-level CBOR serialization helpers. |
+| `@majikah/majik-signature/protocol-handler` | Generic, version-aware protocol handler contract types. |
+| `@majikah/majik-signature/envelope-handler` | Generic versioned envelope handler contract types. |
 | `@majikah/majik-signature/cli` | Command-line entry point. |
 | `@majikah/majik-signature/experimental` and `/experimental/stamp` | Experimental APIs; not covered by the stable protocol contract. |
 

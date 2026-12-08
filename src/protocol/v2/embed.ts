@@ -142,10 +142,12 @@ export type EnvelopeInputV2 =
   | Uint8Array
   | ArrayBuffer;
 
+/** Return the requested signature profile or the package's default V2 algorithm set. */
 function selectedIds(algorithms?: readonly string[]): readonly string[] {
   return algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
 }
 
+/** Lightweight discriminator for V2 envelope JSON; full validation is performed by fromJSON(). */
 function isV2EnvelopeJSON(value: unknown): value is MultiSigEnvelopeV2JSON {
   return (
     typeof value === "object" &&
@@ -156,6 +158,7 @@ function isV2EnvelopeJSON(value: unknown): value is MultiSigEnvelopeV2JSON {
   );
 }
 
+/** Resolve an envelope model, JSON object, or MJKSIG container to a validated V2 runtime instance. */
 async function resolveEnvelope(
   input: EnvelopeInputV2,
 ): Promise<MajikSignatureEnvelopeV2> {
@@ -170,6 +173,7 @@ async function resolveEnvelope(
   );
 }
 
+/** Normalize file input, determine its MIME type, and select the configured format handler. */
 async function prepare(
   file: FileLike,
   options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -183,6 +187,7 @@ async function prepare(
   return { bytes, mimeType, handler };
 }
 
+/** Extract an embedded envelope; return an empty V2 envelope when no payload is present. */
 async function readEnvelope(
   handler: FormatHandler,
   bytes: Uint8Array,
@@ -193,6 +198,7 @@ async function readEnvelope(
     : MajikSignatureEnvelopeV2.empty();
 }
 
+/** Validate or derive the next V2 file revision against the prior chain and actual content digest. */
 function buildVersionEntry(
   contentHash: MajikHash,
   timestamp: string,
@@ -258,6 +264,7 @@ function buildVersionEntry(
   };
 }
 
+/** Index caller-provided expected signers by fingerprint and reject duplicate identities. */
 function expectedSignerMap(
   signers: readonly ExpectedSignerV2[] | undefined,
 ): ReadonlyMap<string, ExpectedSignerV2> | undefined {
@@ -282,6 +289,7 @@ function expectedSignerMap(
  * new signature records back to the fixed-field v1 schema.
  */
 export class MajikSignatureEmbedV2 {
+  /** Static-only utility class; use its operations or the explicit v1/v2 handlers. */
   private constructor() {}
 
   /** Build a V2 allowlist identity from registered signature IDs on a MajikKey. */
@@ -564,6 +572,7 @@ export class MajikSignatureEmbedV2 {
     );
   }
 
+  /** Verify detached file bytes against every envelope signature and applicable policy/integrity checks. */
   private static async verifyDetachedBytes(
     originalBytes: Uint8Array,
     envelope: MajikSignatureEnvelopeV2,
