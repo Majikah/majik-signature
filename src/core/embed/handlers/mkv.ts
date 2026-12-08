@@ -27,6 +27,7 @@ export class MkvHandler implements FormatHandler {
     "audio/x-matroska",
   ] as const;
 
+  /** Detect Matroska/WebM input by supported MIME type or EBML document marker. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (this.supportedMimeTypes.includes(mimeType as any)) return true;
     return (
@@ -38,16 +39,19 @@ export class MkvHandler implements FormatHandler {
     );
   }
 
+  /** Append the signature JSON trailer after removing any existing Majik trailer. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
     return appendTrailer(clean, signatureJson);
   }
 
+  /** Read the signature JSON from the file trailer, or return null when absent. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     const result = extractTrailer(bytes);
     return result ? result.signatureJson : null;
   }
 
+  /** Return the original Matroska/WebM bytes without a recognized Majik trailer. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     const result = extractTrailer(bytes);
     return result ? result.original : bytes;

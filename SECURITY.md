@@ -121,6 +121,12 @@ The library supports streaming hashing and large-file workflows. Applications
 must still apply workload-specific limits to file sizes, stream duration,
 concurrency, memory use, decompression, and downstream processors.
 
+### Manifest integrity and migration
+
+A MJKSMAP v2 root hash is an unkeyed SHA3-512 commitment to the canonical manifest payload. It can detect a change when compared with a previously trusted or retained hash, but it does not authenticate a manifest if an attacker can replace both the manifest and its hash. It is not a signature, identity proof, or authorization decision. Applications must verify each nested signature envelope against independently trusted signer keys and apply their own policy to manifest paths and file resolution. A matching content digest does not by itself establish that a path or filename is authoritative.
+
+The migration helpers convert supported V1 records, envelopes, and containers into the current V2 representation. They preserve historical signed-payload semantics where required; they do not re-sign old content or establish signer trust. The artifact-inspection helper can report header support or structural validity, but neither mode performs signer authorization or establishes cryptographic authenticity. Applications must perform normal verification after migration or inspection.
+
 ## Cryptographic implementation and agility
 
 Majik Signature uses algorithm definitions and identifiers provided by Majik

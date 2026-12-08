@@ -36,6 +36,7 @@ import {
   MJKSMAP_JSON_VERSION,
 } from "../../core/constants.js";
 
+/** One manifest record binding a normalized file path and digest to its signature envelope. */
 export interface MjksMapEntryV2 {
   path: string;
   contentHash: HashEntry;
@@ -45,9 +46,9 @@ export interface MjksMapEntryV2 {
 }
 
 /**
- * Canonical payload committed by a schema-v2 MJKSMAP integrity hash.
- * The count is derived and must equal entries.length; the hash field itself
- * is deliberately excluded from this preimage.
+ * Canonical payload committed by the schema-v2 MJKSMAP integrity hash.
+ * The count must equal entries.length; the hash field itself is deliberately
+ * excluded from this preimage.
  */
 export interface MjksMapV2HashPayload {
   version: 2;
@@ -56,6 +57,7 @@ export interface MjksMapV2HashPayload {
   count: number;
 }
 
+/** JSON representation of a schema-v2 MJKSMAP manifest. */
 export interface MjksMapV2JSON {
   version: 2;
   createdAt: string;
@@ -63,9 +65,10 @@ export interface MjksMapV2JSON {
   hash: MajikHashJSON;
 }
 
-/** Read-only input compatibility for schema-v2 maps written before hash support. */
+/** Read-only V2 manifest input without a supplied root hash; parsing derives it. */
 export type MjksMapV2LegacyJSON = Omit<MjksMapV2JSON, "hash">;
 
+/** Result returned when resolving a path or content digest against the manifest. */
 export interface MjksMapV2FindResult {
   found: boolean;
   entry?: MjksMapEntryV2;
@@ -271,6 +274,7 @@ export class MajikSignatureMapV2 {
   readonly #byPath: ReadonlyMap<string, MjksMapEntryV2>;
   readonly #byHash: ReadonlyMap<string, readonly MjksMapEntryV2[]>;
 
+  /** Construct only from normalized and validated manifest data. */
   private constructor(data: MjksMapV2LegacyJSON & { hash?: MajikHashJSON }) {
     const serialized = JSON.stringify(data);
     if (
@@ -332,15 +336,19 @@ export class MajikSignatureMapV2 {
     Object.freeze(this);
   }
 
+  /** Logical manifest schema version. */
   get version(): 2 {
     return this.#version;
   }
+  /** ISO 8601 creation time retained by this manifest. */
   get createdAt(): string {
     return this.#createdAt;
   }
+  /** Immutable entries in canonical manifest order. */
   get entries(): readonly MjksMapEntryV2[] {
     return Object.freeze(this.#entries.map(copyEntry));
   }
+  /** Number of entries in the manifest. */
   get size(): number {
     return this.#entries.length;
   }
@@ -353,6 +361,7 @@ export class MajikSignatureMapV2 {
     return this.#hash;
   }
 
+  /** Create an empty manifest with the supplied timestamp or the current time. */
   static empty(
     createdAt: string = new Date().toISOString(),
   ): MajikSignatureMapV2 {
@@ -360,6 +369,7 @@ export class MajikSignatureMapV2 {
     return new MajikSignatureMapV2({ version: 2, createdAt, entries: [] });
   }
 
+  /** Parse a JSON object/string as a V2 manifest and validate its root commitment. */
   static fromJSON(
     input: MjksMapV2JSON | MjksMapV2LegacyJSON | string,
   ): MajikSignatureMapV2 {
@@ -424,6 +434,7 @@ export class MajikSignatureMapV2 {
     });
   }
 
+  /** Parse a V1 or V2 manifest model/container and normalize it to the V2 runtime model. */
   static async from(
     input:
       | MajikSignatureMapV2
@@ -461,6 +472,7 @@ export class MajikSignatureMapV2 {
     });
   }
 
+  /** Return a new manifest with the normalized path removed; the current instance is unchanged. */
   withoutPath(path: string): MajikSignatureMapV2 {
     const normalized = validatePath(path);
     return MajikSignatureMapV2.fromJSON({
@@ -470,12 +482,14 @@ export class MajikSignatureMapV2 {
     });
   }
 
+  /** Resolve one entry by its normalized path, returning undefined when not present. */
   getByPath(path: string): MjksMapEntryV2 | undefined {
     const normalized = validatePath(path);
     const entry = this.#byPath.get(normalized);
     return entry ? copyEntry(entry) : undefined;
   }
 
+  /** Return every entry whose algorithm-tagged content digest equals the supplied hash. */
   findByHash(hash: MajikHash | MajikHashJSON): readonly MjksMapEntryV2[] {
     const normalized =
       hash instanceof MajikHash
@@ -498,11 +512,13 @@ export class MajikSignatureMapV2 {
     };
   }
 
+  /** Revalidate all entries and the canonical manifest root commitment. */
   validate(): void {
     // Re-run every boundary check against detached JSON copies.
     MajikSignatureMapV2.fromJSON(this.toJSON());
   }
 
+  /** Return a detached JSON snapshot of the V2 manifest. */
   toJSON(): MjksMapV2JSON {
     return {
       version: 2,
@@ -512,7 +528,7 @@ export class MajikSignatureMapV2 {
     };
   }
 
-  /** Write a schema-v2 manifest in the standard MJKSMAP v2 CBOR container. */
+  /** Serialize the schema-v2 manifest in the standard CBOR MJKSMAP container. */
   toMJKSMAPBytes(): Uint8Array {
     const payload = encodeCBOR({
       version: 2,
@@ -538,13 +554,14 @@ export class MajikSignatureMapV2 {
     return output;
   }
 
+  /** Return a Blob containing the V2 CBOR MJKSMAP container. */
   toMJKSMAP(): Blob {
     const bytes = this.toMJKSMAPBytes();
     const owned = Uint8Array.from(bytes).buffer as ArrayBuffer;
     return new Blob([owned], { type: MJKSMAP_MEDIA_TYPE });
   }
 
-  /** Parse JSON-v1 or CBOR-v2 MJKSMAP containers and normalize all maps to v2. */
+  /** Parse a JSON-V1 or CBOR-V2 MJKSMAP container and normalize it to a V2 manifest. */
   static async fromMJKSMAP(
     input: Blob | Uint8Array,
   ): Promise<MajikSignatureMapV2> {

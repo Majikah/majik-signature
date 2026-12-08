@@ -12,12 +12,15 @@ import { MajikSignatureMapV2 } from "../protocol/v2/mjksmap.js";
 import type { MjksMapEntryV2 } from "../protocol/v2/mjksmap.js";
 import type { MultiSigEnvelopeV2JSON } from "../protocol/v2/types.js";
 
+/** Text or streaming byte source used to compute a manifest entry's content digest. */
 export type MjksMapContentSource = string | StreamingByteSource;
+/** Streaming controls accepted by the entry builder; the digest algorithm and total length are derived. */
 export type MjksMapEntryHashOptions = Omit<
   StreamingHashOptions,
   "algorithm" | "totalBytes"
 >;
 
+/** Inputs required to build and verify a single V2 manifest entry. */
 export interface CreateMjksMapEntryV2Input {
   path: string;
   content: MjksMapContentSource;
@@ -30,6 +33,7 @@ export interface CreateMjksMapEntryV2Input {
   hashOptions?: MjksMapEntryHashOptions;
 }
 
+/** Inputs for constructing an immutable V2 manifest from validated entries. */
 export interface CreateMjksMapV2Input {
   entries: readonly MjksMapEntryV2[];
   createdAt?: string;
@@ -43,12 +47,12 @@ function getKnownByteLength(source: StreamingByteSource): number | undefined {
 }
 
 /**
- * Create a validated V2 map entry from original content and its envelope.
- *
- * The hash algorithm is inferred from the first signer record. Every signer
- * must commit to the same digest, and the computed content digest must match
- * it. Blob, ReadableStream, and AsyncIterable sources use the shared bounded-
- * memory hasher; the helper does not buffer a full large file.
+ * Build a validated V2 manifest entry by hashing the original content and
+ * matching the result against every signer record in the supplied envelope.
+ * The hash algorithm is inferred from the envelope's first signer record, and
+ * all signer records must commit to the same digest. Blob, ReadableStream, and
+ * AsyncIterable sources use the bounded-memory hasher without buffering the
+ * complete file; optional stream controls are forwarded to that hasher.
  */
 export async function createMjksMapEntryV2(
   input: CreateMjksMapEntryV2Input,
@@ -125,9 +129,9 @@ export async function createMjksMapEntryV2(
 }
 
 /**
- * Build an immutable manifest. The V2 model performs path normalization,
- * duplicate detection, envelope validation, and canonical SHA3-512 hash
- * derivation. Callers cannot supply or override the root hash.
+ * Build an immutable V2 manifest. The model normalizes paths, detects
+ * duplicates, validates envelopes, and derives the canonical SHA3-512 root
+ * hash; callers cannot supply or override that root hash.
  */
 export function createMjksMapV2(
   input: CreateMjksMapV2Input,

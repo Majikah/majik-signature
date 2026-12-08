@@ -46,7 +46,6 @@ import { hashContent, bytesToBase64 } from "../../core/hash/index.js";
 import { MajikSignatureValidator } from "./validator.js";
 import { isPlainDataRecord } from "../../core/security/untrusted-input.js";
 
-/** Count UTF-8 bytes without allocating a second full-size encoded copy. */
 /** Recursively freeze JSON snapshots so getters cannot expose mutable internals. */
 function deepFreezeJson<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -60,6 +59,7 @@ function deepFreezeJson<T>(value: T): T {
   return value;
 }
 
+/** Check UTF-8 byte length against a maximum without allocating an encoded copy. */
 function exceedsUtf8ByteLimit(value: string, maxBytes: number): boolean {
   let bytes = 0;
   for (let i = 0; i < value.length; i++) {
@@ -236,6 +236,7 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   private readonly _chainAnchors?: readonly MajikChainAnchor[];
   private readonly _fileVersions?: readonly FileVersion[];
 
+  /** Construct only from validated envelope data; callers must use empty() or a parser. */
   private constructor(data: MajikSignatureEnvelopeJSON) {
     let serialized: string;
     try {
@@ -488,7 +489,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     });
   }
 
-  /** Structural chain-linkage check — does not touch any signature. */
   /**
    * Check structural linkage of the local `fileVersions` chain.
    *
@@ -574,10 +574,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * True when the envelope has an allowlist naming more than one signer.
-   * False for unsigned, open-signing, or single-signer files.
-   */
-  /**
    * Determine whether the envelope represents restricted multi-party signing.
    *
    * @returns `true` when an allowlist exists with more than one expected
@@ -619,7 +615,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     return this._signatures.find((s) => s.signerId === signerId);
   }
 
-  /** Fingerprint match only — does not verify key material. Use for quick checks. */
   /**
    * Check whether a key or fingerprint matches the recorded allowlist issuer.
    *
@@ -642,15 +637,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
 
   // ── Allowlist enforcement ────────────────────────────────────────────────────
 
-  /**
-   * Check whether a MajikKey is permitted to sign, per the allowlist alone
-   * (does not account for seal status or issuer bypass — use assertCanSign()
-   * or canSign() for the full three-field, seal-aware check).
-   *
-   * All three fields must match: signerId (fingerprint), edPublicKey, mlDsaPublicKey.
-   * Prevents a signer from spoofing allowlist membership with a different key
-   * that happens to share a fingerprint.
-   */
   /**
    * Check allowlist membership for a signing key.
    *
@@ -685,13 +671,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Full signing-eligibility gate: sealed check + issuer bypass + allowlist check.
-   * Throws MajikSignatureError (sealed) or MajikSignatureAllowlistError (not permitted).
-   *
-   * This is the single source of truth for "may this key sign this envelope" —
-   * previously duplicated across signAndEmbed() and signDetached() in majik-embed.ts.
-   */
-  /**
    * Enforce the complete signing-permission policy for this envelope.
    *
    * @param key Key attempting to add a signature.
@@ -725,7 +704,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     }
   }
 
-  /** Non-throwing counterpart of assertCanSign(), for UI-facing checks. */
   /**
    * Check signing eligibility without throwing.
    *
@@ -770,7 +748,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     return bytesToBase64(hashContent(JSON.stringify(sorted)));
   }
 
-  /** SHA-256 hash of this envelope's own allowlist, or undefined if none is set. */
   /**
    * Compute the current envelope allowlist's integrity hash.
    *
@@ -787,16 +764,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
       : undefined;
   }
 
-  /**
-   * Resolve the allowlistHash a given signer's canonical payload should include —
-   * present when establishing a new allowlist (first signer + expectedSigners
-   * provided), or when the issuer is re-signing an already-established allowlist
-   * (keeps it present in their payload so the integrity check keeps passing).
-   * Undefined in every other case.
-   *
-   * Consolidates logic previously duplicated between signAndEmbed() and
-   * signDetached() in majik-embed.ts.
-   */
   /**
    * Resolve the allowlist commitment that should be bound to a signer's
    * canonical signing payload.
@@ -828,11 +795,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     return undefined;
   }
 
-  /**
-   * Verify that the allowlist establisher's stored allowlistHash still matches
-   * the current allowlist — catches post-hoc tampering with the allowlist array.
-   * Returns { valid: true } trivially when there is no allowlist.
-   */
   /**
    * Check that the current allowlist still matches the commitment recorded
    * by the allowlist establisher's signature.
@@ -870,11 +832,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   // ── Builders (immutable — each returns a new instance) ──────────────────────
 
   /**
-   * Upsert a signature by signerId. Replaces an existing entry (re-sign) or
-   * appends a new one. Refuses on a sealed envelope — sealing is meant to be
-   * a hard lock, so this is enforced here rather than left to callers.
-   */
-  /**
    * @deprecated Use `MajikSignatureEnvelopeV2.withSignature()` for new records.
    * Return a new envelope containing the supplied signer signature.
    *
@@ -906,11 +863,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     });
   }
 
-  /**
-   * Establish the allowlist. Only permitted once, on an envelope with no
-   * existing allowlist and no prior signatures (i.e. by the very first signer) —
-   * enforced here rather than silently ignored, so misuse fails loudly.
-   */
   /**
    * Return a new envelope with its signing allowlist established.
    *
@@ -968,11 +920,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Seal the envelope, preventing any further signatures. Only the issuer may
-   * seal when an allowlist is present; open-signing envelopes may be sealed
-   * by whoever calls this (matches existing seal() behavior in majik-embed.ts).
-   */
-  /**
    * Return a new legacy v1 envelope with a cryptographic seal commitment.
    *
    * @deprecated Use `MajikSignatureEnvelopeV2.withSeal()`.
@@ -1021,12 +968,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Embed an already-confirmed chain anchor. Requires the envelope to be
-   * sealed, and the anchor's digest must match the current seal hash — guards
-   * against embedding an anchor computed against a stale seal. Upserts by
-   * anchor.id so a retried call doesn't produce duplicate entries.
-   */
-  /**
    * Return a new envelope with an already-confirmed external chain anchor.
    *
    * @param anchor Anchor record whose digest must reference this envelope's
@@ -1065,6 +1006,7 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
 
   // ── Seal queries ─────────────────────────────────────────────────────────────
 
+  /** Compute the V1 domain-separated SHA3-512 commitment over the envelope seal payload. */
   private computeSealHash(sealTimestamp: string): MajikHash {
     const signatories = [...this._signatures]
       .sort((a, b) => a.signerId.localeCompare(b.signerId))
@@ -1164,13 +1106,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   // ── Issuer / signatories resolution ─────────────────────────────────────────
 
   /**
-   * The issuer — the signer who established the allowlist and controls sealing.
-   * Falls back to the first signer for open-signing envelopes. Null if unsigned.
-   *
-   * Consolidates logic previously duplicated between getIssuer() and
-   * getEnvelopeInfo() in majik-embed.ts.
-   */
-  /**
    * Resolve the logical issuer/signing authority represented by this envelope.
    *
    * @returns The allowlist establisher when a restricted envelope has one;
@@ -1213,12 +1148,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     return null;
   }
 
-  /**
-   * Core signatories method. Returns all/signed/pending — always the full
-   * shape; `filter` narrows which array is the "requested" one without
-   * dropping the others, matching the original alias methods' contract.
-   * Returns null when there is neither an allowlist nor any signatures.
-   */
   /**
    * Resolve expected and actual signatories into a UI-friendly status model.
    *
@@ -1291,10 +1220,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     };
   }
 
-  /**
-   * Full summary of envelope state in one call — used to render signing-status
-   * UI without multiple separate lookups.
-   */
   /**
    * Build a complete summary of the envelope's signing state.
    *
@@ -1410,49 +1335,17 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   // ── MJKSIG binary format ─────────────────────────────────────────────────
   //
   // A dedicated, versioned, self-identifying binary container for a detached
-  // envelope — distinct from serialize()/deserialize() (plain base64 of the
-  // JSON, no header) which remains for lightweight in-app round-tripping.
-  // MJKSIG is the wire/on-disk format intended for out-of-band travel,
-  // storage, and eventual IANA registration.
-
-  // ── MJKSIG binary format ─────────────────────────────────────────────────
-  //
-  // A dedicated, versioned, self-identifying binary container for a detached
-  // envelope — distinct from serialize()/deserialize() (plain base64 of the
-  // JSON, no header) which remains for lightweight in-app round-tripping.
-  // MJKSIG is the wire/on-disk format intended for out-of-band travel,
-  // storage, and eventual IANA registration.
+  // envelope, distinct from serialize()/deserialize() (plain base64 of JSON).
+  // MJKSIG is the versioned wire/on-disk format for out-of-band storage.
 
   /**
-   * Raw MJKSIG bytes, no Blob wrapper. Exposed as a public escape hatch for
-   * non-browser contexts (Node scripts, tests, direct fs writes) where
-   * wrapping in a Blob just to immediately unwrap it again is pure overhead.
-   * toMJKSIG() is the primary API for anything Blob-facing.
-   */
-  /**
-   * Encode the envelope as raw MJKSIG binary bytes.
+   * Serialize this envelope using the current self-describing MJKSIG container.
+   * The payload is CBOR with native byte strings for cryptographic values; this
+   * method returns raw bytes rather than a Blob.
    *
-   * @returns A self-describing `.mjksig` byte sequence as `Uint8Array`.
-   *
-   * @remarks
-   * The container includes the MJKSIG magic bytes, format version,
-   * reserved byte, big-endian payload length, and UTF-8 JSON payload.
-   * This method is convenient for Node.js, filesystem, and low-level binary
-   * workflows where wrapping the result in a `Blob` would add unnecessary
-   * overhead.
-   */
-
-  /**
-   * Encode this envelope as a version-2 MJKSIG container.
-   *
-   * Version 2 stores the envelope as CBOR with native byte strings for
-   * cryptographic fields. The header layout remains:
-   *
-   * [magic][container version][reserved][payload length: uint32 BE][payload]
-   *
-   * @returns A self-describing MJKSIG byte sequence.
-   * @throws MajikSignatureSerializationError when encoding fails or the payload
-   * cannot fit in the 32-bit container length field.
+   * @returns A .mjksig byte sequence suitable for filesystem and Node.js use.
+   * @throws {@link MajikSignatureSerializationError} When encoding fails or
+   * the payload exceeds the 32-bit container length limit.
    */
   toMJKSIGBytes(): Uint8Array {
     try {
@@ -1498,12 +1391,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Encode this envelope as an MJKSIG file Blob.
-   * Always writes the current MJKSIG_VERSION — encoding an old payload
-   * shape under an old version tag is not supported; old versions only
-   * ever appear when *reading* pre-existing MJKSIG binaries.
-   */
-  /**
    * Encode the envelope as an MJKSIG `Blob`.
    *
    * @returns A Blob using the registered Majik Signature media type.
@@ -1521,29 +1408,18 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Decode MJKSIG bytes back into a MajikSignatureEnvelope.
-   * Validates magic bytes, version, and declared payload length before
-   * attempting to parse — a truncated or corrupted buffer fails fast with
-   * a clear reason rather than an obscure JSON.parse error.
+   * Parse a supported MJKSIG binary container into a structurally validated
+   * V1 envelope. Container magic, version, and declared payload length are
+   * checked before the encoded payload is decoded.
    *
-   * Accepts either a Blob (as produced by toMJKSIG()) or raw Uint8Array
-   * (as produced by toMJKSIGBytes(), or read directly off disk) — mirrors
-   * the same "accept either shape" pattern as from(). Reading a Blob
-   * requires awaiting its bytes, which is why this method is async.
-   */
-  /**
-   * Parse a `.mjksig` binary container into an immutable envelope.
-   *
-   * @param input Raw MJKSIG bytes or a `Blob`/`File` containing them.
-   * @returns A fully parsed and structurally validated envelope.
-   * @throws {@link MajikSignatureSerializationError} When magic bytes,
-   * container version, declared payload length, or JSON framing is invalid.
+   * @param input Raw MJKSIG bytes or a Blob/File containing the container.
+   * @returns A normalized V1 envelope instance.
+   * @throws {@link MajikSignatureSerializationError} When the container header,
+   * version, length, or CBOR payload is invalid or unsupported.
    * @throws {@link MajikSignatureValidationError} When the decoded envelope
-   * shape is invalid.
+   * violates the V1 structural requirements.
    *
-   * @remarks
-   * Container framing is checked before JSON parsing so truncated or
-   * corrupted binary inputs fail with a format-specific error.
+   * @remarks Parsing does not verify signer signatures or establish key trust.
    */
   static async fromMJKSIG(
     input: FileLike, // Changed from Blob | Uint8Array
@@ -1679,11 +1555,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
   }
 
   /**
-   * Cheap structural sniff — checks magic bytes only, does not parse or
-   * validate the payload. For a Blob, slices only the header bytes rather
-   * than reading the whole file, so this stays cheap even on large inputs.
-   */
-  /**
    * Perform a cheap MJKSIG magic-byte sniff.
    *
    * @param input Binary input to inspect.
@@ -1691,7 +1562,7 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
    * otherwise `false`.
    *
    * @remarks
-   * This method does not parse JSON, validate the envelope, or verify any
+   * This method does not parse or validate the payload or verify any
    * signatures. For `Blob`/`File` inputs, only the header bytes are read.
    * Use this as a fast format guard before calling
    * {@link MajikSignatureEnvelope.fromMJKSIG}.
@@ -1710,10 +1581,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     return true;
   }
 
-  /**
-   * Read just the version byte without parsing the payload.
-   * Returns null if the input isn't MJKSIG-shaped at all.
-   */
   /**
    * Read the MJKSIG binary-container version without parsing its payload.
    *
@@ -1764,17 +1631,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     });
   }
 
-  /**
-   * Parse a raw string or plain object into a MajikSignatureEnvelope.
-   *
-   * Handles three shapes:
-   *   1. NEW  — MajikSignatureEnvelopeJSON: { version, signatures: [...], ... }
-   *   2. OLD  — bare MajikSignatureJSON (has a string `edSignature`): promoted
-   *      silently to a single-item envelope with no allowlist.
-   *   3. Anything else — throws MajikSignatureSerializationError.
-   *
-   * This is the only place that knows about the legacy on-disk shape.
-   */
   /**
    * Parse JSON into a validated `MajikSignatureEnvelope` instance.
    *
@@ -1845,17 +1701,6 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
     );
   }
 
-  /**
-   * Accepts an instance, its JSON shape, or MJKSIG bytes/Blob — normalizes to
-   * an instance. This is the single entry point that lets every downstream
-   * caller (verifyDetached, verifyDetachedWithKey, signDetached's
-   * existingEnvelope option) transparently accept a detached envelope
-   * regardless of which form it arrived in.
-   *
-   * Now async: resolving a Blob input requires awaiting its bytes. Every
-   * existing call site is already inside an async method, so this only
-   * costs an added `await` at each call site — no structural changes.
-   */
   /**
    * Normalize any supported detached-envelope representation into an
    * immutable `MajikSignatureEnvelope`.

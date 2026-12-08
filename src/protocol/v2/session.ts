@@ -22,8 +22,13 @@ import type {
   SessionFileTsaVerificationResultV2,
 } from "./types.js";
 
-/** V2 SignRoom session APIs. */
+/**
+ * V2 SignRoom session APIs for detached, session-context-bound file signatures.
+ * Verification requires authoritative session contexts and caller-supplied
+ * signer keys; the embedded envelope alone is not a source of session or identity trust.
+ */
 export class MajikSignatureSessionV2 {
+  /** Create a detached V2 signature bound to the participant's session context. */
   static async signFile(
     file: FileLike,
     key: MajikKey,
@@ -65,6 +70,7 @@ export class MajikSignatureSessionV2 {
     };
   }
 
+  /** Verify session context, every signer record, envelope integrity, and configured TSA policy. */
   static async verifyFile(
     file: FileLike,
     envelopeInput: EnvelopeInputV2,

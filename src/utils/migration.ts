@@ -22,13 +22,16 @@ import type {
 import type { MjksMapV2JSON } from "../protocol/v2/mjksmap.js";
 import { inspectMajikArtifact } from "./inspection.js";
 
+/** V1 signature record instance or its JSON wire representation. */
 export type SignatureV1Input = MajikSignatureRecordV1 | MajikSignatureJSON;
+/** Supported V1 envelope/record forms accepted by the envelope migration helper. */
 export type EnvelopeV1Input =
   | MajikSignatureEnvelope
   | MajikSignatureRecordV1
   | MajikSignatureEnvelopeJSON
   | MajikSignatureJSON
   | string;
+/** Supported legacy manifest model, JSON, or binary-container inputs. */
 export type MjksMapV1Input =
   | MajikSignatureMap
   | MjksMapJSON
@@ -37,6 +40,7 @@ export type MjksMapV1Input =
   | Uint8Array
   | ArrayBuffer;
 
+/** Union of supported in-memory, JSON, and binary artifacts accepted by migrateToLatest(). */
 export type MigrateToLatestInput =
   | FileLike
   | string
@@ -50,6 +54,7 @@ export type MigrateToLatestInput =
   | MjksMapV2JSON
   | MajikSignatureMapV2;
 
+/** Discriminated result containing the normalized V2 artifact and current bytes when applicable. */
 export type MigratedMajikArtifact =
   | { kind: "signature"; value: MajikSignatureRecordV2 }
   | { kind: "envelope"; value: MajikSignatureEnvelopeV2 }
@@ -112,7 +117,7 @@ export async function migrateMjksmapV1ToV2(
   return MajikSignatureMapV2.fromLegacyJSON(legacy.toJSON());
 }
 
-/** Migrate a V1 MJKSMAP directly to the current CBOR container bytes. */
+/** Migrate a V1 MJKSMAP directly to its current CBOR container bytes. */
 export async function migrateMjksmapV1ToV2Bytes(
   input: MjksMapV1Input,
 ): Promise<Uint8Array> {

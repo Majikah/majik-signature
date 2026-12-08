@@ -37,6 +37,7 @@ export class WavHandler implements FormatHandler {
     "audio/x-wav",
   ] as const;
 
+  /** Detect WAV/RIFF input from supported MIME types or RIFF/WAVE headers. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (
       mimeType?.startsWith("audio/wav") ||
@@ -50,6 +51,7 @@ export class WavHandler implements FormatHandler {
     return riff === "RIFF" && wave === "WAVE";
   }
 
+  /** Embed signature JSON in a Majik ISIG subchunk within the RIFF INFO list. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
 
@@ -82,6 +84,7 @@ export class WavHandler implements FormatHandler {
     return concatBytes(RIFF_MAGIC, riffSize, WAVE_MAGIC, newBody);
   }
 
+  /** Extract the Majik ISIG payload from a WAV INFO list, or return null when absent. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     try {
@@ -105,6 +108,7 @@ export class WavHandler implements FormatHandler {
     }
   }
 
+  /** Remove Majik ISIG subchunks and rebuild affected RIFF lengths and padding. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     try {
@@ -150,6 +154,7 @@ export class WavHandler implements FormatHandler {
 
   // ─── RIFF Parser ─────────────────────────────────────────────────────────────
 
+  /** Parse RIFF chunks from an offset while preserving original padded byte ranges. */
   private _parseRiffChunks(
     bytes: Uint8Array,
     startOffset: number,

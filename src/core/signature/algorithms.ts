@@ -50,7 +50,7 @@ export {
   type MaybePromise,
 } from "./handler.js";
 
-/** Backward-compatible name for the registry handler contract. */
+/** Backward-compatible name for the registered signature-handler contract. */
 export type SignatureAlgorithm = SignatureHandler;
 
 interface NobleSignaturePrimitive {
@@ -263,15 +263,16 @@ export class SignatureHandlerRegistry {
   }
 }
 
+/** Immutable registry of concrete signature primitives supported by this SDK build. */
 export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
-/** Default signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
+/** Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
 export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze([
   KeyId.ED25519,
   KeyId.ML_DSA_87,
 ]);
 
-/** All signature primitives implemented by this package, including experimental entries. */
+/** Return a frozen snapshot of all signature handlers registered in this build, including experimental entries. */
 export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
   return SIGNATURE_HANDLER_REGISTRY.list();
 }
@@ -296,7 +297,7 @@ export function resolveSignatureAlgorithms(
   return SIGNATURE_HANDLER_REGISTRY.resolve(requested);
 }
 
-/** Canonical, sorted algorithm IDs represented by a resolved handler set. */
+/** Return the canonical, sorted algorithm IDs represented by a resolved handler set. */
 export function signatureAlgorithmIds(
   handlers: readonly SignatureHandler[],
 ): readonly MajikKeyId[] {

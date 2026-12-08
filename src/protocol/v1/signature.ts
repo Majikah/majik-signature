@@ -170,6 +170,12 @@ function deepFreezeJSON<T>(value: T): T {
 
 const V1_RECORD_CONSTRUCTION_TOKEN = Symbol("V1 record construction");
 
+/**
+ * Immutable legacy V1 signature record using the fixed Ed25519 + ML-DSA-87
+ * profile and its original canonical-payload and wire-format semantics.
+ * Prefer the root V2 facade for new signatures; use this class to verify,
+ * serialize, or explicitly maintain V1 records.
+ */
 export class MajikSignatureRecordV1 {
   readonly #recordBrand = true;
   private readonly _version: 1;
@@ -187,6 +193,7 @@ export class MajikSignatureRecordV1 {
   private readonly _sessionContextHash?: MajikHash;
   #tsa?: MajikTimestamp;
 
+  /** Private constructor; use sign() or a validated parser to create V1 records. */
   private constructor(
     data: MajikSignatureJSON,
     token: typeof V1_RECORD_CONSTRUCTION_TOKEN,
@@ -387,6 +394,7 @@ export class MajikSignatureRecordV1 {
     return MajikSignatureRecordV1._signDigest(result.digest, key, options, debug);
   }
 
+  /** Build a V1 record by signing the legacy canonical payload for the supplied content digest. */
   private static async _signDigest(
     contentHashBytes: Uint8Array,
     key: MajikKey,
@@ -566,6 +574,7 @@ export class MajikSignatureRecordV1 {
     );
   }
 
+  /** Verify a V1 record against a precomputed digest and the caller's signer public keys. */
   private static _verifyDigest(
     digest: Uint8Array,
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
@@ -988,6 +997,7 @@ export class MajikSignatureRecordV1 {
     );
   }
 
+  /** Parse and structurally validate a V1 JSON object or JSON string; signatures are not verified here. */
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
     if (MajikSignatureRecordV1.isRecordInstance(json)) return json;
     try {
@@ -1374,20 +1384,10 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Verify a file's embedded signatures.
-   * Returns one VerificationResult per signer. Old single-sig files return a single-item array.
-   * Pass options.expectedSignerId to verify only a specific signer.
-   * Pass options.now to check expiry as of a specific time instead of the
-   * current time. Any signer whose validUntil has passed comes back with
-   * valid: false, expired: true, and a reason noting the expiry.
-   */
-  /**
-   * Sign a collection of exact byte streams as detached signatures without
-   * materializing their source contents. Files are consumed sequentially so
-   * memory use is bounded by the configured per-stream chunk size.
-   *
-   * Sources must provide the canonical bytes to sign. This low-level API does
-   * not parse or strip an existing embedded envelope from a stream.
+   * Sign exact byte streams as detached V1 signatures without materializing
+   * their complete source contents. Files are consumed sequentially so memory
+   * use is bounded by the configured per-stream chunk size. Sources must
+   * provide the canonical bytes to sign; embedded envelopes are not stripped.
    */
   static async signBatchDetachedStream(
     files: StreamingBatchFileInput[],
@@ -1649,28 +1649,17 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Verify a detached document and every participant signature against
-   * authoritative SignRoom contexts.
+   * Verify a legacy V1 SignRoom detached document against authoritative
+   * session contexts, one context per signer fingerprint. This binds each
+   * participant's one-time challenge and fails closed for unknown signers,
+   * missing contexts, standalone signatures, or context mismatches.
    *
-   * expectedSessionContexts must contain one context per signer, keyed by
-   * signer fingerprint. This is necessary because each participant signs
-   * with a distinct one-time challenge. Unknown signers, missing contexts,
-   * standalone signatures, and context mismatches fail closed.
+   * The method verifies current document bytes and, when present, the
+   * self-contained revision chain. TSA attestations are checked when present;
+   * without trustedTsaPublicKeys, the check proves only consistency with the
+   * key embedded in the TSA record, not external TSA trust.
    *
-   * The method verifies the current document bytes and, when present, the
-   * self-contained revision chain. Historical revisions are verified at the
-   * commitment level, matching verifyFileDetachedChain() semantics.
-   *
-   * TSA attestations are checked when present. Without trustedTsaPublicKeys,
-   * that check only proves consistency with the key embedded in the TSA
-   * record; it does not establish external trust.
-   */
-  /**
-   * Verify a legacy v1 SignRoom detached document.
-   *
-   * @deprecated Verifies the fixed v1 signature/session contract. Use
-   * `verifySessionFileV2()` with authoritative session contexts and trusted keys
-   * for v2 envelopes.
+   * @deprecated Use `verifySessionFileV2()` for V2 envelopes and trusted keys.
    */
   static async verifySessionFile(
     file: FileLike,
@@ -2227,11 +2216,10 @@ export class MajikSignatureRecordV1 {
   }
 
   /**
-   * Normalize a mixed array of MajikKey instances / ExpectedSigner objects
-   * into a plain ExpectedSigner[]. Exposed standalone in case you want to
-   * cache/store the normalized order without immediately verifying.
+   * Normalize an ordered mixture of MajikKey instances and ExpectedSigner
+   * records into the verifier's ExpectedSigner[] shape. Exposed separately so
+   * callers can cache or store the normalized order without immediately verifying.
    */
-  /** Normalize an ordered mixture of MajikKey objects and ExpectedSigner records into the order verifier's expected-key shape. */
   static normalizeExpectedOrder(
     expectedOrder: readonly (MajikKey | ExpectedSigner)[],
   ): ExpectedSigner[] {
@@ -2873,6 +2861,7 @@ export class MajikSignatureRecordV1 {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
+  /** Runtime type guard for the MajikKey object shape accepted by compatibility overloads. */
   private static _isMajikKey(
     v: MajikKey | MajikSignerPublicKeys,
   ): v is MajikKey {

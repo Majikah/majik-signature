@@ -1,6 +1,6 @@
 import { HashAlgorithmId, MajikHash } from "../majik-hash.js";
 
-/** Shared types for bounded-memory SHA-256 processing. */
+/** Shared types for configurable, bounded-memory content hashing. */
 export type HashStrategy = "buffered" | "streaming";
 
 /** Progress snapshot emitted after a non-empty chunk has been incorporated into the digest. */
@@ -10,7 +10,7 @@ export interface StreamingHashProgress {
 }
 
 /**
- * Per-operation controls for bounded-memory SHA-256 hashing.
+ * Per-operation controls for bounded-memory hashing.
  * The optional maximum and expected length are distinct: maxBytes caps accepted
  * input, while totalBytes asserts the source's complete length.
  */

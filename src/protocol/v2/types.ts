@@ -47,6 +47,7 @@ export interface LegacyEnvelopePolicyV2 {
   algorithms: { mode: "open" };
 }
 
+/** Active V2 policy or the read-only legacy allowlist representation. */
 export type EnvelopePolicyDataV2 = EnvelopePolicyV2 | LegacyEnvelopePolicyV2;
 
 /** Result of validating the complete issuer-authenticated envelope policy. */
@@ -78,13 +79,6 @@ export interface ExpectedSignerV2 {
   keys: readonly SignerKeyEntry[];
 }
 
-/**
- * V2 per-signer signature record.
- *
- * version is the serialized schema version. payloadVersion records the
- * canonical payload version that was actually signed; migrated v1 signatures
- * retain payloadVersion=1 and are never re-signed during normalization.
- */
 /** SignRoom v2 signing options; the context is bound as a typed MajikHash. */
 export interface SessionFileSignOptionsV2 {
   sessionContext: import("../v1/session.js").MajikSessionSigningContext;
@@ -138,6 +132,13 @@ export interface SessionFileVerificationResultV2 {
   reason?: string;
 }
 
+/**
+ * V2 per-signer signature record wire model.
+ *
+ * `version` identifies the serialized schema. `payloadVersion` identifies
+ * the canonical payload that was signed; migrated V1 signatures retain
+ * payloadVersion 1 and are not re-signed during normalization.
+ */
 export interface MajikSignatureV2JSON {
   version: 2;
   payloadVersion: 1 | 2;
@@ -216,6 +217,10 @@ export interface SignTSAOptionsV2 {
   hashAlgorithm?: HashAlgorithmId;
 }
 
+/**
+ * V2 timestamp-token wire model. The record version is independent of the
+ * canonical TSA payload version retained for migrated tokens.
+ */
 export interface MajikTimestampV2 {
   /** V2 timestamp schema; independent from the canonical TSA payload version. */
   version: 2;

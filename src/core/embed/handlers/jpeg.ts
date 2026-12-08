@@ -24,6 +24,7 @@ export class JpegHandler implements FormatHandler {
   readonly name = "JPEG";
   readonly supportedMimeTypes = ["image/jpeg", "image/jpg"] as const;
 
+  /** Detect JPEG input by MIME hint or the JPEG SOI/marker signature. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType === "image/jpeg" || mimeType === "image/jpg") return true;
     return (
@@ -34,6 +35,7 @@ export class JpegHandler implements FormatHandler {
     );
   }
 
+  /** Embed signature JSON in a custom APP15 segment after the JPEG start marker. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
 
@@ -56,6 +58,7 @@ export class JpegHandler implements FormatHandler {
     return concatBytes(JPEG_SOI, segment, rest);
   }
 
+  /** Extract the Majik payload from the custom APP15 segment, or null when absent. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     try {
@@ -65,6 +68,7 @@ export class JpegHandler implements FormatHandler {
     }
   }
 
+  /** Remove only the Majik APP15 segment and preserve other JPEG markers and image data. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     try {
@@ -76,6 +80,7 @@ export class JpegHandler implements FormatHandler {
 
   // ─── Marker Scanning ────────────────────────────────────────────────────────
 
+  /** Scan JPEG marker segments for the APP15 segment carrying the Majik identifier. */
   private _findApp15(bytes: Uint8Array): string | null {
     let offset = 2; // Skip SOI
 
@@ -115,6 +120,7 @@ export class JpegHandler implements FormatHandler {
     return null;
   }
 
+  /** Rebuild the JPEG marker stream without the Majik-owned APP15 segment. */
   private _removeApp15(bytes: Uint8Array): Uint8Array {
     const parts: Uint8Array[] = [JPEG_SOI];
     let offset = 2; // Skip SOI
