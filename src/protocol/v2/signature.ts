@@ -1415,10 +1415,18 @@ export class MajikSignatureRecordV2 {
       );
     }
     for (const entry of keys) {
-      assertExactKeys(entry, ["id", "publicKey"], `keys[${String(entry.id)}]`);
+      assertExactKeys(
+        entry as unknown as Record<string, unknown>,
+        ["id", "publicKey"],
+        `keys[${String(entry.id)}]`,
+      );
     }
     for (const entry of signatures) {
-      assertExactKeys(entry, ["alg", "signature"], `signatures[${String(entry.alg)}]`);
+      assertExactKeys(
+        entry as unknown as Record<string, unknown>,
+        ["alg", "signature"],
+        `signatures[${String(entry.alg)}]`,
+      );
     }
 
     const keyIds = keys.map((entry) => entry.id);
