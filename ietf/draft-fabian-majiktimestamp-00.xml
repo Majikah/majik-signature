@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rfc SYSTEM "rfc7991bis.rng">
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude"
+     category="info"
+     ipr="trust200902"
+     docName="draft-fabian-majiktimestamp-00"
+     version="3"
+     xml:lang="en">
+  <front>
+    <title abbrev="MajikTimestamp">MajikTimestamp: A Signed Timestamp Attestation Format</title>
+    <author fullname="Josef Elijah Fabian" initials="J.E." surname="Fabian">
+      <organization>Majikah Solutions OPC</organization>
+      <address>
+        <email>business@majikah.solutions</email>
+        <uri>https://github.com/Majikah/majik-signature</uri>
+      </address>
+    </author>
+    <date year="2026" month="December"/>
+    <abstract>
+      <t>
+        This document is an initial authoring scaffold for a proposed
+        description of the MajikTimestamp signed timestamp-attestation
+        format. The protocol carries a digest descriptor, a timestamp
+        assertion, a TSA-generated nonce, and a Majik signing identity in a
+        versioned, domain-separated signed payload. The complete protocol
+        definition, canonicalization rules, security analysis, operational
+        assumptions, and interoperability considerations remain under
+        development. This document is not currently submitted to the IETF
+        or the RFC Editor.
+      </t>
+    </abstract>
+  </front>
+
+  <middle>
+    <section anchor="introduction">
+      <name>Introduction</name>
+      <t>
+        MajikTimestamp is a signed timestamp-attestation format maintained
+        by Majikah Solutions OPC. It binds a digest descriptor and a
+        timestamp assertion to a signing identity using a versioned Majik
+        Signature record.
+      </t>
+      <t>
+        This format is distinct from the Internet X.509 Public Key
+        Infrastructure Time-Stamp Protocol (RFC 3161). It does not use
+        RFC 3161 ASN.1 request and response structures or CMS SignedData
+        timestamp tokens.
+      </t>
+      <t>
+        The final document must state the protocol's intended use,
+        interoperability goals, deployment model, and limitations without
+        relying on implementation-specific service details.
+      </t>
+    </section>
+
+    <section anchor="terminology">
+      <name>Terminology</name>
+      <t>
+        The final document will define the terms timestamp authority,
+        requester, verifier, subject digest, digest scope, self-consistency,
+        and external trust.
+      </t>
+    </section>
+
+    <section anchor="protocol-overview">
+      <name>Protocol Overview</name>
+      <t>
+        The protocol has distinct V1 and V2 logical record models. V1 uses
+        a fixed SHA-256 digest descriptor. V2 uses an algorithm-tagged
+        digest descriptor. Both versions carry a nonce, timestamp value,
+        TSA identity, and a nested Majik Signature record.
+      </t>
+      <t>
+        The final document must define each field, its encoding, its
+        canonicalization, and its validation requirements normatively.
+      </t>
+    </section>
+
+    <section anchor="canonicalization">
+      <name>Canonicalization and Signature Verification</name>
+      <t>
+        Timestamp payloads use version-specific domain separators and
+        compact UTF-8 JSON. Property order and optional-field omission
+        rules are part of the signed-byte contract. V1 and V2 payloads
+        MUST be reconstructed using their original canonicalization
+        rules.
+      </t>
+      <t>
+        The final document must include byte-exact test vectors for every
+        supported payload version and digest scope.
+      </t>
+    </section>
+
+    <section anchor="trust-model">
+      <name>Trust Model</name>
+      <t>
+        Cryptographic validity and external TSA identity trust are
+        separate outcomes. Verification against public keys embedded in
+        a timestamp record establishes self-consistency, not independent
+        identity trust. Applications that require trusted timestamps
+        need a separately provisioned trust source.
+      </t>
+      <t>
+        The final document must define key lifecycle, trust distribution,
+        revocation, historical verification, and operational time-source
+        requirements or explicitly limit its claims.
+      </t>
+    </section>
+
+    <section anchor="security-considerations">
+      <name>Security Considerations</name>
+      <t>
+        A valid signature proves that the corresponding signing key
+        signed the timestamp assertion. It does not independently prove
+        that the clock was accurate or synchronized to UTC. The final
+        document must analyze clock compromise, replay, nonce semantics,
+        digest substitution, scope confusion, algorithm downgrade,
+        untrusted embedded keys, parser limits, key compromise, and
+        long-term verification.
+      </t>
+    </section>
+
+    <section anchor="iana-considerations">
+      <name>IANA Considerations</name>
+      <t>
+        The current native MajikTimestamp format requests no IANA action
+        and defines no IANA registry. Any future request for an identifier
+        or media type will be specified separately with the exact registry
+        and registration policy.
+      </t>
+    </section>
+
+    <section anchor="open-issues">
+      <name>Open Issues Before Submission</name>
+      <t>
+        This scaffold is not ready for submission. The protocol definition,
+        test vectors, independent implementation evidence, security review,
+        time-source policy, trust lifecycle, IPR authorization, and final
+        IANA analysis must be completed before it is posted as an
+        Internet-Draft or sent to the Independent Submissions Editor.
+      </t>
+    </section>
+  </middle>
+
+  <back>
+    <references title="Normative References">
+      <reference anchor="RFC2119" target="https://www.rfc-editor.org/rfc/rfc2119">
+        <front>
+          <title>Key words for use in RFCs to Indicate Requirement Levels</title>
+          <author initials="S." surname="Bradner" fullname="Scott Bradner"/>
+          <date year="1997" month="March"/>
+        </front>
+        <seriesInfo name="BCP" value="14"/>
+        <seriesInfo name="RFC" value="2119"/>
+      </reference>
+      <reference anchor="RFC8174" target="https://www.rfc-editor.org/rfc/rfc8174">
+        <front>
+          <title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
+          <author initials="B." surname="Leiba" fullname="Barry Leiba"/>
+          <date year="2017" month="May"/>
+        </front>
+        <seriesInfo name="BCP" value="14"/>
+        <seriesInfo name="RFC" value="8174"/>
+      </reference>
+    </references>
+
+    <references title="Informative References">
+      <reference anchor="RFC3161" target="https://www.rfc-editor.org/rfc/rfc3161">
+        <front>
+          <title>Internet X.509 Public Key Infrastructure Time-Stamp Protocol (TSP)</title>
+          <author initials="C." surname="Adams" fullname="Carlisle Adams"/>
+          <author initials="P." surname="Cain" fullname="Pat Cain"/>
+          <author initials="D." surname="Pinkas" fullname="Denis Pinkas"/>
+          <author initials="R." surname="Zuccherato" fullname="Robert Zuccherato"/>
+          <date year="2001" month="August"/>
+        </front>
+        <seriesInfo name="RFC" value="3161"/>
+      </reference>
+      <reference anchor="RFC5035" target="https://www.rfc-editor.org/rfc/rfc5035">
+        <front>
+          <title>Enhanced Security Services (ESS) Update: Adding CertID Algorithm Agility</title>
+          <author initials="P." surname="Adams" fullname="Paul Adams"/>
+          <author initials="S." surname="Lloyd" fullname="Steve Lloyd"/>
+          <date year="2007" month="August"/>
+        </front>
+        <seriesInfo name="RFC" value="5035"/>
+      </reference>
+      <reference anchor="RFC5816" target="https://www.rfc-editor.org/rfc/rfc5816">
+        <front>
+          <title>ESSCertIDv2 Update for RFC 3161</title>
+          <author initials="P." surname="Adams" fullname="Paul Adams"/>
+          <date year="2010" month="March"/>
+        </front>
+        <seriesInfo name="RFC" value="5816"/>
+      </reference>
+    </references>
+
+    <section anchor="acknowledgments">
+      <name>Acknowledgments</name>
+      <t>To be completed after external technical review.</t>
+    </section>
+  </back>
+</rfc>
