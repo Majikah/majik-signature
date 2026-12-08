@@ -10,6 +10,7 @@ import {
   MajikHash,
 } from "../src/core/hash/index.js";
 import { SignatureValidator } from "../src/core/signature/index.js";
+import { exceedsUtf8ByteLimit } from "../src/core/security/untrusted-input.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 describe("adversarial protocol input hardening", () => {
@@ -248,4 +249,139 @@ describe("adversarial protocol input hardening", () => {
     ).toThrow(/ExpectedSignerV2/i);
     expect(getterCalled).toBe(false);
   });
+  it("rejects undeclared fields inside V2 key and signature entries", () => {
+    const keyEntry = signature.toJSON();
+    keyEntry.keys[0] = { ...keyEntry.keys[0], injected: true } as never;
+    expect(() => MajikSignatureRecordV2.fromJSON(keyEntry)).toThrow(
+      /unsupported field/i,
+    );
+
+    const signatureEntry = signature.toJSON();
+    signatureEntry.signatures[0] = {
+      ...signatureEntry.signatures[0],
+      injected: true,
+    } as never;
+    expect(() => MajikSignatureRecordV2.fromJSON(signatureEntry)).toThrow(
+      /unsupported field/i,
+    );
+  });
+
+  it("rejects undeclared revision, chain-anchor, and seal metadata fields", () => {
+    const base = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .toJSON();
+
+    const withRevision = {
+      ...base,
+      fileVersions: [{
+        hashVersion: 2,
+        version: 1,
+        timestamp: "2026-12-08T12:00:00.000Z",
+        contentHash: signature.contentHash.toJSON(),
+        attackerField: "must not be ignored",
+      }],
+    };
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(withRevision)).toThrow(
+      /unsupported field/i,
+    );
+
+    const withAnchor = {
+      ...base,
+      chainAnchors: [{
+        version: 2,
+        id: "anchor-1",
+        chain: "solana",
+        network: "devnet",
+        digest: signature.contentHash.toJSON(),
+        memo: "majik-notary-test",
+        txSignature: "transaction-signature",
+        slot: null,
+        blockTime: null,
+        confirmedAt: null,
+        status: "pending",
+        attackerField: true,
+      }],
+    };
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(withAnchor)).toThrow(
+      /unsupported field/i,
+    );
+
+    const withSeal = {
+      ...base,
+      seal: {
+        hash: signature.contentHash.toJSON(),
+        timestamp: "2026-12-08T12:00:00.000Z",
+        sealedBy: signature.signerId,
+        payloadVersion: 2,
+        attackerField: true,
+      },
+    };
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(withSeal)).toThrow(
+      /unsupported field/i,
+    );
+  });
+
+  it("rejects oversized envelope collections before parsing entries", () => {
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .toJSON();
+    const oversized = {
+      ...envelope,
+      signatures: Array.from({ length: 1_025 }, () => null),
+    };
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(oversized)).toThrow();
+  });
+
+  it("counts UTF-8 bytes rather than UTF-16 code units for input budgets", () => {
+    const input = "😀".repeat(16);
+    expect(input.length).toBe(32);
+    expect(exceedsUtf8ByteLimit(input, 63)).toBe(true);
+    expect(exceedsUtf8ByteLimit(input, 64)).toBe(false);
+  });
+
+  it("snapshots mutable message and private-key buffers before asynchronous signing", async () => {
+    const pair = key.getKeypair(KeyId.ED25519);
+    const originalMessage = new TextEncoder().encode(
+      "handler must sign the validated byte snapshot",
+    );
+    const message = Uint8Array.from(originalMessage);
+    const signing = SignatureValidator.getHandler(KeyId.ED25519).sign({
+      message,
+      privateKey: pair.private,
+    });
+
+    // Mutate both caller-owned buffers immediately, before the async primitive resolves.
+    message.fill(0);
+    pair.private.fill(0);
+
+    const signed = await signing;
+    const valid = await SignatureValidator.verify({
+      keyId: KeyId.ED25519,
+      message: originalMessage,
+      signature: signed,
+      publicKey: pair.public,
+    });
+    expect(valid).toBe(true);
+  });
+
+  it("rejects accessor-backed direct handler calls without invoking getters", async () => {
+    let getterCalled = false;
+    const input = {
+      message: content,
+      privateKey: new Uint8Array(64),
+    };
+    Object.defineProperty(input, "message", {
+      enumerable: true,
+      get() {
+        getterCalled = true;
+        return content;
+      },
+    });
+
+    await expect(
+      SignatureValidator.getHandler(KeyId.ED25519).sign(input as never),
+    ).rejects.toThrow(/plain data object/i);
+    expect(getterCalled).toBe(false);
+  });
+
 });
