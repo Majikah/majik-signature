@@ -847,10 +847,6 @@ export class MajikSignatureEnvelopeV2 {
       ...(input.allowlistSignerId
         ? { allowlistSignerId: input.allowlistSignerId }
         : {}),
-      ...(value.algorithmPolicy ? { algorithmPolicy: value.algorithmPolicy as EnvelopeAlgorithmPolicyV2 } : {}),
-      ...(value.algorithmPolicyIssuerId instanceof Uint8Array
-        ? { algorithmPolicyIssuerId: bytesToBase64(value.algorithmPolicyIssuerId) }
-        : {}),
       signatures: signatures.map((signature) => signature.toJSON()),
       ...(seal ? { seal } : {}),
       ...(chainAnchors ? { chainAnchors } : {}),
