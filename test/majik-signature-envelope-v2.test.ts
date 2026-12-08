@@ -198,6 +198,32 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(parsedChangedSealer.verifySeal().valid).toBe(false);
   });
 
+  it("retains the original V2 allowlist seal preimage through policy-v0 normalization", async () => {
+    const content = "legacy v2 allowlist seal compatibility";
+    const allowedSigners = [expectedSigner(key)];
+    const allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(allowedSigners);
+    const signature = await MajikSignatureRecordV2.sign(content, key, {
+      allowlistHash,
+    });
+    const envelope = MajikSignatureEnvelopeV2.empty()
+      .withAllowlist(allowedSigners, key.fingerprint)
+      .withSignature(signature);
+    const sealed = envelope.withSeal(key.fingerprint, STAMP);
+
+    expect(sealed.policy?.version).toBe(0);
+    expect(sealed.verifyPolicyIntegrity().valid).toBe(true);
+    expect(sealed.verifySeal().valid).toBe(true);
+
+    const fromJSON = MajikSignatureEnvelopeV2.fromJSON(sealed.toJSON());
+    expect(fromJSON.policy?.version).toBe(0);
+    expect(fromJSON.verifySeal().valid).toBe(true);
+
+    const fromCBOR = MajikSignatureEnvelopeV2.fromCBOR(sealed.toCBOR());
+    expect(fromCBOR.policy?.version).toBe(0);
+    expect(fromCBOR.verifyPolicyIntegrity().valid).toBe(true);
+    expect(fromCBOR.verifySeal().valid).toBe(true);
+  });
+
   it("produces different seals when the signed content changes", async () => {
     const first = await MajikSignatureRecordV2.sign("first content", key);
     const second = await MajikSignatureRecordV2.sign("second content", key);
