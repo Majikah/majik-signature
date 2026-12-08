@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE rfc SYSTEM "rfc7991bis.rng">
 <rfc xmlns:xi="http://www.w3.org/2001/XInclude"
      category="info"
      ipr="trust200902"
@@ -179,8 +178,7 @@
       <reference anchor="RFC5035" target="https://www.rfc-editor.org/rfc/rfc5035">
         <front>
           <title>Enhanced Security Services (ESS) Update: Adding CertID Algorithm Agility</title>
-          <author initials="P." surname="Adams" fullname="Paul Adams"/>
-          <author initials="S." surname="Lloyd" fullname="Steve Lloyd"/>
+          <author initials="J." surname="Schaad" fullname="Jim Schaad"/>
           <date year="2007" month="August"/>
         </front>
         <seriesInfo name="RFC" value="5035"/>
