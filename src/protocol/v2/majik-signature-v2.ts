@@ -64,7 +64,7 @@ export interface SignOptionsV2 {
   versionChainHash?: MajikHash;
   sessionContextHash?: MajikHash;
   /** Issuer-authenticated envelope policy commitment; normally set by file orchestration. */
-  algorithmPolicyHash?: MajikHash;
+  policyHash?: MajikHash;
 }
 
 export interface VerifyOptionsV2 {
@@ -363,8 +363,8 @@ function signatureToCborModel(value: MajikSignatureV2JSON): Record<string, unkno
     ...(value.sessionContextHash !== undefined
       ? { sessionContextHash: hashJsonToCbor(value.sessionContextHash) }
       : {}),
-    ...(value.algorithmPolicyHash !== undefined
-      ? { algorithmPolicyHash: hashJsonToCbor(value.algorithmPolicyHash) }
+    ...(value.policyHash !== undefined
+      ? { policyHash: hashJsonToCbor(value.policyHash) }
       : {}),
     ...(value.tsa !== undefined
       ? {
@@ -466,8 +466,8 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     ...(value.sessionContextHash !== undefined
       ? { sessionContextHash: hashCborToJson(value.sessionContextHash) }
       : {}),
-    ...(value.algorithmPolicyHash !== undefined
-      ? { algorithmPolicyHash: hashCborToJson(value.algorithmPolicyHash) }
+    ...(value.policyHash !== undefined
+      ? { policyHash: hashCborToJson(value.policyHash) }
       : {}),
     ...(tsa ? { tsa } : {}),
   };
@@ -490,7 +490,7 @@ export class MajikSignatureRecordV2 {
   readonly #validUntil?: string;
   readonly #versionChainHash?: MajikHash;
   readonly #sessionContextHash?: MajikHash;
-  readonly #algorithmPolicyHash?: MajikHash;
+  readonly #policyHash?: MajikHash;
   readonly #tsa?: InternalTimestampV2;
 
   private constructor(data: MajikSignatureV2JSON, depth = 0) {
@@ -515,8 +515,8 @@ export class MajikSignatureRecordV2 {
     this.#sessionContextHash = data.sessionContextHash
       ? MajikHash.fromJSON(data.sessionContextHash)
       : undefined;
-    this.#algorithmPolicyHash = data.algorithmPolicyHash
-      ? MajikHash.fromJSON(data.algorithmPolicyHash)
+    this.#policyHash = data.policyHash
+      ? MajikHash.fromJSON(data.policyHash)
       : undefined;
     if (data.tsa) {
       const tsaSignature = MajikSignatureRecordV2.fromJSON(data.tsa.signature, depth + 1);
@@ -556,7 +556,7 @@ export class MajikSignatureRecordV2 {
   get validUntil(): string | undefined { return this.#validUntil; }
   get versionChainHash(): MajikHash | undefined { return this.#versionChainHash; }
   get sessionContextHash(): MajikHash | undefined { return this.#sessionContextHash; }
-  get algorithmPolicyHash(): MajikHash | undefined { return this.#algorithmPolicyHash; }
+  get policyHash(): MajikHash | undefined { return this.#policyHash; }
 
   /** Optional v2 or migrated v1 TSA record; presence alone does not establish trust. */
   get tsa(): MajikTimestampV2 | undefined {
@@ -801,8 +801,8 @@ export class MajikSignatureRecordV2 {
       ...(this.#sessionContextHash
         ? { sessionContextHash: this.#sessionContextHash.toJSON() }
         : {}),
-      ...(this.#algorithmPolicyHash
-        ? { algorithmPolicyHash: this.#algorithmPolicyHash.toJSON() }
+      ...(this.#policyHash
+        ? { policyHash: this.#policyHash.toJSON() }
         : {}),
       ...(this.#tsa
         ? {
@@ -842,7 +842,7 @@ export class MajikSignatureRecordV2 {
       ...(this.#validUntil !== undefined ? { validUntil: this.#validUntil } : {}),
       ...(this.#versionChainHash ? { versionChainHash: this.#versionChainHash.toJSON() } : {}),
       ...(this.#sessionContextHash ? { sessionContextHash: this.#sessionContextHash.toJSON() } : {}),
-      ...(this.#algorithmPolicyHash ? { algorithmPolicyHash: this.#algorithmPolicyHash.toJSON() } : {}),
+      ...(this.#policyHash ? { policyHash: this.#policyHash.toJSON() } : {}),
     };
   }
 
@@ -930,7 +930,7 @@ export class MajikSignatureRecordV2 {
       ...(compact.validUntil !== undefined ? { validUntil: compact.validUntil } : {}),
       ...(compact.versionChainHash ? { versionChainHash: compact.versionChainHash } : {}),
       ...(compact.sessionContextHash ? { sessionContextHash: compact.sessionContextHash } : {}),
-      ...(compact.algorithmPolicyHash ? { algorithmPolicyHash: compact.algorithmPolicyHash } : {}),
+      ...(compact.policyHash ? { policyHash: compact.policyHash } : {}),
     });
   }
 
@@ -1042,7 +1042,7 @@ export class MajikSignatureRecordV2 {
         validUntil: options.validUntil,
         versionChainHash: options.versionChainHash?.toJSON(),
         sessionContextHash: options.sessionContextHash?.toJSON(),
-        algorithmPolicyHash: options.algorithmPolicyHash?.toJSON(),
+        policyHash: options.policyHash?.toJSON(),
       });
 
       for (let i = 0; i < handlers.length; i++) {
@@ -1076,8 +1076,8 @@ export class MajikSignatureRecordV2 {
         ...(options.sessionContextHash
           ? { sessionContextHash: options.sessionContextHash.toJSON() }
           : {}),
-        ...(options.algorithmPolicyHash
-          ? { algorithmPolicyHash: options.algorithmPolicyHash.toJSON() }
+        ...(options.policyHash
+          ? { policyHash: options.policyHash.toJSON() }
           : {}),
       };
       return MajikSignatureRecordV2.fromJSON(json);
@@ -1170,9 +1170,9 @@ export class MajikSignatureRecordV2 {
     if (input.allowlistHash !== undefined) MajikHash.fromJSON(input.allowlistHash);
     if (input.versionChainHash !== undefined) MajikHash.fromJSON(input.versionChainHash);
     if (input.sessionContextHash !== undefined) MajikHash.fromJSON(input.sessionContextHash);
-    if (input.algorithmPolicyHash !== undefined) MajikHash.fromJSON(input.algorithmPolicyHash);
-    if (input.payloadVersion === 1 && input.algorithmPolicyHash !== undefined) {
-      throw new TypeError("Migrated v1 signatures cannot contain a v2 algorithm-policy commitment");
+    if (input.policyHash !== undefined) MajikHash.fromJSON(input.policyHash);
+    if (input.payloadVersion === 1 && input.policyHash !== undefined) {
+      throw new TypeError("Migrated v1 signatures cannot contain a v2 envelope-policy commitment");
     }
 
     const data = input as unknown as MajikSignatureV2JSON;
@@ -1188,8 +1188,8 @@ export class MajikSignatureRecordV2 {
       ...(data.sessionContextHash
         ? { sessionContextHash: MajikHash.fromJSON(data.sessionContextHash).toJSON() }
         : {}),
-      ...(data.algorithmPolicyHash
-        ? { algorithmPolicyHash: MajikHash.fromJSON(data.algorithmPolicyHash).toJSON() }
+      ...(data.policyHash
+        ? { policyHash: MajikHash.fromJSON(data.policyHash).toJSON() }
         : {}),
       ...(tsa ? { tsa } : {}),
     }, depth);
@@ -1446,7 +1446,7 @@ export class MajikSignatureRecordV2 {
         validUntil: record.#validUntil as never,
         versionChainHash: record.#versionChainHash?.toJSON(),
         sessionContextHash: record.#sessionContextHash?.toJSON(),
-        algorithmPolicyHash: record.#algorithmPolicyHash?.toJSON(),
+        policyHash: record.#policyHash?.toJSON(),
       });
     }
 
