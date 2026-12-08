@@ -7,11 +7,13 @@ import {
   type HashAlgorithmId,
 } from "./registry.js";
 
+/** Canonical JSON digest shape: a registered algorithm ID and lowercase hexadecimal digest. */
 export interface HashDigestJSONInput {
   readonly alg: HashAlgorithmId;
   readonly hash: string;
 }
 
+/** Parsed digest represented as validated raw bytes and its registered algorithm ID. */
 export interface ParsedHashDigest {
   readonly alg: HashAlgorithmId;
   readonly bytes: Uint8Array;

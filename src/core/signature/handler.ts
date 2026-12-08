@@ -130,6 +130,10 @@ export class MajikSignatureHandler implements SignatureHandler {
   readonly #sign: MajikSignatureHandlerOptions["sign"];
   readonly #verify: MajikSignatureHandlerOptions["verify"];
 
+  /**
+   * Create a stateless adapter for one implemented signature-purpose KeyId.
+   * The constructor checks the Majik Key registry and freezes the handler metadata.
+   */
   constructor(options: MajikSignatureHandlerOptions) {
     if (!options || typeof options !== "object") {
       throw new TypeError("Signature handler options must be an object");
@@ -174,6 +178,10 @@ export class MajikSignatureHandler implements SignatureHandler {
     Object.freeze(this);
   }
 
+  /**
+   * Sign the supplied message after validating and snapshotting the key bytes.
+   * The temporary private-key copy is best-effort zeroized after the primitive returns.
+   */
   async sign(input: SignatureSignInput): Promise<Uint8Array> {
     if (!isPlainDataRecord(input)) {
       throw new TypeError("Signature signing input must be a plain data object without accessors");
@@ -199,6 +207,10 @@ export class MajikSignatureHandler implements SignatureHandler {
     }
   }
 
+  /**
+   * Verify the supplied signature after checking algorithm-specific key and signature sizes.
+   * Caller-owned byte arrays are copied before the asynchronous primitive is invoked.
+   */
   async verify(input: SignatureVerifyInput): Promise<boolean> {
     if (!isPlainDataRecord(input)) {
       throw new TypeError("Signature verification input must be a plain data object without accessors");
