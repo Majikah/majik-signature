@@ -615,6 +615,8 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
  * V2 signature value object. Every digest-bearing property is held internally
  * as MajikHash; JSON hex and CBOR byte strings are generated only at boundaries.
  */
+const V2_RECORD_CONSTRUCTION_TOKEN = Symbol("V2 record construction");
+
 export class MajikSignatureRecordV2 {
   readonly #version = 2 as const;
   readonly #payloadVersion: 1 | 2;
@@ -631,7 +633,14 @@ export class MajikSignatureRecordV2 {
   readonly #policyHash?: MajikHash;
   readonly #tsa?: InternalTimestampV2;
 
-  private constructor(data: MajikSignatureV2JSON, depth = 0) {
+  private constructor(
+    data: MajikSignatureV2JSON,
+    depth: number,
+    token: typeof V2_RECORD_CONSTRUCTION_TOKEN,
+  ) {
+    if (token !== V2_RECORD_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikSignatureRecordV2.sign() or fromJSON() to create records");
+    }
     this.#payloadVersion = data.payloadVersion;
     this.#signerId = data.signerId;
     this.#keys = Object.freeze(
@@ -1586,6 +1595,7 @@ export class MajikSignatureRecordV2 {
         ...(tsa ? { tsa } : {}),
       },
       depth,
+      V2_RECORD_CONSTRUCTION_TOKEN,
     );
   }
 
