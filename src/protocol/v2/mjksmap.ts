@@ -276,6 +276,7 @@ export class MajikSignatureMapV2 {
   readonly #byPath: ReadonlyMap<string, MjksMapEntryV2>;
   readonly #byHash: ReadonlyMap<string, readonly MjksMapEntryV2[]>;
 
+  /** Construct only from normalized and validated manifest data. */
   private constructor(data: MjksMapV2LegacyJSON & { hash?: MajikHashJSON }) {
     const serialized = JSON.stringify(data);
     if (

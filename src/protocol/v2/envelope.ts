@@ -716,6 +716,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   readonly #chainAnchors: readonly InternalChainAnchor[];
   readonly #fileVersions: readonly InternalFileVersion[];
 
+  /** Construct only from normalized V2 envelope state; use empty() or a validated parser. */
   private constructor(
     data: {
       signatures: readonly MajikSignatureRecordV2[];

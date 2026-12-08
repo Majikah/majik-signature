@@ -642,6 +642,7 @@ export class MajikSignatureRecordV2 {
   readonly #policyHash?: MajikHash;
   readonly #tsa?: InternalTimestampV2;
 
+  /** Construct only after V2 input validation; use sign() or a validated parser. */
   private constructor(
     data: MajikSignatureV2JSON,
     depth: number,
