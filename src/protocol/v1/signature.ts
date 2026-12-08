@@ -155,7 +155,21 @@ const secureFill = Uint8Array.prototype.fill;
  *   vu = validUntil — each omitted (not nulled) when unset, preserving
  *   backward compat with signatures made before that field existed.
  */
+function deepFreezeJSON<T>(value: T): T {
+  if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
+    return value;
+  }
+  for (const key of Reflect.ownKeys(value as object)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value as object, key);
+    if (descriptor && Object.hasOwn(descriptor, "value")) {
+      deepFreezeJSON(descriptor.value);
+    }
+  }
+  return Object.freeze(value);
+}
+
 export class MajikSignatureRecordV1 {
+  readonly #recordBrand = true;
   private readonly _version: 1;
   private readonly _signerId: MajikKeyFingerprint;
   private readonly _signerEdPublicKey: string;
@@ -194,7 +208,12 @@ export class MajikSignatureRecordV1 {
     this._sessionContextHash = data.sessionContextHash
       ? MajikHash.fromLegacyBase64(data.sessionContextHash, HASH_ALGORITHM_ID.SHA_256)
       : undefined;
-    this._tsa = data.tsa;
+    this._tsa = data.tsa
+      ? deepFreezeJSON(
+          JSON.parse(JSON.stringify(data.tsa)) as MajikTimestamp,
+        )
+      : undefined;
+    Object.freeze(this);
   }
 
   // ── Getters ─────────────────────────────────────────────────────────────────
@@ -953,8 +972,16 @@ export class MajikSignatureRecordV1 {
   // ── DESERIALIZATION ──────────────────────────────────────────────────────────
 
   /** Parse and structurally validate a JSON object or JSON string; cryptographic validity is not checked. */
+  static isRecordInstance(value: unknown): value is MajikSignatureRecordV1 {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      #recordBrand in value
+    );
+  }
+
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
-    if (json instanceof MajikSignatureRecordV1) return json;
+    if (MajikSignatureRecordV1.isRecordInstance(json)) return json;
     try {
       if (
         typeof json === "string" &&
