@@ -1,6 +1,7 @@
 /** Structural validation and content matching for registered digest algorithms. */
 
 import { MajikSignatureValidationError } from "../errors.js";
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 import {
   resolveHashAlgorithm,
   type HashAlgorithmId,
@@ -17,8 +18,22 @@ export interface ParsedHashDigest {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" &&
-    !Array.isArray(value) && !(value instanceof Uint8Array);
+  return isPlainDataRecord(value);
+}
+
+function assertExactKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  field: string,
+): void {
+  const allowedSet = new Set(allowed);
+  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
+  if (unexpected.length > 0) {
+    throw new MajikSignatureValidationError(
+      `${field} contains unsupported field(s): ${unexpected.join(", ")}`,
+      field,
+    );
+  }
 }
 
 function bytesFromHex(value: unknown, expectedBytes: number, field: string, canonicalLowercase: boolean): Uint8Array {
@@ -137,6 +152,17 @@ export class HashValidator {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash JSON must be an object");
     }
+    assertExactKeys(input, ["alg", "hash", "scope"], "Hash JSON");
+    if (
+      input.scope !== undefined &&
+      input.scope !== "content" &&
+      input.scope !== "signature"
+    ) {
+      throw new MajikSignatureValidationError(
+        "Hash JSON scope must be content or signature",
+        "scope",
+      );
+    }
     const handler = this.getHandler(input.alg);
     return {
       alg: handler.id,
@@ -153,6 +179,17 @@ export class HashValidator {
   static parseCBOR(input: unknown): ParsedHashDigest {
     if (!isRecord(input)) {
       throw new MajikSignatureValidationError("Hash CBOR value must be a map");
+    }
+    assertExactKeys(input, ["alg", "hash", "scope"], "Hash CBOR");
+    if (
+      input.scope !== undefined &&
+      input.scope !== "content" &&
+      input.scope !== "signature"
+    ) {
+      throw new MajikSignatureValidationError(
+        "Hash CBOR scope must be content or signature",
+        "scope",
+      );
     }
     this.validateBytes(input.hash, input.alg);
     const handler = this.getHandler(input.alg);

@@ -16,7 +16,9 @@ import {
   MAJIK_NOTARY_MEMO_DOMAIN,
   MAJIK_SIGNATURE_VERSION,
   MAJIK_TIMESTAMP_VERSION,
+  MAX_ENVELOPE_BYTES,
 } from "../../core/constants.js";
+import { exceedsUtf8ByteLimit } from "../../core/security/untrusted-input.js";
 import {
   MajikSignatureError,
   MajikSignatureKeyError,
@@ -153,7 +155,23 @@ const secureFill = Uint8Array.prototype.fill;
  *   vu = validUntil — each omitted (not nulled) when unset, preserving
  *   backward compat with signatures made before that field existed.
  */
+function deepFreezeJSON<T>(value: T): T {
+  if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
+    return value;
+  }
+  for (const key of Reflect.ownKeys(value as object)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value as object, key);
+    if (descriptor && Object.hasOwn(descriptor, "value")) {
+      deepFreezeJSON(descriptor.value);
+    }
+  }
+  return Object.freeze(value);
+}
+
+const V1_RECORD_CONSTRUCTION_TOKEN = Symbol("V1 record construction");
+
 export class MajikSignatureRecordV1 {
+  readonly #recordBrand = true;
   private readonly _version: 1;
   private readonly _signerId: MajikKeyFingerprint;
   private readonly _signerEdPublicKey: string;
@@ -167,9 +185,15 @@ export class MajikSignatureRecordV1 {
   private readonly _validUntil?: ISODateString;
   private readonly _versionChainHash?: MajikHash;
   private readonly _sessionContextHash?: MajikHash;
-  private _tsa?: MajikTimestamp;
+  #tsa?: MajikTimestamp;
 
-  private constructor(data: MajikSignatureJSON) {
+  private constructor(
+    data: MajikSignatureJSON,
+    token: typeof V1_RECORD_CONSTRUCTION_TOKEN,
+  ) {
+    if (token !== V1_RECORD_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikSignatureRecordV1.sign() or fromJSON() to create records");
+    }
     this._version = data.version;
     this._signerId = data.signerId;
     this._signerEdPublicKey = data.signerEdPublicKey;
@@ -192,7 +216,12 @@ export class MajikSignatureRecordV1 {
     this._sessionContextHash = data.sessionContextHash
       ? MajikHash.fromLegacyBase64(data.sessionContextHash, HASH_ALGORITHM_ID.SHA_256)
       : undefined;
-    this._tsa = data.tsa;
+    this.#tsa = data.tsa
+      ? deepFreezeJSON(
+          JSON.parse(JSON.stringify(data.tsa)) as MajikTimestamp,
+        )
+      : undefined;
+    Object.freeze(this);
   }
 
   // ── Getters ─────────────────────────────────────────────────────────────────
@@ -280,7 +309,7 @@ export class MajikSignatureRecordV1 {
 
   /** Optional TSA token attached to this per-signer record. Presence alone does not establish TSA trust. */
   get tsa(): MajikTimestamp | undefined {
-    return this._tsa;
+    return this.#tsa;
   }
 
   /**
@@ -461,7 +490,7 @@ export class MajikSignatureRecordV1 {
         ...(sessionContextHash !== undefined ? { sessionContextHash } : {}),
       };
 
-      return new MajikSignatureRecordV1(envelope);
+      return new MajikSignatureRecordV1(envelope, V1_RECORD_CONSTRUCTION_TOKEN);
     } catch (err) {
       if (debug) console.error("Raw Signing Error:", err);
       if (err instanceof MajikSignatureError) throw err;
@@ -917,7 +946,7 @@ export class MajikSignatureRecordV1 {
       ...(this._validUntil !== undefined
         ? { validUntil: this._validUntil }
         : {}),
-      ...(this._tsa !== undefined ? { tsa: this._tsa } : {}),
+      ...(this.#tsa !== undefined ? { tsa: this.#tsa } : {}),
       ...(this._versionChainHash !== undefined
         ? { versionChainHash: this._versionChainHash.toBase64() }
         : {}),
@@ -951,12 +980,32 @@ export class MajikSignatureRecordV1 {
   // ── DESERIALIZATION ──────────────────────────────────────────────────────────
 
   /** Parse and structurally validate a JSON object or JSON string; cryptographic validity is not checked. */
+  static isRecordInstance(value: unknown): value is MajikSignatureRecordV1 {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      #recordBrand in value
+    );
+  }
+
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
+    if (MajikSignatureRecordV1.isRecordInstance(json)) return json;
     try {
+      if (
+        typeof json === "string" &&
+        exceedsUtf8ByteLimit(json, MAX_ENVELOPE_BYTES)
+      ) {
+        throw new MajikSignatureSerializationError(
+          `Signature JSON exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+        );
+      }
       const parsed: unknown =
         typeof json === "string" ? JSON.parse(json) : json;
       MajikSignatureValidator.validateJSON(parsed);
-      return new MajikSignatureRecordV1(parsed as MajikSignatureJSON);
+      return new MajikSignatureRecordV1(
+        parsed as MajikSignatureJSON,
+        V1_RECORD_CONSTRUCTION_TOKEN,
+      );
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
@@ -970,10 +1019,21 @@ export class MajikSignatureRecordV1 {
   static deserialize(base64: string): MajikSignatureRecordV1 {
     try {
       MajikSignatureValidator.assertNonEmptyString(base64, "base64");
+      const maximumEncodedLength = Math.ceil(MAX_ENVELOPE_BYTES / 3) * 4;
+      if (base64.length > maximumEncodedLength) {
+        throw new MajikSignatureSerializationError(
+          `Serialized signature exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+        );
+      }
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      return MajikSignatureRecordV1.fromJSON(new TextDecoder().decode(bytes));
+      if (bytesToBase64(bytes) !== base64) {
+        throw new MajikSignatureSerializationError(
+          "Serialized signature must use canonical Base64 encoding",
+        );
+      }
+      return MajikSignatureRecordV1.fromJSON(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
@@ -2504,7 +2564,7 @@ export class MajikSignatureRecordV1 {
     tsa: MajikTimestamp,
     trustedTsaPublicKeys?: MajikSignerPublicKeys,
   ): void {
-    if (this._tsa !== undefined)
+    if (this.#tsa !== undefined)
       throw new MajikSignatureError(
         "TSA is already set and cannot be replaced",
       );
@@ -2559,7 +2619,9 @@ export class MajikSignatureRecordV1 {
         `TSA signature verification failed: ${result.reason ?? "unknown"}`,
       );
 
-    this._tsa = tsa;
+    this.#tsa = deepFreezeJSON(
+      JSON.parse(JSON.stringify(tsa)) as MajikTimestamp,
+    );
   }
 
   /**
@@ -2568,42 +2630,42 @@ export class MajikSignatureRecordV1 {
    * Returns a VerificationResult from the TSA signature check.
    */
   verifyTSA(trustedTsaPublicKeys?: MajikSignerPublicKeys): VerificationResult {
-    if (!this._tsa)
+    if (!this.#tsa)
       throw new MajikSignatureError("No TSA present on this signature");
 
     const expectedDigest =
-      this._tsa.payload.digest.scope === "signature"
+      this.#tsa.payload.digest.scope === "signature"
         ? bytesToBase64(
             hashContent(buildSignatureAttestationBytes(this.toJSON())),
           )
         : this._contentHash.toBase64();
 
-    if (this._tsa.payload.digest.value !== expectedDigest)
+    if (this.#tsa.payload.digest.value !== expectedDigest)
       throw new MajikSignatureError(
-        this._tsa.payload.digest.scope === "signature"
+        this.#tsa.payload.digest.scope === "signature"
           ? "TSA digest does not match the canonical signature record"
           : "TSA digest does not match signature contentHash",
       );
 
     if (
-      this._tsa.payload.tsa.signerFingerprint !== this._tsa.signature.signerId
+      this.#tsa.payload.tsa.signerFingerprint !== this.#tsa.signature.signerId
     ) {
       throw new MajikSignatureVerificationError(
         "TSA identity fingerprint does not match the embedded TSA signer",
       );
     }
 
-    const canonicalBytes = buildTSACanonicalBytes(this._tsa.payload);
-    const tsaSig = MajikSignatureRecordV1.fromJSON(this._tsa.signature);
+    const canonicalBytes = buildTSACanonicalBytes(this.#tsa.payload);
+    const tsaSig = MajikSignatureRecordV1.fromJSON(this.#tsa.signature);
     const embeddedPublicKeys = tsaSig.extractPublicKeys();
     const verificationKeys = trustedTsaPublicKeys ?? embeddedPublicKeys;
 
     if (trustedTsaPublicKeys !== undefined) {
       MajikSignatureValidator.validateSignerPublicKeys(trustedTsaPublicKeys);
       if (
-        this._tsa.payload.tsa.signerFingerprint !==
+        this.#tsa.payload.tsa.signerFingerprint !==
           trustedTsaPublicKeys.signerId ||
-        this._tsa.signature.signerId !== trustedTsaPublicKeys.signerId
+        this.#tsa.signature.signerId !== trustedTsaPublicKeys.signerId
       ) {
         throw new MajikSignatureVerificationError(
           "TSA identity does not match the trusted TSA public-key fingerprint",
@@ -2616,7 +2678,7 @@ export class MajikSignatureRecordV1 {
 
   /** Whether this signature record currently contains a TSA token. */
   get hasTSA(): boolean {
-    return this._tsa !== undefined;
+    return this.#tsa !== undefined;
   }
 
   /**

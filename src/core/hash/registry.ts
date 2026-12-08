@@ -5,13 +5,13 @@ import { sha3_256, sha3_512 } from "@noble/hashes/sha3.js";
 import { HashHandlerRegistry, MajikHashHandler, type HashHandler } from "./handler.js";
 
 /** Stable, namespaced digest algorithm identifiers. */
-export const HASH_ALGORITHM_ID = {
+export const HASH_ALGORITHM_ID = Object.freeze({
   SHA_256: "hash:sha-256",
   SHA_384: "hash:sha-384",
   SHA_512: "hash:sha-512",
   SHA3_256: "hash:sha3-256",
   SHA3_512: "hash:sha3-512",
-} as const;
+} as const);
 
 export type HashAlgorithmId =
   (typeof HASH_ALGORITHM_ID)[keyof typeof HASH_ALGORITHM_ID];

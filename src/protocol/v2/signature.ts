@@ -37,7 +37,14 @@ import {
 } from "../../core/payload.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 
-import { MAX_TSA_SIGNATURE_NESTING } from "../../core/constants.js";
+import {
+  MAX_TSA_FIELD_CHARS,
+  MAX_TIMESTAMP_CHARS,
+  MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+  MAX_ALGORITHM_ID_CHARS,
+  MAX_TSA_SIGNATURE_NESTING,
+} from "../../core/constants.js";
+import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
   MajikSignatureJSON,
   MajikTimestamp,
@@ -110,17 +117,39 @@ interface InternalTimestampV2 {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !(value instanceof Uint8Array)
-  );
+  return isPlainDataRecord(value);
 }
 
-function decodeBase64(value: string, field: string): Uint8Array {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`${field} must be a non-empty Base64 string`);
+function assertExactKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  field: string,
+): void {
+  const allowedSet = new Set(allowed);
+  const unexpected = Object.keys(value).filter((key) => !allowedSet.has(key));
+  if (unexpected.length > 0) {
+    throw new TypeError(
+      `${field} contains unsupported field(s): ${unexpected.join(", ")}`,
+    );
+  }
+}
+
+function decodeBase64(
+  value: string,
+  field: string,
+  expectedBytes?: number,
+): Uint8Array {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    (expectedBytes !== undefined &&
+      value.length !== Math.ceil(expectedBytes / 3) * 4)
+  ) {
+    throw new TypeError(
+      expectedBytes === undefined
+        ? `${field} must be a non-empty Base64 string`
+        : `${field} must encode exactly ${expectedBytes} bytes`,
+    );
   }
   const bytes = base64ToBytes(value);
   if (bytesToBase64(bytes) !== value) {
@@ -164,6 +193,7 @@ function validIsoTimestamp(
 ): asserts value is string {
   if (
     typeof value !== "string" ||
+    value.length > MAX_TIMESTAMP_CHARS ||
     !Number.isFinite(Date.parse(value)) ||
     new Date(Date.parse(value)).toISOString() !== value
   ) {
@@ -178,21 +208,28 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     (value.payloadVersion !== 1 && value.payloadVersion !== 2) ||
     typeof value.id !== "string" ||
     value.id.trim().length === 0 ||
+    value.id.length > MAX_TSA_FIELD_CHARS ||
     !isRecord(value.payload) ||
     !isRecord(value.payload.tsa) ||
     typeof value.payload.tsa.id !== "string" ||
+    value.payload.tsa.id.trim().length === 0 ||
+    value.payload.tsa.id.length > MAX_TSA_FIELD_CHARS ||
     typeof value.payload.tsa.signerFingerprint !== "string" ||
+    value.payload.tsa.signerFingerprint.length > 64 ||
     typeof value.payload.nonce !== "string"
   ) {
     throw new TypeError("V2 TSA record is malformed");
   }
-
   if (!isRecord(value.payload.digest)) {
     throw new TypeError("tsa.payload.digest must be a hash entry");
   }
+  assertExactKeys(value, ["version", "payloadVersion", "id", "payload", "signature"], "tsa");
+  assertExactKeys(value.payload, ["digest", "nonce", "timestamp", "tsa"], "tsa.payload");
+  assertExactKeys(value.payload.tsa, ["id", "signerFingerprint"], "tsa.payload.tsa");
+  assertExactKeys(value.payload.digest, ["alg", "hash", "scope"], "tsa.payload.digest");
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
   if (
-    decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32
+    decodeBase64(value.payload.nonce, "tsa.payload.nonce", 32).byteLength !== 32
   ) {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
   }
@@ -200,6 +237,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     decodeBase64(
       value.payload.tsa.signerFingerprint,
       "tsa.payload.tsa.signerFingerprint",
+      32,
     ).byteLength !== 32
   ) {
     throw new TypeError(
@@ -445,12 +483,21 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
   if (
     !isRecord(value) ||
     value.version !== 2 ||
-    !Array.isArray(value.keys) ||
-    !Array.isArray(value.signatures) ||
+    !isDenseDataArray(value.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+    !isDenseDataArray(value.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
     !(value.signerId instanceof Uint8Array)
   ) {
     throw new TypeError("V2 CBOR signature record is malformed");
   }
+  assertExactKeys(
+    value,
+    [
+      "version", "payloadVersion", "signerId", "keys", "contentHash",
+      "contentType", "timestamp", "signatures", "allowlistHash",
+      "validUntil", "versionChainHash", "sessionContextHash", "policyHash", "tsa",
+    ],
+    "CBOR signature record",
+  );
   const keys = value.keys.map((entry, index) => {
     if (
       !isRecord(entry) ||
@@ -459,6 +506,7 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     ) {
       throw new TypeError(`CBOR keys[${index}] is malformed`);
     }
+    assertExactKeys(entry, ["id", "publicKey"], `CBOR keys[${index}]`);
     return {
       id: entry.id as KeyId,
       publicKey: encodeUtf8Base64(entry.publicKey),
@@ -472,6 +520,7 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
     ) {
       throw new TypeError(`CBOR signatures[${index}] is malformed`);
     }
+    assertExactKeys(entry, ["alg", "signature"], `CBOR signatures[${index}]`);
     return {
       alg: entry.alg as KeyId,
       signature: encodeUtf8Base64(entry.signature),
@@ -483,10 +532,31 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
       !isRecord(value.tsa) ||
       value.tsa.version !== 2 ||
       !isRecord(value.tsa.payload) ||
-      !isRecord(value.tsa.payload.tsa)
+      !isRecord(value.tsa.payload.tsa) ||
+      !isRecord(value.tsa.payload.digest)
     ) {
       throw new TypeError("CBOR TSA record is malformed");
     }
+    assertExactKeys(
+      value.tsa,
+      ["version", "payloadVersion", "id", "payload", "signature"],
+      "CBOR TSA record",
+    );
+    assertExactKeys(
+      value.tsa.payload,
+      ["digest", "scope", "nonce", "timestamp", "tsa"],
+      "CBOR TSA payload",
+    );
+    assertExactKeys(
+      value.tsa.payload.digest,
+      ["alg", "hash"],
+      "CBOR TSA digest",
+    );
+    assertExactKeys(
+      value.tsa.payload.tsa,
+      ["id", "signerFingerprint"],
+      "CBOR TSA identity",
+    );
     tsa = {
       version: 2,
       payloadVersion: value.tsa.payloadVersion as 1 | 2,
@@ -545,6 +615,8 @@ function signatureFromCborModel(value: unknown): MajikSignatureV2JSON {
  * V2 signature value object. Every digest-bearing property is held internally
  * as MajikHash; JSON hex and CBOR byte strings are generated only at boundaries.
  */
+const V2_RECORD_CONSTRUCTION_TOKEN = Symbol("V2 record construction");
+
 export class MajikSignatureRecordV2 {
   readonly #version = 2 as const;
   readonly #payloadVersion: 1 | 2;
@@ -561,7 +633,14 @@ export class MajikSignatureRecordV2 {
   readonly #policyHash?: MajikHash;
   readonly #tsa?: InternalTimestampV2;
 
-  private constructor(data: MajikSignatureV2JSON, depth = 0) {
+  private constructor(
+    data: MajikSignatureV2JSON,
+    depth: number,
+    token: typeof V2_RECORD_CONSTRUCTION_TOKEN,
+  ) {
+    if (token !== V2_RECORD_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikSignatureRecordV2.sign() or fromJSON() to create records");
+    }
     this.#payloadVersion = data.payloadVersion;
     this.#signerId = data.signerId;
     this.#keys = Object.freeze(
@@ -1266,6 +1345,14 @@ export class MajikSignatureRecordV2 {
   }
 
   /** Strictly parse a v2 record and instantiate every digest as MajikHash. */
+  static isRecordInstance(value: unknown): value is MajikSignatureRecordV2 {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      #version in value
+    );
+  }
+
   static fromJSON(input: unknown, depth = 0): MajikSignatureRecordV2 {
     if (
       !Number.isSafeInteger(depth) ||
@@ -1276,15 +1363,41 @@ export class MajikSignatureRecordV2 {
         "TSA signature nesting exceeds the supported maximum",
       );
     }
+    if (MajikSignatureRecordV2.isRecordInstance(input)) return input;
     if (
       !isRecord(input) ||
       input.version !== 2 ||
       (input.payloadVersion !== 1 && input.payloadVersion !== 2) ||
       typeof input.signerId !== "string" ||
-      !Array.isArray(input.keys) ||
-      !Array.isArray(input.signatures)
+      !isDenseDataArray(input.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+      !isDenseDataArray(input.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)
     ) {
       throw new TypeError("Invalid MajikSignature v2 JSON record");
+    }
+
+    const allowedFields = new Set([
+      "version",
+      "payloadVersion",
+      "signerId",
+      "keys",
+      "contentHash",
+      "contentType",
+      "timestamp",
+      "signatures",
+      "allowlistHash",
+      "validUntil",
+      "versionChainHash",
+      "sessionContextHash",
+      "policyHash",
+      "tsa",
+    ]);
+    const unexpectedFields = Object.keys(input).filter(
+      (field) => !allowedFields.has(field),
+    );
+    if (unexpectedFields.length > 0) {
+      throw new TypeError(
+        `V2 signature record contains unsupported field(s): ${unexpectedFields.join(", ")}`,
+      );
     }
 
     validIsoTimestamp(input.timestamp, "timestamp");
@@ -1292,7 +1405,7 @@ export class MajikSignatureRecordV2 {
       validIsoTimestamp(input.validUntil, "validUntil");
     }
     const contentHash = MajikHash.fromJSON(input.contentHash);
-    const signerIdBytes = decodeBase64(input.signerId, "signerId");
+    const signerIdBytes = decodeBase64(input.signerId, "signerId", 32);
     if (signerIdBytes.byteLength !== 32) {
       throw new TypeError(
         "signerId must encode a 32-byte Majik Key fingerprint",
@@ -1309,6 +1422,46 @@ export class MajikSignatureRecordV2 {
       throw new TypeError(
         "V2 keys and signatures must be non-empty and have matching lengths",
       );
+    }
+
+    if (
+      keys.some((entry) => !isRecord(entry)) ||
+      signatures.some((entry) => !isRecord(entry))
+    ) {
+      throw new TypeError(
+        "V2 key and signature entries must be plain data objects without accessors",
+      );
+    }
+    for (const entry of keys) {
+      assertExactKeys(
+        entry as unknown as Record<string, unknown>,
+        ["id", "publicKey"],
+        `keys[${String(entry.id)}]`,
+      );
+    }
+    for (const entry of signatures) {
+      assertExactKeys(
+        entry as unknown as Record<string, unknown>,
+        ["alg", "signature"],
+        `signatures[${String(entry.alg)}]`,
+      );
+    }
+
+    if (
+      keys.some(
+        (entry) =>
+          typeof entry.id !== "string" ||
+          entry.id.length === 0 ||
+          entry.id.length > MAX_ALGORITHM_ID_CHARS,
+      ) ||
+      signatures.some(
+        (entry) =>
+          typeof entry.alg !== "string" ||
+          entry.alg.length === 0 ||
+          entry.alg.length > MAX_ALGORITHM_ID_CHARS,
+      )
+    ) {
+      throw new TypeError("V2 algorithm identifiers are malformed or oversized");
     }
 
     const keyIds = keys.map((entry) => entry.id);
@@ -1442,12 +1595,14 @@ export class MajikSignatureRecordV2 {
         ...(tsa ? { tsa } : {}),
       },
       depth,
+      V2_RECORD_CONSTRUCTION_TOKEN,
     );
   }
 
   /** Normalize a validated v1 record into the v2 schema without re-signing. */
   /** Normalize a legacy v1 TSA token into the typed v2 runtime while retaining its original payload version. */
   static fromLegacyTSA(input: MajikTimestamp): MajikTimestampV2 {
+    MajikSignatureValidator.validateMajikTimestamp(input);
     return legacyTimestampToV2(input);
   }
 

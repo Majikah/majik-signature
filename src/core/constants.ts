@@ -95,6 +95,10 @@ export const MAX_CONTENT_TYPE_CHARS = 1024;
 export const MAX_TIMESTAMP_CHARS = 64;
 /** Maximum UTF-16 code-unit length accepted for TSA identity/metadata fields. */
 export const MAX_TSA_FIELD_CHARS = 256;
+/** Maximum UTF-16 code-unit length accepted for a namespaced algorithm ID. */
+export const MAX_ALGORITHM_ID_CHARS = 64;
+/** Maximum registered signature algorithms permitted in one signer profile. */
+export const MAX_SIGNATURE_ALGORITHMS_PER_RECORD = 32;
 /** Maximum per-signer records accepted in one multi-signature envelope. */
 export const MAX_SIGNATURES_PER_ENVELOPE = 1024;
 /** Maximum number of signer public-key entries accepted in an allowlist. */
@@ -201,6 +205,8 @@ export const MJKSMAP_DEFAULT_FILENAME = "signatures.mjksmap";
 // ─── Untrusted envelope parsing limits ──────────────────────────────────────
 /** Maximum serialized envelope/CBOR payload size accepted by the parser. */
 export const MAX_ENVELOPE_BYTES = 16 * 1024 * 1024;
+/** Maximum size of a directly supplied serialized signature record. */
+export const MAX_SIGNATURE_RECORD_JSON_BYTES = MAX_ENVELOPE_BYTES;
 /** Maximum serialized MJKSMAP binary payload (header excluded). */
 export const MAX_MJKSMAP_BYTES = 16 * 1024 * 1024;
 /**
@@ -218,6 +224,8 @@ export const MAX_CBOR_INPUT_BYTES = MAX_ENVELOPE_BYTES;
 export const MAX_CHAIN_ANCHORS = 256;
 /** Maximum number of metadata-only revision entries accepted in an envelope. */
 export const MAX_FILE_VERSIONS = 10_000;
+/** Maximum UTF-16 code-unit length accepted for an external chain-anchor field. */
+export const MAX_CHAIN_ANCHOR_FIELD_CHARS = 1_024;
 /** Maximum UTF-16 code-unit length accepted for a revision message. */
 export const MAX_FILE_VERSION_MESSAGE_CHARS = 4_096;
 

@@ -6,6 +6,7 @@
  * algorithm-specific sign/verify primitive.
  */
 
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 import {
   KEY_ALGORITHMS,
   type KeyId,
@@ -174,33 +175,45 @@ export class MajikSignatureHandler implements SignatureHandler {
   }
 
   async sign(input: SignatureSignInput): Promise<Uint8Array> {
-    assertBytes(input?.message, "message");
-    assertBytes(input?.privateKey, "privateKey");
+    if (!isPlainDataRecord(input)) {
+      throw new TypeError("Signature signing input must be a plain data object without accessors");
+    }
+    assertBytes(input.message, "message");
+    assertBytes(input.privateKey, "privateKey");
     assertByteLength(input.privateKey, this.sizes.privateKey, "privateKey");
 
-    const signature = await this.#sign({
-      message: input.message,
-      privateKey: input.privateKey,
-    });
-    assertBytes(signature, "signature");
-    assertByteLength(signature, this.sizes.signature, "signature");
-    if (signature.byteLength === 0) {
-      throw new TypeError("Signature handler returned an empty signature");
+    // Snapshot untrusted caller-owned buffers before crossing an async boundary.
+    // The private copy is best-effort zeroized after the primitive completes.
+    const message = Uint8Array.from(input.message);
+    const privateKey = Uint8Array.from(input.privateKey);
+    try {
+      const signature = await this.#sign({ message, privateKey });
+      assertBytes(signature, "signature");
+      assertByteLength(signature, this.sizes.signature, "signature");
+      if (signature.byteLength === 0) {
+        throw new TypeError("Signature handler returned an empty signature");
+      }
+      return Uint8Array.from(signature);
+    } finally {
+      privateKey.fill(0);
     }
-    return Uint8Array.from(signature);
   }
 
   async verify(input: SignatureVerifyInput): Promise<boolean> {
-    assertBytes(input?.message, "message");
-    assertBytes(input?.signature, "signature");
-    assertBytes(input?.publicKey, "publicKey");
+    if (!isPlainDataRecord(input)) {
+      throw new TypeError("Signature verification input must be a plain data object without accessors");
+    }
+    assertBytes(input.message, "message");
+    assertBytes(input.signature, "signature");
+    assertBytes(input.publicKey, "publicKey");
     assertByteLength(input.publicKey, this.sizes.publicKey, "publicKey");
     assertByteLength(input.signature, this.sizes.signature, "signature");
+    // Defend against caller mutation while an async primitive is running.
     return Boolean(
       await this.#verify({
-        message: input.message,
-        signature: input.signature,
-        publicKey: input.publicKey,
+        message: Uint8Array.from(input.message),
+        signature: Uint8Array.from(input.signature),
+        publicKey: Uint8Array.from(input.publicKey),
       }),
     );
   }
