@@ -29,7 +29,13 @@ import {
   MJKSIG_VERSION,
   MJKSIG_MEDIA_TYPE,
   MAX_ENVELOPE_BYTES,
+  MAX_SIGNATURES_PER_ENVELOPE,
+  MAX_ALLOWLIST_ENTRIES,
+  MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+  MAX_CHAIN_ANCHORS,
+  MAX_FILE_VERSIONS,
 } from "../../core/constants.js";
+import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
   EnvelopeSealV2,
   ExpectedSignerV2,
@@ -109,7 +115,7 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
       "policy.signers",
     );
     if (
-      !Array.isArray(input.signers.allowedSigners) ||
+      !isDenseDataArray(input.signers.allowedSigners, MAX_ALLOWLIST_ENTRIES) ||
       input.signers.allowedSigners.length === 0
     ) {
       throw new TypeError(
@@ -338,12 +344,7 @@ export interface SealVerificationV2 {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !(value instanceof Uint8Array)
-  );
+  return isPlainDataRecord(value);
 }
 
 /** Reject undeclared fields so a policy schema version has one canonical meaning. */
@@ -401,7 +402,7 @@ function canonicalSigner(signer: ExpectedSignerV2): ExpectedSignerV2 {
     !isRecord(signer) ||
     typeof signer.signerId !== "string" ||
     signer.signerId.length === 0 ||
-    !Array.isArray(signer.keys) ||
+    !isDenseDataArray(signer.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
     signer.keys.length === 0
   ) {
     throw new TypeError(
@@ -970,10 +971,41 @@ export class MajikSignatureEnvelopeV2 {
     if (
       !isRecord(input) ||
       input.version !== 2 ||
-      !Array.isArray(input.alg) ||
-      !Array.isArray(input.signatures)
+      !isDenseDataArray(input.alg, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+      !isDenseDataArray(input.signatures, MAX_SIGNATURES_PER_ENVELOPE)
     ) {
       throw new TypeError("Invalid MajikSignatureEnvelope v2 JSON");
+    }
+
+    const allowedFields = new Set([
+      "version",
+      "alg",
+      "signatures",
+      "policy",
+      "seal",
+      "chainAnchors",
+      "fileVersions",
+      "allowlist",
+      "allowlistSignerId",
+      "algorithmPolicy",
+      "algorithmPolicyIssuerId",
+    ]);
+    const unexpectedFields = Object.keys(input).filter(
+      (field) => !allowedFields.has(field),
+    );
+    if (unexpectedFields.length > 0) {
+      throw new TypeError(
+        `V2 envelope contains unsupported field(s): ${unexpectedFields.join(", ")}`,
+      );
+    }
+
+    if (input.chainAnchors !== undefined &&
+        !isDenseDataArray(input.chainAnchors, MAX_CHAIN_ANCHORS)) {
+      throw new TypeError(`chainAnchors must be a dense array of at most ${MAX_CHAIN_ANCHORS} entries`);
+    }
+    if (input.fileVersions !== undefined &&
+        !isDenseDataArray(input.fileVersions, MAX_FILE_VERSIONS)) {
+      throw new TypeError(`fileVersions must be a dense array of at most ${MAX_FILE_VERSIONS} entries`);
     }
 
     const signatures = input.signatures.map((entry) =>
@@ -1018,7 +1050,7 @@ export class MajikSignatureEnvelopeV2 {
     } else if (hasLegacyPolicyFields) {
       let allowedSigners: ExpectedSignerV2[] | undefined;
       if (input.allowlist !== undefined) {
-        if (!Array.isArray(input.allowlist) || input.allowlist.length === 0) {
+        if (!isDenseDataArray(input.allowlist, MAX_ALLOWLIST_ENTRIES) || input.allowlist.length === 0) {
           throw new TypeError("Legacy allowlist must be a non-empty array");
         }
         allowedSigners = input.allowlist
@@ -1085,7 +1117,7 @@ export class MajikSignatureEnvelopeV2 {
           algorithms = { mode: input.algorithmPolicy.mode };
         } else if (
           input.algorithmPolicy.mode === "allowlist" &&
-          Array.isArray(input.algorithmPolicy.algorithms)
+          isDenseDataArray(input.algorithmPolicy.algorithms, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)
         ) {
           algorithms = {
             mode: "allowlist",
