@@ -9,6 +9,7 @@
 import type { MajikKey } from "@majikah/majik-key";
 import { sha3_512 } from "@noble/hashes/sha3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { HASH_ALGORITHM_ID, MajikHash } from "./majik-hash.js";
 
 import {
   MAJIK_ENVELOPE_VERSION,
@@ -205,6 +206,7 @@ export interface CanAnchorResult {
  * Cryptographic signing and verification remain in the higher-level
  * `MajikSignature` APIs.
  *
+ * Legacy v1 envelope model. New writes should use `MajikSignatureEnvelopeV2`.
  * Instances are immutable. Every `with*()` builder returns a new envelope;
  * the original instance is never mutated. Getter arrays are exposed as
  * read-only views, and serialization returns fresh data.
@@ -225,7 +227,7 @@ export class MajikSignatureEnvelope {
   private readonly _signatures: readonly MajikSignatureJSON[];
   private readonly _allowlist?: readonly ExpectedSigner[];
   private readonly _allowlistSignerId?: string;
-  private readonly _sealHash?: string;
+  private readonly _sealHash?: MajikHash;
   private readonly _sealTimestamp?: string;
   private readonly _sealedBy?: string;
   private readonly _chainAnchors?: readonly MajikChainAnchor[];
@@ -271,7 +273,9 @@ export class MajikSignatureEnvelope {
     this._signatures = immutable.signatures;
     this._allowlist = immutable.allowlist;
     this._allowlistSignerId = immutable.allowlistSignerId;
-    this._sealHash = immutable.sealHash;
+    this._sealHash = immutable.sealHash
+      ? MajikHash.fromLegacyHex(immutable.sealHash, HASH_ALGORITHM_ID.SHA3_512)
+      : undefined;
     this._sealTimestamp = immutable.sealTimestamp;
     this._sealedBy = immutable.sealedBy;
     this._chainAnchors = immutable.chainAnchors;
@@ -342,6 +346,10 @@ export class MajikSignatureEnvelope {
    * has been sealed.
    */
   get sealHash(): string | undefined {
+    return this._sealHash?.toHex();
+  }
+  /** Immutable SHA3-512 seal digest value object, when the envelope is sealed. */
+  get sealHashValue(): MajikHash | undefined {
     return this._sealHash;
   }
   /**
@@ -432,7 +440,8 @@ export class MajikSignatureEnvelope {
   }
 
   /**
-   * Append a new revision entry. Immutable. Validates the entry chains
+   * @deprecated Use `MajikSignatureEnvelopeV2.withFileVersion()`.
+   * Append a new legacy v1 revision entry. Immutable. Validates the entry chains
    * correctly onto the current last entry (sequential version number,
    * previousVersionHash matching the prior entry's hash) before accepting
    * it — a broken chain fails loudly here, not silently later.
@@ -858,6 +867,7 @@ export class MajikSignatureEnvelope {
    * a hard lock, so this is enforced here rather than left to callers.
    */
   /**
+   * @deprecated Use `MajikSignatureEnvelopeV2.withSignature()` for new records.
    * Return a new envelope containing the supplied signer signature.
    *
    * @param sig Signature envelope to add.
@@ -955,7 +965,9 @@ export class MajikSignatureEnvelope {
    * by whoever calls this (matches existing seal() behavior in majik-embed.ts).
    */
   /**
-   * Return a new envelope with a cryptographic seal commitment.
+   * Return a new legacy v1 envelope with a cryptographic seal commitment.
+   *
+   * @deprecated Use `MajikSignatureEnvelopeV2.withSeal()`.
    *
    * @param sealedBy Fingerprint of the signer applying the seal.
    * @param sealTimestamp Optional ISO 8601 timestamp. Defaults to the
@@ -990,7 +1002,7 @@ export class MajikSignatureEnvelope {
       MAX_SIGNER_ID_CHARS,
     );
     MajikSignatureValidator.validateTimestamp(ts, "sealTimestamp");
-    const sealHash = this.computeSealHash(ts);
+    const sealHash = this.computeSealHash(ts).toHex();
 
     return new MajikSignatureEnvelope({
       ...this.toJSON(),
@@ -1026,7 +1038,7 @@ export class MajikSignatureEnvelope {
         "Cannot register a chain anchor — envelope must be sealed first.",
       );
     }
-    if (anchor.payload.digest.value !== this._sealHash) {
+    if (anchor.payload.digest.value !== this._sealHash?.toHex()) {
       throw new MajikSignatureError(
         "Chain anchor digest does not match the envelope's current seal hash.",
       );
@@ -1045,7 +1057,7 @@ export class MajikSignatureEnvelope {
 
   // ── Seal queries ─────────────────────────────────────────────────────────────
 
-  private computeSealHash(sealTimestamp: string): string {
+  private computeSealHash(sealTimestamp: string): MajikHash {
     const signatories = [...this._signatures]
       .sort((a, b) => a.signerId.localeCompare(b.signerId))
       .map((s) => ({
@@ -1062,7 +1074,10 @@ export class MajikSignatureEnvelope {
     input.set(domainBytes, 0);
     input.set(bodyBytes, domainBytes.length);
 
-    return bytesToHex(sha3_512(input));
+    return MajikHash.fromBytes(
+      sha3_512(input),
+      HASH_ALGORITHM_ID.SHA3_512,
+    );
   }
 
   /**
@@ -1082,7 +1097,7 @@ export class MajikSignatureEnvelope {
     }
 
     const recomputed = this.computeSealHash(this._sealTimestamp);
-    if (recomputed !== this._sealHash) {
+    if (recomputed.toHex() !== this._sealHash.toHex()) {
       return {
         valid: false,
         sealedBy: this._sealedBy,
@@ -1112,7 +1127,7 @@ export class MajikSignatureEnvelope {
   getSealInfo(): SealInfo | null {
     if (!this._sealHash || !this._sealTimestamp || !this._sealedBy) return null;
     return {
-      sealHash: this._sealHash,
+      sealHash: this._sealHash.toHex(),
       sealTimestamp: this._sealTimestamp,
       sealedBy: this._sealedBy,
     };
@@ -1315,7 +1330,7 @@ export class MajikSignatureEnvelope {
       ...(this._allowlistSignerId
         ? { allowlistSignerId: this._allowlistSignerId }
         : {}),
-      ...(this._sealHash ? { sealHash: this._sealHash } : {}),
+      ...(this._sealHash ? { sealHash: this._sealHash.toHex() } : {}),
       ...(this._sealTimestamp ? { sealTimestamp: this._sealTimestamp } : {}),
       ...(this._sealedBy ? { sealedBy: this._sealedBy } : {}),
       ...(this._chainAnchors ? { chainAnchors: [...this._chainAnchors] } : {}),
@@ -1722,6 +1737,8 @@ export class MajikSignatureEnvelope {
 
   /**
    * Create a new empty, version-1 envelope.
+   *
+   * @deprecated Use `MajikSignatureEnvelopeV2.empty()` for new envelopes.
    *
    * @returns An immutable envelope with no signatures and no optional
    * metadata.

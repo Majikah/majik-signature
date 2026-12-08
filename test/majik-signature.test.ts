@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { MajikSignature } from "../src/majik-signature";
+import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
 
 import { MajikKey } from "@majikah/majik-key";
 

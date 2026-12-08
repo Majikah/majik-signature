@@ -8,11 +8,62 @@
 
 [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-**Majik Signature** is a hybrid post-quantum content signing and verification library for the Majikah ecosystem. Built on top of [**Majik Key**](https://www.npmjs.com/package/@majikah/majik-key), it produces tamper-evident, forgery-resistant digital signatures for any content — plaintext, JSON, PDFs, audio, video, Office documents, or raw binary — using a dual-algorithm architecture that combines classical **Ed25519** with post-quantum **ML-DSA-87** (FIPS-204).
+**Majik Signature** is a hybrid post-quantum content signing and verification library for the Majikah ecosystem. Built on top of [**Majik Key**](https://www.npmjs.com/package/@majikah/majik-key), it produces tamper-evident, forgery-resistant digital signatures for any content — plaintext, JSON, PDFs, audio, video, Office documents, or raw binary — using a crypto-agile signature-handler architecture. Its default profile combines classical **Ed25519** with post-quantum **ML-DSA-87** (FIPS 204), while applications can select any registered signature algorithms supported by Majik Key.
 
 Beyond signing raw bytes, Majik Signature can **embed signatures directly into a file's native format** or produce **detached envelopes** that travel independently of the file. Envelopes can be represented as JSON, the existing Base64 serialization format, CBOR bytes, or a dedicated self-describing binary container (`.mjksig`). The current `.mjksig` writer uses **version 2 with CBOR**, while the reader retains support for legacy version 1 JSON containers. Newly embedded envelopes use a version-marked, Base64-wrapped CBOR representation, while existing files with legacy JSON-encoded embedded envelopes remain readable. New `.mjksmap` containers use **version 2 with CBOR-native byte strings** for content hashes and nested envelope cryptographic fields; the reader continues to accept legacy version 1 JSON manifests. The SDK also supports **multi-party signing**, **signing allowlists**, **envelope sealing**, **trusted timestamps (TSA)**, **batch/folder signing** via the `.mjksmap` manifest format, **chronological signing-order verification**, and **blockchain anchor registration**.
 
 
+
+## Version 2.0 protocol API
+
+Version 2.0 makes the algorithm-agile v2 protocol the default for new signing operations. The root `MajikSignature` facade exposes one unsuffixed API; those operations delegate to the latest protocol handler:
+
+~~~ts
+import { MajikSignature } from "@majikah/majik-signature";
+
+const signature = await MajikSignature.sign(content, key);
+const signer = MajikSignature.expectedSignerFromKey(key);
+const result = await MajikSignature.verify(content, signature, signer);
+
+const embedded = await MajikSignature.signFile(file, key);
+const verified = await MajikSignature.verifyFile(embedded.blob, {
+  expectedSigners: [signer],
+});
+~~~
+
+Use `MajikSignature.v1` when a workflow must explicitly write or verify the legacy v1 format. The same method names are available on that handler:
+
+~~~ts
+import { MajikSignature } from "@majikah/majik-signature";
+
+const legacySignature = await MajikSignature.v1.sign(content, key);
+const legacyKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
+const legacyResult = MajikSignature.v1.verify(content, legacySignature, legacyKeys);
+
+const legacyFile = await MajikSignature.v1.signFile(file, key);
+const legacyFileResult = await MajikSignature.v1.verifyFile(
+  legacyFile.blob,
+  key,
+);
+~~~
+
+The version-specific entry points provide direct access to the protocol handlers and their record models:
+
+- `@majikah/majik-signature/v1`: `MajikSignatureV1` handler and `MajikSignatureRecordV1`
+- `@majikah/majik-signature/v2`: `MajikSignatureV2` handler and `MajikSignatureRecordV2`
+- `@majikah/majik-signature/experimental`: unstable experimental APIs, including image-stamp steganography
+
+A handler instance implements the shared `ProtocolHandler` contract. Each version uses the same operation names while retaining its own strongly typed signature record, trusted-signer model, options, and results. The root facade does not expose version-suffixed methods such as `signFileV2`; use `MajikSignature.v2.signFile` for explicit version-specific calls.
+
+Verification dispatches from the declared wire schema version. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1. Migrating a v1 record normalizes its representation while preserving its original signed payload; it does not re-sign historical data.
+
+Image-stamp steganography remains experimental and keeps its existing image wire format. It is intentionally excluded from the stable v2 protocol contract.
+
+See [MIGRATION_V2.md](./MIGRATION_V2.md) for the complete migration guide and compatibility matrix.
+
+> The API reference and examples below describe the legacy v1 surface. In 2.x, use `MajikSignature.v1` for common v1 operations and `MajikSignature.v1.Signature` for v1-only static helpers. New integrations should follow the unsuffixed v2 examples above.
+
+---
 
 ---
 
@@ -770,7 +821,13 @@ console.log('Complete set supplied:', revisionResult.isCompleteSet);
 
 ---
 
-## API Reference
+## Legacy v1 API reference
+
+The detailed API section below describes the legacy v1 class surface retained
+for migration. In package 2.0.0, new integrations should use the root v2-default
+facade shown above, or explicitly import the `/v2` entry point. For exact
+method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
+
 
 ### Content Signing (bytes/strings)
 

@@ -1,4 +1,36 @@
-# Majik Signature CLI
+# Majik Signature CLI — version 2
+
+The CLI writes and verifies the algorithm-agile v2 protocol by default. Use `--v1` only when you intentionally need to create or verify a legacy v1 workflow. `--v2` remains accepted as an explicit alias for the default.
+
+```bash
+# Default v2 signing (single file or folder)
+mjksig sign ./document.pdf --key ./signer.mjkkey
+
+# Select one or more signature algorithms and a content hash
+mjksig sign ./document.pdf --key ./signer.mjkkey \
+  --algorithm pq:ml-dsa-87 --algorithm classic:ed25519 \
+  --hash-algorithm hash:sha3-512
+
+# Detached signing, including a pre-issued TSA token for this one file
+mjksig sign ./document.pdf --key ./signer.mjkkey --detached --tsa-token ./timestamp.json
+
+# v2 MJKSMAP creation and cosigning
+mjksig sign ./documents --key ./signer.mjkkey --map --bundle
+mjksig sign ./documents --key ./cosigner.mjkkey --cosign-map ./documents.mjksmap
+
+# v2 verification, with optional trusted signer key and signing order
+mjksig verify ./document.pdf --key ./trusted-signer.mjkkey
+mjksig verify ./documents --map ./documents.mjksmap --order <fingerprint,...>
+
+# Explicit legacy v1 compatibility
+mjksig sign ./document.pdf --key ./signer.mjkkey --v1
+mjksig verify ./document.pdf --key ./trusted-signer.mjkkey --v1
+```
+
+A pre-issued TSA token is bound to its digest and is therefore supported by the v2 CLI only for one detached file. Do not reuse one token across multiple files. The versioned SDK exposes the lower-level TSA APIs for workflows that issue a separate token for each digest.
+
+---
+
 
 `mjksig` is the command-line interface for **Majik Signature**, providing local, scriptable workflows for signing, verifying, sealing, inspecting, and co-signing digitally signed content.
 

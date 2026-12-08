@@ -285,3 +285,145 @@ export function buildTSACanonicalBytes(payload: MajikTSAPayload): Uint8Array {
   out.set(body, prefix.length);
   return out;
 }
+
+/**
+ * Version-2 canonical payload fields.
+ *
+ * The sorted algorithm list, associated public keys, and algorithm-tagged
+ * hash commitments are bound into every algorithm-specific signature. A
+ * verifier must reconstruct this exact object and verify every declared
+ * signature; it must not substitute an algorithm based on local preference.
+ */
+export interface PayloadFieldsV2 {
+  signerId: MajikKeyFingerprint;
+  algorithms: readonly string[];
+  keys: readonly { id: string; publicKey: string }[];
+  timestamp: ISODateString;
+  contentHash: import("./majik-hash.js").MajikHashJSON;
+  contentType?: string;
+  allowlistHash?: import("./majik-hash.js").MajikHashJSON;
+  validUntil?: ISODateString;
+  versionChainHash?: import("./majik-hash.js").MajikHashJSON;
+  sessionContextHash?: import("./majik-hash.js").MajikHashJSON;
+}
+
+/** V2 domain separator; do not reuse or modify the frozen v1 separator. */
+export const MAJIK_SIGNATURE_V2_DOMAIN = "majik-signature-v2:" as const;
+
+/**
+ * Build canonical v2 payload bytes. Array order is normalized by algorithm
+ * ID and all optional fields are omitted when absent. The property ordering
+ * below is protocol-significant and must not be changed casually.
+ */
+export function buildSigningPayloadV2(fields: PayloadFieldsV2): Uint8Array {
+  const algorithms = [...fields.algorithms].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const keys = [...fields.keys]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(({ id, publicKey }) => ({ id, publicKey }));
+
+  const meta = JSON.stringify({
+    v: 2,
+    id: fields.signerId,
+    alg: algorithms,
+    keys,
+    ts: fields.timestamp,
+    ct: fields.contentType ?? null,
+    hash: fields.contentHash,
+    ...(fields.allowlistHash !== undefined
+      ? { alh: fields.allowlistHash }
+      : {}),
+    ...(fields.validUntil !== undefined ? { vu: fields.validUntil } : {}),
+    ...(fields.versionChainHash !== undefined
+      ? { vch: fields.versionChainHash }
+      : {}),
+    ...(fields.sessionContextHash !== undefined
+      ? { sch: fields.sessionContextHash }
+      : {}),
+  });
+
+  const prefix = new TextEncoder().encode(MAJIK_SIGNATURE_V2_DOMAIN);
+  const body = new TextEncoder().encode(meta);
+  const out = new Uint8Array(prefix.length + body.length);
+  out.set(prefix, 0);
+  out.set(body, prefix.length);
+  return out;
+}
+
+/** V2 signature-attestation domain; excludes the attached TSA to avoid cycles. */
+export const MAJIK_SIGNATURE_ATTESTATION_V2_DOMAIN =
+  "majik-signature-attestation-v2:" as const;
+
+/** V2 TSA payload domain; deliberately distinct from the frozen v1 prefix. */
+export const MAJIK_TSA_V2_DOMAIN = "majikah-tsa-v2:" as const;
+
+/**
+ * Build the canonical bytes attested by a v2 TSA when scope is "signature".
+ * The TSA property is omitted so attaching the token cannot change its digest.
+ */
+export function buildSignatureAttestationBytesV2(
+  signature: import("./v2-types.js").MajikSignatureV2JSON,
+): Uint8Array {
+  const {
+    tsa: _tsa,
+    ...unsigned
+  } = signature;
+  const meta = JSON.stringify({
+    v: 2,
+    payloadVersion: unsigned.payloadVersion,
+    id: unsigned.signerId,
+    keys: [...unsigned.keys].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    ),
+    hash: unsigned.contentHash,
+    ct: unsigned.contentType ?? null,
+    ts: unsigned.timestamp,
+    signatures: [...unsigned.signatures].sort((a, b) =>
+      a.alg < b.alg ? -1 : a.alg > b.alg ? 1 : 0,
+    ),
+    ...(unsigned.allowlistHash !== undefined
+      ? { alh: unsigned.allowlistHash }
+      : {}),
+    ...(unsigned.validUntil !== undefined ? { vu: unsigned.validUntil } : {}),
+    ...(unsigned.versionChainHash !== undefined
+      ? { vch: unsigned.versionChainHash }
+      : {}),
+    ...(unsigned.sessionContextHash !== undefined
+      ? { sch: unsigned.sessionContextHash }
+      : {}),
+  });
+  const prefix = new TextEncoder().encode(MAJIK_SIGNATURE_ATTESTATION_V2_DOMAIN);
+  const body = new TextEncoder().encode(meta);
+  const out = new Uint8Array(prefix.length + body.length);
+  out.set(prefix, 0);
+  out.set(body, prefix.length);
+  return out;
+}
+
+/** Build the canonical bytes signed by a v2 Trusted Timestamp Authority. */
+export function buildTSACanonicalBytesV2(
+  payload: import("./v2-types.js").MajikTSAPayloadV2,
+): Uint8Array {
+  const meta = JSON.stringify({
+    digest: {
+      alg: payload.digest.alg,
+      hash: payload.digest.hash,
+      ...(payload.digest.scope !== undefined
+        ? { scope: payload.digest.scope }
+        : {}),
+    },
+    nonce: payload.nonce,
+    timestamp: payload.timestamp,
+    tsa: {
+      id: payload.tsa.id,
+      signerFingerprint: payload.tsa.signerFingerprint,
+    },
+  });
+  const prefix = new TextEncoder().encode(MAJIK_TSA_V2_DOMAIN);
+  const body = new TextEncoder().encode(meta);
+  const out = new Uint8Array(prefix.length + body.length);
+  out.set(prefix, 0);
+  out.set(body, prefix.length);
+  return out;
+}

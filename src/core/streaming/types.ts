@@ -1,3 +1,5 @@
+import { HashAlgorithmId, MajikHash } from "../majik-hash.js";
+
 /** Shared types for bounded-memory SHA-256 processing. */
 export type HashStrategy = "buffered" | "streaming";
 
@@ -13,6 +15,8 @@ export interface StreamingHashProgress {
  * input, while totalBytes asserts the source's complete length.
  */
 export interface StreamingHashOptions {
+  /** Digest algorithm; defaults to SHA-256 for backward compatibility. */
+  algorithm?: HashAlgorithmId;
   /** Read/update granularity. Defaults to 1 MiB. */
   chunkSize?: number;
   /** Inputs at or below this size may use the one-shot path. Defaults to 8 MiB. */
@@ -37,8 +41,10 @@ export type StreamingByteSource =
 
 /** Final digest and byte-count/strategy metadata returned by a completed hash operation. */
 export interface StreamingHashResult {
-  /** Raw 32-byte SHA-256 digest, byte-for-byte compatible with hashContent(). */
+  /** Raw digest bytes retained for existing callers. */
   digest: Uint8Array;
+  /** Present when an explicit algorithm was requested; canonical class representation. */
+  hash?: MajikHash;
   bytesProcessed: number;
   strategy: HashStrategy;
   totalBytes?: number;

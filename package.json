@@ -1,8 +1,8 @@
 {
   "name": "@majikah/majik-signature",
   "type": "module",
-  "description": "Hybrid post-quantum content signing and verification for the Majikah ecosystem, combining Ed25519 and ML-DSA-87 (FIPS 204) with file embedding, detached envelopes, and batch manifests.",
-  "version": "1.6.0",
+  "description": "Algorithm-agile content signing and verification with versioned v1 compatibility, post-quantum signature handlers, file envelopes, detached signatures, and batch manifests.",
+  "version": "2.0.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -14,6 +14,21 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./v1": {
+      "types": "./dist/protocol/v1/index.d.ts",
+      "import": "./dist/protocol/v1/index.js",
+      "default": "./dist/protocol/v1/index.js"
+    },
+    "./v2": {
+      "types": "./dist/protocol/v2/index.d.ts",
+      "import": "./dist/protocol/v2/index.js",
+      "default": "./dist/protocol/v2/index.js"
+    },
+    "./experimental": {
+      "types": "./dist/experimental/index.d.ts",
+      "import": "./dist/experimental/index.js",
+      "default": "./dist/experimental/index.js"
+    },
     "./cbor": {
       "types": "./dist/core/cbor/index.d.ts",
       "import": "./dist/core/cbor/index.js",
@@ -23,6 +38,16 @@
       "types": "./dist/cli.d.ts",
       "import": "./dist/cli.js",
       "default": "./dist/cli.js"
+    },
+    "./experimental/stamp": {
+      "types": "./dist/experimental/stamp/index.d.ts",
+      "import": "./dist/experimental/stamp/index.js",
+      "default": "./dist/experimental/stamp/index.js"
+    },
+    "./protocol-handler": {
+      "types": "./dist/protocol/protocol-handler.d.ts",
+      "import": "./dist/protocol/protocol-handler.js",
+      "default": "./dist/protocol/protocol-handler.js"
     }
   },
   "bin": {
