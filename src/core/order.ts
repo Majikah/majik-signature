@@ -22,14 +22,16 @@ import {
   MajikSignatureKeyError,
   MajikSignatureValidationError,
 } from "./errors.js";
-import { base64ToBytes, bytesToBase64 } from "./hash.js";
-import type { MajikSignatureEnvelope } from "./envelope.js";
+
+
 import type {
   ExpectedSigner,
   MajikSignatureJSON,
   MajikSignerPublicKeys,
   VerificationResult,
 } from "../protocol/v1/types.js";
+import { base64ToBytes, bytesToBase64 } from "./hash/index.js";
+import { MajikSignatureEnvelope } from "../protocol/v1/index.js";
 
 // ─── Public types ──────────────────────────────────────────────────────────
 

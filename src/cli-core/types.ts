@@ -17,7 +17,7 @@ export interface SignCliOptions {
   /** Registered Majik Key signature algorithm IDs; defaults to Ed25519 + ML-DSA-87. */
   algorithms?: string[];
   /** Namespaced hash algorithm ID; defaults to hash:sha-256. */
-  hashAlgorithm?: import("../core/majik-hash.js").HashAlgorithmId;
+  hashAlgorithm?: import("../core/hash/index.js").HashAlgorithmId;
   input: string;
   keyPath: string;
 
@@ -117,7 +117,7 @@ export interface SealCliOptions {
   keyPath: string;
   output?: string;
   timestamp?: string;
-  hashAlgorithm?: import("../core/majik-hash.js").HashAlgorithmId;
+  hashAlgorithm?: import("../core/hash/index.js").HashAlgorithmId;
   overwrite: boolean;
   json: boolean;
 }

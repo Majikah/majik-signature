@@ -36,11 +36,10 @@ import { MajikSignatureEmbedV2 } from "../protocol/v2/majik-embed-v2.js";
 import { MajikSignatureMapV2 } from "../protocol/v2/mjksmap-v2.js";
 import type { MajikTimestampV2 } from "../protocol/v2/types.js";
 
-import { MajikSignatureEnvelope } from "../core/envelope.js";
 
-import { MajikSignatureMap } from "../core/mjksmap.js";
+
 import { MajikSignatureEnvelopeV2 } from "../protocol/v2/majik-signature-envelope-v2.js";
-import { DEFAULT_SIGNATURE_ALGORITHMS } from "../core/signature-algorithms.js";
+
 import type { ExpectedSignerV2 } from "../protocol/v2/types.js";
 
 import type {
@@ -76,6 +75,8 @@ import type {
   SignCliOptions,
   VerifyCliOptions,
 } from "./types.js";
+import { MajikSignatureEnvelope, MajikSignatureMap } from "../protocol/v1/index.js";
+import { DEFAULT_SIGNATURE_ALGORITHMS } from "../core/signature/index.js";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

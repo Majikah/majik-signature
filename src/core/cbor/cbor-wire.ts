@@ -7,7 +7,7 @@
  * This module does not sign or verify anything.
  */
 
-import { base64ToBytes, bytesToBase64 } from "../hash.js";
+import { base64ToBytes, bytesToBase64 } from "../hash/index.js";
 
 import type {
   ExpectedSignerCBOR,
