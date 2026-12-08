@@ -14,6 +14,8 @@ Beyond signing raw bytes, Majik Signature can **embed signatures directly into a
 
 ### Timestamp protocol documentation
 
+[![Static Badge](https://img.shields.io/badge/IETF_DRAFT-MajikTimestamp-orange?style=for-the-badge)](https://www.ietf.org/archive/id/draft-fabian-majiktimestamp-00.html)
+
 MajikTimestamp has its own versioned, Majik-native timestamp-attestation format. Its V1 and V2 data models, canonical payloads, verification model, policy boundaries, and standards-interoperability notes are documented separately:
 
 - [TSA_SPEC.md](./TSA_SPEC.md) — MajikTimestamp protocol specification.
@@ -75,13 +77,14 @@ See [MIGRATION_V2.md](./MIGRATION_V2.md) for the complete migration guide and co
 
 > The API reference and examples below describe the legacy v1 surface. In 2.x, use `MajikSignature.v1` for common v1 operations and `MajikSignature.v1.Signature` for v1-only static helpers. New integrations should follow the unsuffixed v2 examples above.
 
----
 
 ---
 
 ## Table of Contents
 
 - [Majik Signature](#majik-signature)
+    - [Timestamp protocol documentation](#timestamp-protocol-documentation)
+  - [Version 2.0 protocol API](#version-20-protocol-api)
   - [Table of Contents](#table-of-contents)
   - [Why Majik Signature](#why-majik-signature)
   - [Security Architecture](#security-architecture)
@@ -119,7 +122,12 @@ See [MIGRATION_V2.md](./MIGRATION_V2.md) for the complete migration guide and co
     - [Verifying Signing Order](#verifying-signing-order)
     - [Chain Anchoring](#chain-anchoring)
     - [File Versioning \& Multi-Sig Revisions](#file-versioning--multi-sig-revisions)
-  - [API Reference](#api-reference)
+  - [Current v2 API reference](#current-v2-api-reference)
+    - [Core operations](#core-operations)
+    - [Streaming inputs](#streaming-inputs)
+    - [Versioned models and utilities](#versioned-models-and-utilities)
+    - [Package entry points](#package-entry-points)
+  - [Legacy v1 API reference](#legacy-v1-api-reference)
     - [Content Signing (bytes/strings)](#content-signing-bytesstrings)
       - [`MajikSignature.sign(content, key, options?)`](#majiksignaturesigncontent-key-options)
       - [`MajikSignature.verify(content, signature, publicKeys)`](#majiksignatureverifycontent-signature-publickeys)
