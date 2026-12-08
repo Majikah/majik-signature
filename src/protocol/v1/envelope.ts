@@ -1941,3 +1941,176 @@ export class MajikSignatureEnvelope implements EnvelopeHandler<1, MajikSignature
         bounded(p?.chain, `${path}.payload.chain`, 64);
         bounded(p?.network, `${path}.payload.network`, 64);
         if (
+          d?.algorithm !== "SHA3-512" ||
+          typeof d.value !== "string" ||
+          d.value.length !== 128 ||
+          !/^[0-9a-fA-F]{128}$/.test(d.value)
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.payload.digest must be a 128-character SHA3-512 hex digest`,
+            `${path}.payload.digest`,
+          );
+        }
+        bounded(a.memo, `${path}.memo`, 256);
+        bounded(a.txSignature, `${path}.txSignature`, 256);
+        if (
+          (a.slot !== null &&
+            (!Number.isSafeInteger(a.slot) || (a.slot as number) < 0)) ||
+          (a.blockTime !== null &&
+            (!Number.isFinite(a.blockTime) || (a.blockTime as number) < 0))
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path} slot/blockTime is invalid`,
+            path,
+          );
+        }
+        if (
+          a.confirmedAt !== null &&
+          (typeof a.confirmedAt !== "string" ||
+            a.confirmedAt.length > MAX_TIMESTAMP_CHARS ||
+            Number.isNaN(Date.parse(a.confirmedAt)))
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.confirmedAt is invalid`,
+            `${path}.confirmedAt`,
+          );
+        }
+        if (
+          !["pending", "confirmed", "finalized", "failed"].includes(
+            String(a.status),
+          )
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.status is invalid`,
+            `${path}.status`,
+          );
+        }
+      }
+    }
+
+    if (obj.fileVersions !== undefined) {
+      if (!Array.isArray(obj.fileVersions)) {
+        throw new MajikSignatureValidationError(
+          "fileVersions must be an array when present",
+          "fileVersions",
+        );
+      }
+      if (obj.fileVersions.length > MAX_FILE_VERSIONS) {
+        throw new MajikSignatureValidationError(
+          `fileVersions exceeds the limit of ${MAX_FILE_VERSIONS}`,
+          "fileVersions",
+        );
+      }
+      for (const [index, entry] of obj.fileVersions.entries()) {
+        const path = `fileVersions[${index}]`;
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+          throw new MajikSignatureValidationError(
+            `${path} must be an object`,
+            path,
+          );
+        }
+        const f = entry;
+        if (
+          !Number.isSafeInteger(f.version) ||
+          (f.version as number) < 1 ||
+          (f.version as number) > MAX_FILE_VERSIONS
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.version is invalid or exceeds the supported limit`,
+            `${path}.version`,
+          );
+        }
+        if (
+          typeof f.timestamp !== "string" ||
+          f.timestamp.length > MAX_TIMESTAMP_CHARS ||
+          Number.isNaN(Date.parse(f.timestamp))
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.timestamp is invalid`,
+            `${path}.timestamp`,
+          );
+        }
+        MajikSignatureValidator.validateCanonicalBase64(
+          f.contentHash,
+          `${path}.contentHash`,
+          32,
+        );
+        if (f.previousVersionHash !== undefined) {
+          MajikSignatureValidator.validateCanonicalBase64(
+            f.previousVersionHash,
+            `${path}.previousVersionHash`,
+            32,
+          );
+        }
+        if (f.createdBy !== undefined) {
+          MajikSignatureValidator.validateCanonicalBase64(
+            f.createdBy,
+            `${path}.createdBy`,
+            32,
+          );
+        }
+        if (
+          f.message !== undefined &&
+          (typeof f.message !== "string" ||
+            f.message.length > MAX_FILE_VERSION_MESSAGE_CHARS)
+        ) {
+          throw new MajikSignatureValidationError(
+            `${path}.message exceeds the limit of ${MAX_FILE_VERSION_MESSAGE_CHARS} characters`,
+            `${path}.message`,
+          );
+        }
+      }
+    }
+  }
+
+  static #validateSignatureEntry(sig: unknown, index: number): void {
+    if (sig === null || typeof sig !== "object") {
+      throw new MajikSignatureValidationError(
+        `signatures[${index}] must be an object`,
+        "signatures",
+      );
+    }
+    const requiredStringFields = [
+      "signerId",
+      "signerEdPublicKey",
+      "signerMlDsaPublicKey",
+      "contentHash",
+      "timestamp",
+      "edSignature",
+      "mlDsaSignature",
+    ];
+    const obj = sig as Record<string, unknown>;
+    for (const field of requiredStringFields) {
+      if (typeof obj[field] !== "string" || !(obj[field] as string).length) {
+        throw new MajikSignatureValidationError(
+          `signatures[${index}].${field} must be a non-empty string`,
+          field,
+        );
+      }
+    }
+  }
+
+  static #validateExpectedSignerEntry(entry: unknown, index: number): void {
+    if (entry === null || typeof entry !== "object") {
+      throw new MajikSignatureValidationError(
+        `allowlist[${index}] must be an object`,
+        "allowlist",
+      );
+    }
+    const obj = entry as Record<string, unknown>;
+    for (const field of ["signerId", "edPublicKey", "mlDsaPublicKey"]) {
+      if (typeof obj[field] !== "string" || !(obj[field] as string).length) {
+        throw new MajikSignatureValidationError(
+          `allowlist[${index}].${field} must be a non-empty string`,
+          field,
+        );
+      }
+    }
+  }
+}
+
+// Freeze static methods
+Object.freeze(MajikSignatureEnvelope);
+
+// Freeze instance methods
+Object.freeze(MajikSignatureEnvelope.prototype);
