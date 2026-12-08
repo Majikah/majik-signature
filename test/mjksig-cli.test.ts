@@ -98,13 +98,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { unzipSync } from "fflate";
 import { MajikKey, KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope";
-import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2";
+
 import { HASH_ALGORITHM_ID } from "../src/core/majik-hash";
 import { MajikSignatureMap } from "../src/core/mjksmap";
 import { createProgram } from "../src/cli";
@@ -127,6 +127,7 @@ import type {
 } from "../src/cli-core/types";
 
 import { getTestKey } from "./helpers/crypto";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 
 // ============================================================================
 // Constants
@@ -751,10 +752,9 @@ describe("Majik Signature CLI", () => {
       expect(extracted.envelope?.version).toBe(2);
       expect(extracted.envelope?.signatures[0].payloadVersion).toBe(2);
 
-      const trusted = MajikSignature.expectedSignerFromKey(
-        keyA,
-        [KeyId.ML_DSA_87],
-      );
+      const trusted = MajikSignature.expectedSignerFromKey(keyA, [
+        KeyId.ML_DSA_87,
+      ]);
       const verified = await MajikSignature.verifyFile(blob, {
         expectedSigners: [trusted],
       });
@@ -865,7 +865,9 @@ describe("Majik Signature CLI", () => {
       expect(envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
 
       const verified = await MajikSignature.verifyFileDetached(
-        new Blob([(await readBytes(input)) as BlobPart], { type: "text/plain" }),
+        new Blob([(await readBytes(input)) as BlobPart], {
+          type: "text/plain",
+        }),
         envelope,
         {
           expectedSigners: [
@@ -1650,14 +1652,29 @@ describe("Majik Signature CLI", () => {
     });
 
     it("uses v2 signing by default without requiring --v2", async () => {
-      const keyPath = await writeKeyFile(keyA, "commander/default-v2-alice.json");
-      const input = await createFixtureFile("commander/default-v2.txt", "Default V2 signing");
+      const keyPath = await writeKeyFile(
+        keyA,
+        "commander/default-v2-alice.json",
+      );
+      const input = await createFixtureFile(
+        "commander/default-v2.txt",
+        "Default V2 signing",
+      );
       const program = createProgram("test");
       program.exitOverride();
       resetExitCode();
-      await program.parseAsync(["node", "mjksig", "sign", input, "--key", keyPath]);
+      await program.parseAsync([
+        "node",
+        "mjksig",
+        "sign",
+        input,
+        "--key",
+        keyPath,
+      ]);
       expect(process.exitCode).toBe(0);
-      const blob = new Blob([(await readBytes(input)) as BlobPart], { type: "text/plain" });
+      const blob = new Blob([(await readBytes(input)) as BlobPart], {
+        type: "text/plain",
+      });
       const extracted = await MajikSignature.extractEnvelope(blob);
       expect(extracted.envelope?.version).toBe(2);
     });
@@ -1713,13 +1730,7 @@ describe("Majik Signature CLI", () => {
       expect(extracted.envelope?.alg).toEqual([KeyId.ML_DSA_87]);
 
       resetExitCode();
-      await runCliArgs([
-        "verify",
-        input,
-        "--v2",
-        "--key",
-        keyPath,
-      ]);
+      await runCliArgs(["verify", input, "--v2", "--key", keyPath]);
       expect(process.exitCode).toBe(0);
     });
 
