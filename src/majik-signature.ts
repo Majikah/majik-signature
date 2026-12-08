@@ -87,8 +87,14 @@ function assertSupportedWireVersion(value: unknown): 1 | 2 {
 function isExpectedSignerV2(
   value: ExpectedSignerV2 | MajikSignerPublicKeys,
 ): value is ExpectedSignerV2 {
-  return isPlainDataRecord(value) &&
-    isDenseDataArray(getOwnDataProperty(value, "keys"), 32);
+  if (!isPlainDataRecord(value)) return false;
+  const signerId = getOwnDataProperty(value, "signerId");
+  const keys = getOwnDataProperty(value, "keys");
+  return (
+    typeof signerId === "string" &&
+    isDenseDataArray(keys, 32) &&
+    keys.length > 0
+  );
 }
 
 /**
