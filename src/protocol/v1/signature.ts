@@ -16,7 +16,9 @@ import {
   MAJIK_NOTARY_MEMO_DOMAIN,
   MAJIK_SIGNATURE_VERSION,
   MAJIK_TIMESTAMP_VERSION,
+  MAX_ENVELOPE_BYTES,
 } from "../../core/constants.js";
+import { exceedsUtf8ByteLimit } from "../../core/security/untrusted-input.js";
 import {
   MajikSignatureError,
   MajikSignatureKeyError,
@@ -953,6 +955,14 @@ export class MajikSignatureRecordV1 {
   /** Parse and structurally validate a JSON object or JSON string; cryptographic validity is not checked. */
   static fromJSON(json: MajikSignatureJSON | string): MajikSignatureRecordV1 {
     try {
+      if (
+        typeof json === "string" &&
+        exceedsUtf8ByteLimit(json, MAX_ENVELOPE_BYTES)
+      ) {
+        throw new MajikSignatureSerializationError(
+          `Signature JSON exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+        );
+      }
       const parsed: unknown =
         typeof json === "string" ? JSON.parse(json) : json;
       MajikSignatureValidator.validateJSON(parsed);
@@ -970,6 +980,12 @@ export class MajikSignatureRecordV1 {
   static deserialize(base64: string): MajikSignatureRecordV1 {
     try {
       MajikSignatureValidator.assertNonEmptyString(base64, "base64");
+      const maximumEncodedLength = Math.ceil(MAX_ENVELOPE_BYTES / 3) * 4;
+      if (base64.length > maximumEncodedLength) {
+        throw new MajikSignatureSerializationError(
+          `Serialized signature exceeds the maximum supported size of ${MAX_ENVELOPE_BYTES} bytes`,
+        );
+      }
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
