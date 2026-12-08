@@ -34,6 +34,10 @@ import {
   MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
   MAX_CHAIN_ANCHORS,
   MAX_FILE_VERSIONS,
+  MAX_FILE_VERSION_MESSAGE_CHARS,
+  MAX_CHAIN_ANCHOR_FIELD_CHARS,
+  MAX_SIGNER_ID_CHARS,
+  MAX_TIMESTAMP_CHARS,
 } from "../../core/constants.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
@@ -375,6 +379,7 @@ function validTimestamp(
 ): asserts value is string {
   if (
     typeof value !== "string" ||
+    value.length > MAX_TIMESTAMP_CHARS ||
     !Number.isFinite(Date.parse(value)) ||
     new Date(Date.parse(value)).toISOString() !== value
   ) {
@@ -502,10 +507,19 @@ function parseFileVersion(input: unknown, index: number): InternalFileVersion {
     `fileVersions[${index}]`,
   );
   validTimestamp(input.timestamp, `fileVersions[${index}].timestamp`);
-  if (input.createdBy !== undefined && typeof input.createdBy !== "string") {
+  if (
+    input.createdBy !== undefined &&
+    (typeof input.createdBy !== "string" ||
+      input.createdBy.length === 0 ||
+      input.createdBy.length > MAX_SIGNER_ID_CHARS)
+  ) {
     throw new TypeError(`fileVersions[${index}].createdBy must be a string`);
   }
-  if (input.message !== undefined && typeof input.message !== "string") {
+  if (
+    input.message !== undefined &&
+    (typeof input.message !== "string" ||
+      input.message.length > MAX_FILE_VERSION_MESSAGE_CHARS)
+  ) {
     throw new TypeError(`fileVersions[${index}].message must be a string`);
   }
 
@@ -531,10 +545,18 @@ function parseAnchor(input: unknown, index: number): InternalChainAnchor {
     !isRecord(input) ||
     input.version !== 2 ||
     typeof input.id !== "string" ||
+    input.id.length === 0 ||
+    input.id.length > MAX_CHAIN_ANCHOR_FIELD_CHARS ||
     typeof input.chain !== "string" ||
+    input.chain.length === 0 ||
+    input.chain.length > MAX_CHAIN_ANCHOR_FIELD_CHARS ||
     typeof input.network !== "string" ||
+    input.network.length === 0 ||
+    input.network.length > MAX_CHAIN_ANCHOR_FIELD_CHARS ||
     typeof input.memo !== "string" ||
+    input.memo.length > MAX_CHAIN_ANCHOR_FIELD_CHARS ||
     typeof input.txSignature !== "string" ||
+    input.txSignature.length > MAX_CHAIN_ANCHOR_FIELD_CHARS ||
     !["pending", "confirmed", "finalized", "failed"].includes(
       String(input.status),
     )
@@ -554,7 +576,9 @@ function parseAnchor(input: unknown, index: number): InternalChainAnchor {
   if (
     !isNullableNumber(input.slot) ||
     !isNullableNumber(input.blockTime) ||
-    !isNullableString(input.confirmedAt)
+    !isNullableString(input.confirmedAt) ||
+    (typeof input.confirmedAt === "string" &&
+      input.confirmedAt.length > MAX_TIMESTAMP_CHARS)
   ) {
     throw new TypeError(`chainAnchors[${index}] has invalid chain metadata`);
   }
