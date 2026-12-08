@@ -11,6 +11,8 @@ import type {
   ExpectedSignerV2,
   FileVersionV2Input,
   MultiSigEnvelopeV2JSON,
+  EnvelopeAlgorithmPolicyV2,
+  AlgorithmPolicyIntegrityV2,
 } from "./types.js";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
@@ -77,6 +79,8 @@ export interface SignFileV2Options extends SignOptionsV2 {
   mimeType?: string;
   forceFallback?: boolean;
   expectedSigners?: readonly ExpectedSignerV2[];
+  /** Optional issuer policy for a new envelope; defaults to issuer-exact matching. */
+  algorithmPolicy?: EnvelopeAlgorithmPolicyV2;
   message?: string;
 }
 
@@ -102,6 +106,7 @@ export interface FileVerificationV2 {
   allowlistIntegrity: { valid: boolean; reason?: string };
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: SealVerificationV2;
+  algorithmPolicyIntegrity: AlgorithmPolicyIntegrityV2;
   reason?: string;
 }
 
@@ -308,12 +313,30 @@ export class MajikSignatureEmbedV2 {
     const originalBytes = await handler.strip(bytes);
     const algorithms = selectedIds(options.algorithms);
     const handlers = resolveSignatureAlgorithms(algorithms);
+    const algorithmIds = handlers.map((entry) => entry.keyId);
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    if (options.algorithmPolicy && envelope.algorithmPolicy) {
+      throw new TypeError("An existing envelope algorithm policy cannot be replaced by a signer");
+    }
+    if (options.algorithmPolicy && envelope.signatures.length > 0) {
+      throw new TypeError("Only the first signer may establish an envelope algorithm policy");
+    }
+    let nextEnvelope = envelope;
+    if (envelope.signatures.length === 0 && !envelope.algorithmPolicy) {
+      nextEnvelope = envelope.withAlgorithmPolicy(
+        options.algorithmPolicy ?? { mode: "issuer" },
+        key.fingerprint,
+      );
+    }
+    nextEnvelope.assertAlgorithmsAllowed(key.fingerprint, algorithmIds);
+    const algorithmPolicyHash =
+      nextEnvelope.algorithmPolicy && nextEnvelope.signatures.length === 0
+        ? nextEnvelope.createAlgorithmPolicyHash(algorithmIds, hashAlgorithm)
+        : undefined;
     const contentHash = MajikHash.digest(originalBytes, hashAlgorithm);
     const timestamp = options.fileVersion?.timestamp ?? options.timestamp ?? new Date().toISOString();
 
     let allowlistHash: MajikHash | undefined;
-    let nextEnvelope = envelope;
     if (envelope.allowlist) {
       if (envelope.allowlistSignerId === key.fingerprint) {
         allowlistHash = envelope.computedAllowlistHash;
@@ -353,8 +376,9 @@ export class MajikSignatureEmbedV2 {
     const versionChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(chain, hashAlgorithm);
 
     const signature = await MajikSignatureRecordV2.sign(originalBytes, key, {
-      algorithms: handlers.map((entry) => entry.keyId),
+      algorithms: algorithmIds,
       hashAlgorithm,
+      ...(algorithmPolicyHash ? { algorithmPolicyHash } : {}),
       contentType: options.contentType ?? mimeType,
       timestamp,
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
@@ -402,12 +426,30 @@ export class MajikSignatureEmbedV2 {
     const originalBytes = await handler.strip(bytes);
     const algorithms = selectedIds(options.algorithms);
     const handlers = resolveSignatureAlgorithms(algorithms);
+    const algorithmIds = handlers.map((entry) => entry.keyId);
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    if (options.algorithmPolicy && envelope.algorithmPolicy) {
+      throw new TypeError("An existing envelope algorithm policy cannot be replaced by a signer");
+    }
+    if (options.algorithmPolicy && envelope.signatures.length > 0) {
+      throw new TypeError("Only the first signer may establish an envelope algorithm policy");
+    }
+    let nextEnvelope = envelope;
+    if (envelope.signatures.length === 0 && !envelope.algorithmPolicy) {
+      nextEnvelope = envelope.withAlgorithmPolicy(
+        options.algorithmPolicy ?? { mode: "issuer" },
+        key.fingerprint,
+      );
+    }
+    nextEnvelope.assertAlgorithmsAllowed(key.fingerprint, algorithmIds);
+    const algorithmPolicyHash =
+      nextEnvelope.algorithmPolicy && nextEnvelope.signatures.length === 0
+        ? nextEnvelope.createAlgorithmPolicyHash(algorithmIds, hashAlgorithm)
+        : undefined;
     const contentHash = MajikHash.digest(originalBytes, hashAlgorithm);
     const timestamp = options.fileVersion?.timestamp ?? options.timestamp ?? new Date().toISOString();
 
     let allowlistHash: MajikHash | undefined;
-    let nextEnvelope = envelope;
     if (envelope.allowlist) {
       if (envelope.allowlistSignerId === key.fingerprint) {
         allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(envelope.allowlist, hashAlgorithm);
@@ -444,8 +486,9 @@ export class MajikSignatureEmbedV2 {
     const versionChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(chain, hashAlgorithm);
 
     const signature = await MajikSignatureRecordV2.sign(originalBytes, key, {
-      algorithms: handlers.map((entry) => entry.keyId),
+      algorithms: algorithmIds,
       hashAlgorithm,
+      ...(algorithmPolicyHash ? { algorithmPolicyHash } : {}),
       contentType: options.contentType ?? mimeType,
       timestamp,
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
@@ -551,6 +594,7 @@ export class MajikSignatureEmbedV2 {
     }
 
     const allowlistIntegrity = envelope.verifyAllowlistIntegrity();
+    const algorithmPolicyIntegrity = envelope.verifyAlgorithmPolicyIntegrity();
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const sealIntegrity: SealVerificationV2 = envelope.isSealed
       ? envelope.verifySeal()
@@ -559,6 +603,7 @@ export class MajikSignatureEmbedV2 {
     const valid =
       signaturesValid &&
       allowlistIntegrity.valid &&
+      algorithmPolicyIntegrity.valid &&
       versionChainIntegrity.valid &&
       sealIntegrity.valid;
 
@@ -569,6 +614,7 @@ export class MajikSignatureEmbedV2 {
       handler,
       mimeType,
       allowlistIntegrity,
+      algorithmPolicyIntegrity,
       versionChainIntegrity,
       sealIntegrity,
       ...(!valid
@@ -576,6 +622,7 @@ export class MajikSignatureEmbedV2 {
             reason:
               results.find((result) => !result.valid)?.reason ??
               allowlistIntegrity.reason ??
+              algorithmPolicyIntegrity.reason ??
               versionChainIntegrity.reason ??
               sealIntegrity.reason ??
               "V2 file verification failed",

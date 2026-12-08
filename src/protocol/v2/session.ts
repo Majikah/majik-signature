@@ -307,6 +307,7 @@ export class MajikSignatureSessionV2 {
     }
 
     const allowlistIntegrity = envelope.verifyAllowlistIntegrity();
+    const algorithmPolicyIntegrity = envelope.verifyAlgorithmPolicyIntegrity();
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const sealIntegrity = envelope.isSealed
       ? envelope.verifySeal()
@@ -322,6 +323,7 @@ export class MajikSignatureSessionV2 {
       latestRevisionSigned &&
       results.every((result) => result.valid) &&
       allowlistIntegrity.valid &&
+      algorithmPolicyIntegrity.valid &&
       versionChainIntegrity.valid &&
       sealIntegrity.valid &&
       tsaValid &&
@@ -336,6 +338,7 @@ export class MajikSignatureSessionV2 {
         : undefined) ??
       results.find((result) => !result.valid)?.reason ??
       allowlistIntegrity.reason ??
+      algorithmPolicyIntegrity.reason ??
       versionChainIntegrity.reason ??
       sealIntegrity.reason ??
       tsaResults.find((result) => !result.valid)?.reason ??
@@ -348,6 +351,7 @@ export class MajikSignatureSessionV2 {
       results,
       tsaResults,
       allowlistIntegrity,
+      algorithmPolicyIntegrity,
       versionChainIntegrity,
       sealIntegrity,
       ...(reason ? { reason } : {}),

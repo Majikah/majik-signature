@@ -11,6 +11,25 @@ import type { HashEntry, HashAlgorithmId } from "../../core/majik-hash.js";
 import type { TSADigestScope } from "../v1/types.js";
 import type { VerificationResultV2 } from "./majik-signature-v2.js";
 
+/**
+ * Issuer-authenticated V2 envelope algorithm policy.
+ * "issuer" requires every signer to use the exact algorithm set selected by
+ * the issuer (the default for new envelopes). "allowlist" permits any subset
+ * of an issuer-defined registered set. "open" permits any registered set.
+ * Legacy V2 envelopes without a policy retain their unrestricted behavior.
+ */
+export type EnvelopeAlgorithmPolicyV2 =
+  | { mode: "issuer" }
+  | { mode: "allowlist"; algorithms: readonly KeyId[] }
+  | { mode: "open" };
+
+export interface AlgorithmPolicyIntegrityV2 {
+  valid: boolean;
+  issuerSignerId?: MajikKeyFingerprint;
+  issuerAlgorithms?: readonly KeyId[];
+  reason?: string;
+}
+
 /** Public key material associated with one registered signature algorithm. */
 export interface SignerKeyEntry {
   id: KeyId;
@@ -51,6 +70,7 @@ export interface SessionFileSignOptionsV2 {
   existingEnvelope?: import("./majik-signature-envelope-v2.js").MajikSignatureEnvelopeV2 | MultiSigEnvelopeV2JSON | Blob | Uint8Array | ArrayBuffer;
   fileVersion?: Omit<FileVersionV2, "hashVersion">;
   message?: string;
+  algorithmPolicy?: EnvelopeAlgorithmPolicyV2;
   tsa?: MajikTimestampV2;
   trustedTsaSigner?: ExpectedSignerV2;
 }
@@ -85,6 +105,7 @@ export interface SessionFileVerificationResultV2 {
   allowlistIntegrity: { valid: boolean; reason?: string };
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: { valid: boolean; reason?: string };
+  algorithmPolicyIntegrity: AlgorithmPolicyIntegrityV2;
   reason?: string;
 }
 
@@ -101,6 +122,8 @@ export interface MajikSignatureV2JSON {
   validUntil?: string;
   versionChainHash?: HashEntry;
   sessionContextHash?: HashEntry;
+  /** Signed digest of the immutable envelope algorithm policy, when issuer. */
+  algorithmPolicyHash?: HashEntry;
   tsa?: MajikTimestampV2;
 }
 
@@ -123,6 +146,7 @@ export interface MajikSignatureCompactV2JSON {
   validUntil?: string;
   versionChainHash?: HashEntry;
   sessionContextHash?: HashEntry;
+  algorithmPolicyHash?: HashEntry;
 }
 
 /** V2 TSA digest and timestamp record; digest values use the common HashEntry type. */
@@ -208,6 +232,8 @@ export interface MultiSigEnvelopeV2JSON {
   allowlistSignerId?: MajikKeyFingerprint;
   signatures: MajikSignatureV2JSON[];
   seal?: EnvelopeSealV2;
+  algorithmPolicy?: EnvelopeAlgorithmPolicyV2;
+  algorithmPolicyIssuerId?: MajikKeyFingerprint;
   chainAnchors?: Array<{
     version: 2;
     id: string;
