@@ -8,6 +8,7 @@ import {
   SIGNATURE_HANDLER_REGISTRY,
   type SignatureHandler,
 } from "./algorithms.js";
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 
 type SignatureBytesInput = Uint8Array | string;
 
@@ -50,7 +51,16 @@ function toBytes(
   keyMaterial: boolean,
   constraint: number | { readonly min: number; readonly max: number },
 ): Uint8Array {
-  if (value instanceof Uint8Array) return value;
+  if (value instanceof Uint8Array) {
+    if (!isValidLength(value.byteLength, constraint)) {
+      const message = `${field} must be ${describeLength(constraint)}; received ${value.byteLength} bytes`;
+      if (keyMaterial) throw new MajikSignatureKeyError(message);
+      throw new MajikSignatureValidationError(message, field);
+    }
+    // Copy caller-owned bytes so later mutation cannot race an asynchronous
+    // signature operation after validation has completed.
+    return Uint8Array.from(value);
+  }
   if (typeof value === "string") {
     // Reject impossible/oversized Base64 lengths before regex validation or
     // decoding can allocate memory proportional to attacker-controlled input.
@@ -144,6 +154,12 @@ export class SignatureValidator {
     readonly publicKey: unknown;
     readonly signature: unknown;
   }, field = "signatureEntry"): void {
+    if (!isPlainDataRecord(input)) {
+      throw new MajikSignatureValidationError(
+        `${field} must be a plain data object without accessors`,
+        field,
+      );
+    }
     const key = this.validatePublicKey(input.alg, input.publicKey, `${field}.publicKey`);
     const signature = this.validateSignature(input.alg, input.signature, `${field}.signature`);
     if (key.byteLength === 0 || signature.byteLength === 0) {
@@ -158,7 +174,12 @@ export class SignatureValidator {
     readonly signature: SignatureBytesInput;
     readonly publicKey: SignatureBytesInput;
   }): Promise<boolean> {
-    if (!(input?.message instanceof Uint8Array)) {
+    if (!isPlainDataRecord(input)) {
+      throw new MajikSignatureValidationError(
+        "Signature verification input must be a plain data object without accessors",
+      );
+    }
+    if (!(input.message instanceof Uint8Array)) {
       throw new MajikSignatureValidationError("message must be a Uint8Array", "message");
     }
     const handler = this.getHandler(input.keyId);
