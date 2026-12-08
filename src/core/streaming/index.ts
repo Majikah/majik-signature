@@ -1,4 +1,2 @@
-export * from "./config.js";
-export * from "./types.js";
-export * from "./strategy.js";
-export * from "./sha256-stream.js";
+/** @deprecated Import from ../hash/streaming/index.js. */
+export * from "../hash/streaming/index.js";

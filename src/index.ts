@@ -11,7 +11,7 @@ export { MajikSignature } from "./majik-signature.js";
 
 // Explicit protocol namespaces and legacy class.
 export { MajikSignatureV1 } from "./protocol/v1/handler.js";
-export { MajikSignatureRecordV1 } from "./protocol/v1/majik-signature-v1.js";
+export { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 export * as V1 from "./protocol/v1/index.js";
 export * as V2 from "./protocol/v2/index.js";
 export * as Experimental from "./experimental/index.js";
@@ -21,15 +21,15 @@ export * as Experimental from "./experimental/index.js";
 export type * from "./protocol/v1/types.js";
 export type * from "./protocol/v2/types.js";
 export { MajikSignatureV2 } from "./protocol/v2/handler.js";
-export { MajikSignatureRecordV2 } from "./protocol/v2/majik-signature-v2.js";
+export { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
 export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
-export { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
-export type { SealVerificationV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
+export { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
+export type { SealVerificationV2 } from "./protocol/v2/envelope.js";
 export type {
   SignOptionsV2,
   VerifyOptionsV2,
   VerificationResultV2,
-} from "./protocol/v2/majik-signature-v2.js";
+} from "./protocol/v2/signature.js";
 export type {
   SessionFileSignOptionsV2,
   SessionFileVerifyOptionsV2,
@@ -48,7 +48,7 @@ export * from "./core/constants.js";
 export * from "./core/embed/handlers/index.js";
 
 export * from "./core/embed/majik-embed.js";
-export { MajikSignatureEmbedV2 } from "./protocol/v2/majik-embed-v2.js";
+export { MajikSignatureEmbedV2 } from "./protocol/v2/embed.js";
 export type {
   SignFileV2Options,
   VerifyFileV2Options,
@@ -57,20 +57,20 @@ export type {
   SignFileV2Result,
   SignFileDetachedV2Result,
   EnvelopeInputV2,
-} from "./protocol/v2/majik-embed-v2.js";
+} from "./protocol/v2/embed.js";
 export * from "./core/embed/utils.js";
 export * from "./core/embed/fallback.js";
 export * from "./core/embed/canonical.js";
 
-export * from "./core/envelope.js";
+export * from "./protocol/v1/envelope.js";
 
-export * from "./core/mjksmap.js";
-export { MajikSignatureMapV2 } from "./protocol/v2/mjksmap-v2.js";
+export * from "./protocol/v1/mjksmap.js";
+export { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
 export type {
   MjksMapV2JSON,
   MjksMapEntryV2,
   MjksMapV2FindResult,
-} from "./protocol/v2/mjksmap-v2.js";
+} from "./protocol/v2/mjksmap.js";
 
 export * from "./core/order.js";
 
@@ -89,14 +89,14 @@ export {
   buildSignatureAttestationBytes,
   buildSigningPayload,
 } from "./core/payload.js";
-export * from "./core/session-context.js";
+
 export {
   hashContent,
   hashContentWithAlgorithm,
   bytesToBase64,
   base64ToBytes,
-} from "./core/hash.js";
-export { MajikHash, HASH_ALGORITHM_ID } from "./core/majik-hash.js";
+} from "./core/hash/index.js";
+export { MajikHash, HASH_ALGORITHM_ID, HASH_HANDLER_REGISTRY, HashHandlerRegistry, MajikHashHandler } from "./core/hash/index.js";
 export {
   DEFAULT_SIGNATURE_ALGORITHMS,
   knownSignatureAlgorithms,
@@ -106,7 +106,7 @@ export {
   MajikSignatureHandler,
   SignatureHandlerRegistry,
   SIGNATURE_HANDLER_REGISTRY,
-} from "./core/signature-algorithms.js";
+} from "./core/signature/index.js";
 export type {
   SignatureAlgorithm,
   SignatureHandler,
@@ -115,7 +115,7 @@ export type {
   SignatureSignInput,
   SignatureVerifyInput,
   MaybePromise,
-} from "./core/signature-algorithms.js";
+} from "./core/signature/index.js";
 export type {
   HashAlgorithmId,
   HashAlgorithmInfo,
@@ -124,8 +124,14 @@ export type {
   MajikHashBase64JSON,
   MajikHashCBOR,
   MajikHashWriter,
-} from "./core/majik-hash.js";
-export { MajikSignatureValidator } from "./core/validator.js";
+  HashHandler,
+  IncrementalHasher,
+  MajikHashHandlerOptions,
+} from "./core/hash/index.js";
+export { MajikSignatureValidator } from "./protocol/v1/validator.js";
+
+export * from "./protocol/v1/session.js";
+export { MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "./protocol/v2/session.js";
 
 // ── Streaming content hashing ────────────────────────────────────────────────
-export * from "./core/streaming/index.js";
+export * from "./core/hash/streaming/index.js";

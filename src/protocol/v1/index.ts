@@ -1,7 +1,10 @@
-/** Public V1 protocol handler, record model, and frozen wire types. */
+/** Public V1 protocol implementation and wire contracts. */
 export { MajikSignatureV1 } from "./handler.js";
-export { MajikSignatureRecordV1 } from "./majik-signature-v1.js";
+export { MajikSignatureRecordV1 } from "./signature.js";
 export type * from "./types.js";
-export { MajikSignatureEnvelope } from "../../core/envelope.js";
-export { MajikSignatureMap } from "../../core/mjksmap.js";
-export { MajikSignatureEmbed } from "../../core/embed/majik-embed.js";
+export { MajikSignatureEnvelope } from "./envelope.js";
+export { MajikSignatureMap } from "./mjksmap.js";
+export { MajikSignatureEmbedV1 as MajikSignatureEmbed } from "./embed.js";
+export * from "./session.js";
+export * from "./errors.js";
+export * from "./validator.js";

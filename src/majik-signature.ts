@@ -8,11 +8,11 @@
  */
 import type { MajikKey } from "@majikah/majik-key";
 import { MajikSignatureV1 } from "./protocol/v1/handler.js";
-import { MajikSignatureRecordV1 } from "./protocol/v1/majik-signature-v1.js";
+import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 import { MajikSignatureV2 } from "./protocol/v2/handler.js";
-import { MajikSignatureRecordV2 } from "./protocol/v2/majik-signature-v2.js";
-import { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
-import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap-v2.js";
+import { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
+import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
+import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
 import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 import type {
   MajikSignatureJSON,
@@ -36,7 +36,7 @@ import type {
   SignOptionsV2,
   VerifyOptionsV2,
   VerificationResultV2,
-} from "./protocol/v2/majik-signature-v2.js";
+} from "./protocol/v2/signature.js";
 import type {
   SignFileV2Options,
   SignFileV2Result,
@@ -44,11 +44,11 @@ import type {
   VerifyFileV2Options,
   FileVerificationV2,
   EnvelopeInputV2,
-} from "./protocol/v2/majik-embed-v2.js";
+} from "./protocol/v2/embed.js";
 import type {
   StreamingByteSource,
   StreamingHashOptions,
-} from "./core/streaming/types.js";
+} from "./core/hash/streaming/types.js";
 
 export type SignatureInput =
   | MajikSignatureRecordV1

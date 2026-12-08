@@ -26,10 +26,10 @@ import type {
 import type {
   StreamingByteSource,
   StreamingHashOptions,
-} from "../../core/streaming/types.js";
-import { MajikSignatureRecordV1 } from "./majik-signature-v1.js";
-import { MajikSignatureEnvelope } from "../../core/envelope.js";
-import { MajikSignatureMap } from "../../core/mjksmap.js";
+} from "../../core/hash/streaming/types.js";
+import { MajikSignatureRecordV1 } from "./signature.js";
+import { MajikSignatureEnvelope } from "./envelope.js";
+import { MajikSignatureMap } from "./mjksmap.js";
 import type {
   ExpectedSigner,
   EnvelopeInput,

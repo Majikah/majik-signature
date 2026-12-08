@@ -7,9 +7,9 @@
  */
 
 import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
-import type { HashEntry, HashAlgorithmId } from "../../core/majik-hash.js";
+import type { HashEntry, HashAlgorithmId } from "../../core/hash/majik-hash.js";
 import type { TSADigestScope } from "../v1/types.js";
-import type { VerificationResultV2 } from "./majik-signature-v2.js";
+import type { VerificationResultV2 } from "./signature.js";
 
 /**
  * Who may append a signature to a V2 envelope. An allowlist binds both signer
@@ -87,7 +87,7 @@ export interface ExpectedSignerV2 {
  */
 /** SignRoom v2 signing options; the context is bound as a typed MajikHash. */
 export interface SessionFileSignOptionsV2 {
-  sessionContext: import("../../core/session-context.js").MajikSessionSigningContext;
+  sessionContext: import("../v1/session.js").MajikSessionSigningContext;
   algorithms?: readonly KeyId[];
   hashAlgorithm?: HashAlgorithmId;
   contentType?: string;
@@ -108,7 +108,7 @@ export interface SessionFileSignOptionsV2 {
 /** Trusted signer and context maps used to verify a v2 SignRoom file. */
 export interface SessionFileVerifyOptionsV2 {
   expectedSessionContexts: Readonly<
-    Record<string, import("../../core/session-context.js").MajikSessionSigningContext>
+    Record<string, import("../v1/session.js").MajikSessionSigningContext>
   >;
   expectedSignerPublicKeys: Readonly<Record<string, ExpectedSignerV2>>;
   mimeType?: string;

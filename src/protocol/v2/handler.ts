@@ -25,7 +25,7 @@ import type {
   StreamingByteSource,
   StreamingHashOptions,
 } from "../../core/streaming/types.js";
-import { MajikSignatureRecordV2 } from "./majik-signature-v2.js";
+import { MajikSignatureRecordV2 } from "./signature.js";
 import {
   MajikSignatureEmbedV2,
   type SignFileV2Options,
@@ -34,9 +34,9 @@ import {
   type VerifyFileV2Options,
   type FileVerificationV2,
   type EnvelopeInputV2,
-} from "./majik-embed-v2.js";
-import { MajikSignatureEnvelopeV2 } from "./majik-signature-envelope-v2.js";
-import { MajikSignatureMapV2 } from "./mjksmap-v2.js";
+} from "./embed.js";
+import { MajikSignatureEnvelopeV2 } from "./envelope.js";
+import { MajikSignatureMapV2 } from "./mjksmap.js";
 import { MajikSignatureSessionV2 } from "./session.js";
 import type {
   ExpectedSignerV2,
@@ -52,7 +52,7 @@ import type {
   SignOptionsV2,
   VerifyOptionsV2,
   VerificationResultV2,
-} from "./majik-signature-v2.js";
+} from "./signature.js";
 import type { FileLike, MajikTimestamp } from "../v1/types.js";
 
 type V2StreamSignOptions = SignOptionsV2 & { streaming?: StreamingHashOptions };
