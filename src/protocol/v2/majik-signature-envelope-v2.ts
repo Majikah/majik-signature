@@ -1383,89 +1383,91 @@ export class MajikSignatureEnvelopeV2 {
     });
   }
 
-  /** Verify allowlist integrity against the issuer's signed commitment. */
-  verifyAllowlistIntegrity(): { valid: boolean; reason?: string } {
-    if (!this.#allowlist || !this.#allowlistSignerId) return { valid: true };
-    const issuer = this.#signatures.find(
-      (signature) => signature.signerId === this.#allowlistSignerId,
-    );
-    if (!issuer || !issuer.allowlistHash) {
-      return { valid: false, reason: "Allowlist issuer signature is missing its commitment" };
-    }
-    const expected = issuer.payloadVersion === 1
-      ? MajikHash.digest(
-          JSON.stringify([...this.#allowlist]
-            .sort((a, b) => a.signerId.localeCompare(b.signerId))
-            .map((entry) => ({
-              signerId: entry.signerId,
-              edPublicKey: entry.keys.find((key) => key.id === "classic:ed25519")?.publicKey ?? "",
-              mlDsaPublicKey: entry.keys.find((key) => key.id === "pq:ml-dsa-87")?.publicKey ?? "",
-            }))),
-          HASH_ALGORITHM_ID.SHA_256,
-        )
-      : MajikSignatureEnvelopeV2.hashAllowlist(this.#allowlist, issuer.allowlistHash.alg);
-    if (!issuer.allowlistHash.equals(expected)) {
-      return { valid: false, reason: "Allowlist hash does not match the issuer's signed commitment" };
-    }
-    return { valid: true };
-  }
-
-  /** Verify the issuer commitment and every signer's compliance with its policy. */
-  verifyAlgorithmPolicyIntegrity(): AlgorithmPolicyIntegrityV2 {
-    if (!this.#algorithmPolicy || !this.#algorithmPolicyIssuerId) {
-      return this.#signatures.some((entry) => entry.algorithmPolicyHash)
-        ? { valid: false, reason: "A signature contains a policy commitment but the envelope has no algorithm policy" }
+  /** Verify the complete issuer policy, its commitment, and every signer. */
+  verifyPolicyIntegrity(): PolicyIntegrityV2 {
+    const policy = this.#policy;
+    if (!policy) {
+      return this.#signatures.some((entry) => entry.policyHash)
+        ? { valid: false, reason: "A signature contains policyHash but the envelope has no policy" }
         : { valid: true };
     }
+
     if (this.#signatures.length === 0) {
-      return { valid: true, issuerSignerId: this.#algorithmPolicyIssuerId };
+      return { valid: true, policyVersion: policy.version, issuerSignerId: policy.issuerSignerId };
     }
-    const issuer = this.#signatures.find((entry) => entry.signerId === this.#algorithmPolicyIssuerId);
+
+    const issuer = this.#signatures.find((entry) => entry.signerId === policy.issuerSignerId);
     if (!issuer) {
-      return { valid: false, issuerSignerId: this.#algorithmPolicyIssuerId, reason: "The algorithm-policy issuer signature is missing" };
+      return { valid: false, policyVersion: policy.version, issuerSignerId: policy.issuerSignerId, reason: "The envelope policy issuer signature is missing" };
     }
-    if (!issuer.algorithmPolicyHash) {
-      return { valid: false, issuerSignerId: this.#algorithmPolicyIssuerId, issuerAlgorithms: issuer.algorithms, reason: "The issuer signature is missing its algorithm-policy commitment" };
-    }
-    let expected: MajikHash;
-    try {
-      expected = MajikSignatureEnvelopeV2.hashAlgorithmPolicy(
-        this.#algorithmPolicy,
-        this.#algorithmPolicyIssuerId,
-        issuer.algorithms,
-        issuer.algorithmPolicyHash.alg,
-      );
-    } catch (error) {
-      return {
-        valid: false,
-        issuerSignerId: this.#algorithmPolicyIssuerId,
-        issuerAlgorithms: issuer.algorithms,
-        reason: error instanceof Error ? error.message : "Unable to recompute the policy commitment",
-      };
-    }
-    if (!issuer.algorithmPolicyHash.equals(expected)) {
-      return { valid: false, issuerSignerId: this.#algorithmPolicyIssuerId, issuerAlgorithms: issuer.algorithms, reason: "Envelope algorithm policy does not match the issuer's signed commitment" };
-    }
-    for (const signature of this.#signatures) {
-      if (signature.signerId !== issuer.signerId && signature.algorithmPolicyHash) {
-        return { valid: false, issuerSignerId: issuer.signerId, issuerAlgorithms: issuer.algorithms, reason: "Only the issuer signature may carry the algorithm-policy commitment" };
+
+    if (policy.version === 0) {
+      if (this.#signatures.some((entry) => entry.policyHash)) {
+        return { valid: false, policyVersion: 0, issuerSignerId: policy.issuerSignerId, reason: "Legacy V2 allowlist records must not contain policyHash" };
+      }
+      const allowlistHash = issuer.allowlistHash;
+      if (!allowlistHash) {
+        return { valid: false, policyVersion: 0, issuerSignerId: policy.issuerSignerId, reason: "Legacy allowlist issuer signature is missing allowlistHash" };
+      }
+      const allowedSigners = policy.signers.allowedSigners;
+      const expectedAllowlistHash = issuer.payloadVersion === 1
+        ? MajikHash.digest(
+            JSON.stringify([...allowedSigners]
+              .sort((a, b) => a.signerId.localeCompare(b.signerId))
+              .map((entry) => ({
+                signerId: entry.signerId,
+                edPublicKey: entry.keys.find((key) => key.id === "classic:ed25519")?.publicKey ?? "",
+                mlDsaPublicKey: entry.keys.find((key) => key.id === "pq:ml-dsa-87")?.publicKey ?? "",
+              }))),
+            HASH_ALGORITHM_ID.SHA_256,
+          )
+        : MajikSignatureEnvelopeV2.hashAllowlist(allowedSigners, allowlistHash.alg);
+      if (!allowlistHash.equals(expectedAllowlistHash)) {
+        return { valid: false, policyVersion: 0, issuerSignerId: policy.issuerSignerId, reason: "Legacy allowlist hash does not match the issuer signed commitment" };
       }
       try {
-        this.#assertAlgorithmsAgainstIssuer(signature, issuer);
+        for (const signature of this.#signatures) this.#assertCanSign(signature);
       } catch (error) {
-        return {
-          valid: false,
-          issuerSignerId: issuer.signerId,
-          issuerAlgorithms: issuer.algorithms,
-          reason: error instanceof Error ? error.message : "A signer violates the envelope algorithm policy",
-        };
+        return { valid: false, policyVersion: 0, issuerSignerId: policy.issuerSignerId, reason: error instanceof Error ? error.message : "A signer violates the legacy allowlist" };
+      }
+      return { valid: true, policyVersion: 0, issuerSignerId: policy.issuerSignerId };
+    }
+
+    if (!issuer.policyHash) {
+      return { valid: false, policyVersion: 1, issuerSignerId: policy.issuerSignerId, issuerAlgorithms: issuer.algorithms, reason: "The issuer signature is missing the envelope policy commitment" };
+    }
+    let expectedPolicyHash: MajikHash;
+    try {
+      expectedPolicyHash = MajikSignatureEnvelopeV2.hashPolicy(policy, issuer.algorithms, issuer.policyHash.alg);
+    } catch (error) {
+      return { valid: false, policyVersion: 1, issuerSignerId: policy.issuerSignerId, issuerAlgorithms: issuer.algorithms, reason: error instanceof Error ? error.message : "Unable to recompute the envelope policy commitment" };
+    }
+    if (!issuer.policyHash.equals(expectedPolicyHash)) {
+      return { valid: false, policyVersion: 1, issuerSignerId: policy.issuerSignerId, issuerAlgorithms: issuer.algorithms, reason: "Envelope policy does not match the issuer signed commitment" };
+    }
+    for (const signature of this.#signatures) {
+      if (signature.signerId !== issuer.signerId && signature.policyHash) {
+        return { valid: false, policyVersion: 1, issuerSignerId: issuer.signerId, issuerAlgorithms: issuer.algorithms, reason: "Only the issuer signature may carry policyHash" };
+      }
+      try {
+        this.#assertCanSign(signature);
+        this.#assertAlgorithmsAgainstIssuer(signature.algorithms, issuer.algorithms);
+      } catch (error) {
+        return { valid: false, policyVersion: 1, issuerSignerId: issuer.signerId, issuerAlgorithms: issuer.algorithms, reason: error instanceof Error ? error.message : "A signer violates the envelope policy" };
       }
     }
-    return {
-      valid: true,
-      issuerSignerId: issuer.signerId,
-      issuerAlgorithms: Object.freeze([...issuer.algorithms]),
-    };
+    return { valid: true, policyVersion: 1, issuerSignerId: issuer.signerId, issuerAlgorithms: Object.freeze([...issuer.algorithms]) };
+  }
+
+  /** @deprecated Use verifyPolicyIntegrity(); this alias checks all policy rules. */
+  verifyAllowlistIntegrity(): { valid: boolean; reason?: string } {
+    const result = this.verifyPolicyIntegrity();
+    return { valid: result.valid, ...(result.reason ? { reason: result.reason } : {}) };
+  }
+
+  /** @deprecated Use verifyPolicyIntegrity(). */
+  verifyAlgorithmPolicyIntegrity(): PolicyIntegrityV2 {
+    return this.verifyPolicyIntegrity();
   }
 
   /** Verify sequential revision numbers and links. */
