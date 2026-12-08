@@ -64,9 +64,8 @@ export type SignatureInput =
   | MajikSignatureV2JSON;
 
 function declaredWireVersion(value: unknown): number | undefined {
-  if (value instanceof MajikSignatureRecordV1 || value instanceof MajikSignatureRecordV2) {
-    return value.version;
-  }
+  if (MajikSignatureRecordV1.isRecordInstance(value)) return 1;
+  if (MajikSignatureRecordV2.isRecordInstance(value)) return 2;
   if (!isPlainDataRecord(value)) return undefined;
   const version = getOwnDataProperty(value, "version");
   return typeof version === "number" ? version : undefined;
@@ -213,7 +212,10 @@ export class MajikSignature {
 
   /** Parse a record only when it explicitly declares a supported schema version. */
   static fromJSON(input: unknown): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
-    if (input instanceof MajikSignatureRecordV1 || input instanceof MajikSignatureRecordV2) {
+    if (
+      MajikSignatureRecordV1.isRecordInstance(input) ||
+      MajikSignatureRecordV2.isRecordInstance(input)
+    ) {
       return input;
     }
     if (
