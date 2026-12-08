@@ -11,8 +11,9 @@ import { envelopeFromCBOR } from "../cbor/cbor-wire.js";
 import { MajikSignatureSerializationError } from "../errors.js";
 import { base64ToBytes, bytesToBase64 } from "../hash.js";
 import { EMBEDDED_CBOR_PREFIX } from "./embedded-envelope-codec.js";
-import { MajikSignatureEnvelopeV2 } from "../majik-signature-envelope-v2.js";
+
 import type { MultiSigEnvelope } from "../types.js";
+import { MajikSignatureEnvelopeV2 } from "../../protocol/v2/majik-signature-envelope-v2.js";
 
 const STRICT_BASE64 =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
