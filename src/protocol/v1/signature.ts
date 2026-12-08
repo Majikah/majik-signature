@@ -168,6 +168,8 @@ function deepFreezeJSON<T>(value: T): T {
   return Object.freeze(value);
 }
 
+const V1_RECORD_CONSTRUCTION_TOKEN = Symbol("V1 record construction");
+
 export class MajikSignatureRecordV1 {
   readonly #recordBrand = true;
   private readonly _version: 1;
@@ -185,7 +187,13 @@ export class MajikSignatureRecordV1 {
   private readonly _sessionContextHash?: MajikHash;
   private _tsa?: MajikTimestamp;
 
-  private constructor(data: MajikSignatureJSON) {
+  private constructor(
+    data: MajikSignatureJSON,
+    token: typeof V1_RECORD_CONSTRUCTION_TOKEN,
+  ) {
+    if (token !== V1_RECORD_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikSignatureRecordV1.sign() or fromJSON() to create records");
+    }
     this._version = data.version;
     this._signerId = data.signerId;
     this._signerEdPublicKey = data.signerEdPublicKey;
@@ -482,7 +490,7 @@ export class MajikSignatureRecordV1 {
         ...(sessionContextHash !== undefined ? { sessionContextHash } : {}),
       };
 
-      return new MajikSignatureRecordV1(envelope);
+      return new MajikSignatureRecordV1(envelope, V1_RECORD_CONSTRUCTION_TOKEN);
     } catch (err) {
       if (debug) console.error("Raw Signing Error:", err);
       if (err instanceof MajikSignatureError) throw err;
@@ -994,7 +1002,10 @@ export class MajikSignatureRecordV1 {
       const parsed: unknown =
         typeof json === "string" ? JSON.parse(json) : json;
       MajikSignatureValidator.validateJSON(parsed);
-      return new MajikSignatureRecordV1(parsed as MajikSignatureJSON);
+      return new MajikSignatureRecordV1(
+        parsed as MajikSignatureJSON,
+        V1_RECORD_CONSTRUCTION_TOKEN,
+      );
     } catch (err) {
       if (err instanceof MajikSignatureError) throw err;
       throw new MajikSignatureSerializationError(
