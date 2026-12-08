@@ -112,6 +112,7 @@ export interface VerifyCliOptions {
 
 /** Parsed inputs for sealing an existing embedded envelope. */
 export interface SealCliOptions {
+  schemaVersion?: 1 | 2;
   input: string;
   keyPath: string;
   output?: string;

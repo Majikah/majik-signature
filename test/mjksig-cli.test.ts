@@ -208,6 +208,7 @@ function signingOptions(
   overrides: Partial<SignCliOptions> = {},
 ): SignCliOptions {
   return {
+    schemaVersion: 1,
     input: "",
     keyPath,
 
@@ -244,6 +245,7 @@ function verifyOptions(
   overrides: Partial<VerifyCliOptions> = {},
 ): VerifyCliOptions {
   return {
+    schemaVersion: 1,
     input,
 
     keyPath: undefined,
@@ -268,6 +270,7 @@ function sealOptions(
   overrides: Partial<SealCliOptions> = {},
 ): SealCliOptions {
   return {
+    schemaVersion: 1,
     input,
     keyPath,
     output: undefined,

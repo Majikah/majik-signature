@@ -241,10 +241,14 @@ export function createProgram(version = "test"): Command {
     .option("-o, --output <path>")
     .option("--timestamp <iso>")
     .option("--hash-algorithm <hashId>", "Commitment hash algorithm; defaults to SHA3-512 for v2 seals.")
+    .option("--v1", "Seal a legacy v1 envelope.")
+    .option("--v2", "Explicitly select the default v2 seal.")
     .option("--overwrite")
     .option("--json")
     .action(async (input: string, options: Record<string, any>) => {
+      if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
       const normalized: SealCliOptions = {
+        schemaVersion: options.v1 ? 1 as const : 2 as const,
         input,
         keyPath: options.key,
         output: options.output,

@@ -2160,11 +2160,80 @@ export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
 }
 
 /** Seal the embedded envelope in the requested file and return the updated output metadata. */
+async function runSealV1(options: SealCliOptions, key: MajikKey, inputPath: string): Promise<CliResult> {
+  try {
+    const isDetached = extname(inputPath).toLowerCase() === ".mjksig";
+
+    if (isDetached) {
+      let envelope = await readSignatureEnvelopeFromFile(inputPath);
+
+      envelope = envelope.withSeal(key.fingerprint, options.timestamp);
+
+      const outputPath = options.output
+        ? resolveCliPath(options.output)
+        : inputPath;
+
+      await writeBlob(
+        outputPath,
+        envelope.toMJKSIG(),
+        options.overwrite || outputPath === inputPath,
+      );
+
+      return result(
+        "seal",
+        {
+          input: inputPath,
+          output: outputPath,
+          sealedBy: envelope.sealedBy,
+          sealTimestamp: envelope.sealTimestamp,
+          sealHash: envelope.sealHash,
+        },
+        true,
+        "Detached envelope sealed successfully.",
+      );
+    }
+
+    const source = await readBlob(inputPath);
+
+    const sealed = await MajikSignature.seal(source, key, {
+      mimeType: mimeTypeForPath(inputPath),
+      timestamp: options.timestamp,
+    });
+
+    const outputPath = options.output
+      ? resolveCliPath(options.output)
+      : inputPath;
+
+    await writeBlob(
+      outputPath,
+      sealed.blob,
+      options.overwrite || outputPath === inputPath,
+    );
+
+    return result(
+      "seal",
+      {
+        input: inputPath,
+        output: outputPath,
+        sealedBy: sealed.sealInfo.sealedBy,
+        sealTimestamp: sealed.sealInfo.sealTimestamp,
+        sealHash: sealed.sealInfo.sealHash,
+      },
+      true,
+      "Embedded signature envelope sealed successfully.",
+    );
+  }
+}
+
 export async function runSeal(options: SealCliOptions): Promise<CliResult> {
   const inputPath = resolveCliPath(options.input);
-  assertFolder(await getPathKind(inputPath), "file");
+  const kind = await getPathKind(inputPath);
+  assertFolder(kind, "file");
   const key = await loadSigningKey(options.keyPath);
   try {
+    if (options.schemaVersion === 1) {
+      return await runSealV1(options, key, inputPath);
+    }
     const isDetached = extname(inputPath).toLowerCase() === ".mjksig";
     let envelope: MajikSignatureEnvelopeV2;
     let outputBlob: Blob;
@@ -2173,8 +2242,7 @@ export async function runSeal(options: SealCliOptions): Promise<CliResult> {
       envelope = envelope.withSeal(key.fingerprint, options.timestamp, options.hashAlgorithm);
       outputBlob = envelope.toMJKSIG();
     } else {
-      const source = await readBlob(inputPath);
-      const sealed = await MajikSignatureEmbedV2.sealFile(source, key.fingerprint, {
+      const sealed = await MajikSignatureEmbedV2.sealFile(await readBlob(inputPath), key.fingerprint, {
         mimeType: mimeTypeForPath(inputPath),
         timestamp: options.timestamp,
         hashAlgorithm: options.hashAlgorithm,
@@ -2198,6 +2266,7 @@ export async function runSeal(options: SealCliOptions): Promise<CliResult> {
 }
 
 /** Evaluate a key against the embedded envelope's signing policy without creating a signature. */
+/** Evaluate a key against the embedded envelope's signing policy without creating a signature. */
 export async function runCanSign(
   options: CanSignCliOptions,
 ): Promise<CliResult> {
@@ -2206,30 +2275,65 @@ export async function runCanSign(
   const key = await loadSigningKey(options.keyPath);
   try {
     const blob = await readBlob(inputPath);
-    const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(blob, {
+    const extracted = await MajikSignatureEmbedV2.extractEnvelope(blob, {
       mimeType: mimeTypeForPath(inputPath),
     });
+    const envelope = extracted.envelope;
+    // An unsigned file has no restrictive signer policy: a valid signing key
+    // is permitted to create the first signature.
     if (!envelope) {
-      return result("can-sign", { input: inputPath, permitted: false, reason: "The file does not contain a signature envelope." }, false, "The file is not signed.");
+      MajikSignatureEmbedV2.expectedSignerFromKey(key);
+      return result(
+        "can-sign",
+        { input: inputPath, permitted: true, reason: undefined },
+        true,
+        "The unsigned file can be signed by this key.",
+      );
     }
     if (envelope.isSealed) {
-      return result("can-sign", { input: inputPath, permitted: false, reason: "The envelope is sealed." }, false, "The envelope is sealed.");
+      return result(
+        "can-sign",
+        { input: inputPath, permitted: false, reason: "The envelope is sealed." },
+        false,
+        "The envelope is sealed.",
+      );
     }
     const allowlist = envelope.allowlist;
     if (allowlist) {
       const expected = allowlist.find((entry) => entry.signerId === key.fingerprint);
       if (!expected) {
-        return result("can-sign", { input: inputPath, permitted: false, reason: "The key is not present in the signer allowlist." }, false, "This key is not allowed to sign.");
+        return result(
+          "can-sign",
+          { input: inputPath, permitted: false, reason: "The key is not present in the signer allowlist." },
+          false,
+          "This key is not allowed to sign.",
+        );
       }
-      const actual = MajikSignatureEmbedV2.expectedSignerFromKey(key, expected.keys.map((entry) => entry.id));
+      const actual = MajikSignatureEmbedV2.expectedSignerFromKey(
+        key,
+        expected.keys.map((entry) => entry.id),
+      );
       const expectedKeys = new Map(expected.keys.map((entry) => [entry.id, entry.publicKey]));
       const permitted = actual.keys.length === expected.keys.length &&
         actual.keys.every((entry) => expectedKeys.get(entry.id) === entry.publicKey);
-      return result("can-sign", { input: inputPath, permitted, reason: permitted ? undefined : "The key's public key set does not match the allowlist." },
-        permitted, permitted ? "The file can be signed by this key." : "The file cannot be signed by this key.");
+      return result(
+        "can-sign",
+        {
+          input: inputPath,
+          permitted,
+          reason: permitted ? undefined : "The key's public key set does not match the allowlist.",
+        },
+        permitted,
+        permitted ? "The file can be signed by this key." : "The file cannot be signed by this key.",
+      );
     }
     MajikSignatureEmbedV2.expectedSignerFromKey(key);
-    return result("can-sign", { input: inputPath, permitted: true, reason: undefined }, true, "The file can be signed by this key.");
+    return result(
+      "can-sign",
+      { input: inputPath, permitted: true, reason: undefined },
+      true,
+      "The file can be signed by this key.",
+    );
   } finally {
     lockKey(key);
   }
