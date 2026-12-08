@@ -14,6 +14,7 @@
         <uri>https://github.com/Majikah/majik-signature</uri>
       </address>
     </author>
+    <date year="2026" month="December" day="9"/>
     <keyword>timestamp attestation</keyword>
     <keyword>digital signature</keyword>
     <keyword>cryptographic hash</keyword>
@@ -80,15 +81,15 @@
     <section anchor="conventions">
       <name>Conventions and Terminology</name>
       <t>
-        The key words <bcp14>MUST</bcp14>, <bcp14>MUST NOT</bcp14>,
-        <bcp14>REQUIRED</bcp14>, <bcp14>SHALL</bcp14>,
-        <bcp14>SHALL NOT</bcp14>, <bcp14>SHOULD</bcp14>,
-        <bcp14>SHOULD NOT</bcp14>, <bcp14>RECOMMENDED</bcp14>,
-        <bcp14>NOT RECOMMENDED</bcp14>, <bcp14>MAY</bcp14>, and
-        <bcp14>OPTIONAL</bcp14> in this document are to be interpreted as
-        described in BCP 14 (<xref target="RFC2119"/> and
-        <xref target="RFC8174"/>) when, and only when, they appear in all
-        capitals.
+        The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>",
+        "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>",
+        "<bcp14>SHALL NOT</bcp14>", "<bcp14>SHOULD</bcp14>",
+        "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>",
+        "<bcp14>NOT RECOMMENDED</bcp14>", "<bcp14>MAY</bcp14>", and
+        "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as
+        described in BCP 14 <xref target="RFC2119"/>
+        <xref target="RFC8174"/> when, and only when, they appear in all
+        capitals, as shown here.
       </t>
       <t>
         A <tt>timestamp authority</tt> or <tt>TSA</tt> is the entity that
@@ -782,6 +783,9 @@ interface MajikTimestampV2 {
 
     <section anchor="iana-considerations">
       <name>IANA Considerations</name>
+      <t>
+        This section follows the guidance in <xref target="RFC8126"/>.
+      </t>
       <t>This document has no IANA actions.</t>
     </section>
 
@@ -858,18 +862,6 @@ interface MajikTimestampV2 {
         <li><t>Timestamp: <tt>2026-01-02T03:04:05.006Z</tt>.</t></li>
         <li><t>Scope: <tt>content</tt>.</t></li>
       </ul>
-      <section anchor="vector-v1">
-        <name>A.1. V1 Exact Signed Preimage</name>
-        <sourcecode type="text"><![CDATA[
-majikah-tsa-v-1:{"digest":{"algorithm":"SHA-256","value":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
-        ]]></sourcecode>
-      </section>
-      <section anchor="vector-v2">
-        <name>A.2. V2 Exact Signed Preimage</name>
-        <sourcecode type="text"><![CDATA[
-majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000000000000000000000000000000000000000000","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
-        ]]></sourcecode>
-      </section>
       <t>
         These vectors check deterministic construction of the TSA payload
         preimage only. They do not contain a complete timestamp record or
@@ -877,6 +869,37 @@ majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000
         independent trust, clock accuracy, or interoperability. Complete
         signed positive and negative vectors remain future work.
       </t>
+      <section anchor="vector-v1">
+        <name>A.1. V1 Exact Signed Preimage</name>
+        <t>
+          Each displayed line is a consecutive fragment of the same ASCII
+          preimage. Concatenate the lines in order without inserting spaces
+          or line breaks to reconstruct the exact signed byte sequence.
+        </t>
+        <sourcecode type="text"><![CDATA[
+majikah-tsa-v-1:{"digest":{"algorithm":"SHA-256","value":"AAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","scope":"content"},"nonc
+e":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2
+026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFi
+ngerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
+        ]]></sourcecode>
+      </section>
+      <section anchor="vector-v2">
+        <name>A.2. V2 Exact Signed Preimage</name>
+        <t>
+          Each displayed line is a consecutive fragment of the same ASCII
+          preimage. Concatenate the lines in order without inserting spaces
+          or line breaks to reconstruct the exact signed byte sequence.
+        </t>
+        <sourcecode type="text"><![CDATA[
+majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"000000000
+0000000000000000000000000000000000000000000000000000000","scope"
+:"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
+=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.i
+nvalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+BAQEBAQE="}}
+        ]]></sourcecode>
+      </section>
     </section>
   </middle>
 
