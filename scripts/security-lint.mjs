@@ -1,16 +1,11 @@
 #!/usr/bin/env node
 /**
- * Narrow AST-based security lint for signature, hash, and protocol boundaries.
- * TypeScript's compiler remains the general type-checking gate; this lint
- * prohibits a small set of high-risk constructs in designated trust-boundary
- * modules.
+ * Dependency-free source guard for signature, hash, and protocol boundaries.
+ *
+ * This intentionally checks a narrow set of high-risk constructs. It is not a
+ * general JavaScript parser or a substitute for TypeScript's type checker.
  */
 import { readFile } from "node:fs/promises";
-import * as tsModule from "typescript";
-
-// TypeScript currently publishes a CommonJS compiler API; Node ESM exposes it
-// under `default`, while some module loaders surface the named API directly.
-const ts = tsModule.default ?? tsModule;
 
 const CRITICAL_FILES = [
   "src/majik-signature.ts",
@@ -29,85 +24,127 @@ const CRITICAL_FILES = [
 
 const errors = [];
 
-function propertyPath(expression) {
-  if (ts.isIdentifier(expression)) return expression.text;
-  if (ts.isPropertyAccessExpression(expression)) {
-    const prefix = propertyPath(expression.expression);
-    return prefix ? `${prefix}.${expression.name.text}` : expression.name.text;
+function maskQuotedStrings(source) {
+  const output = source.split("");
+  let quote = null;
+
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+
+    if (quote !== null) {
+      if (char !== "\n" && char !== "\r") output[index] = " ";
+      if (char === "\\") {
+        if (index + 1 < source.length) {
+          index++;
+          if (source[index] !== "\n" && source[index] !== "\r") {
+            output[index] = " ";
+          }
+        }
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"') {
+      quote = char;
+      output[index] = " ";
+    }
   }
-  if (
-    ts.isElementAccessExpression(expression) &&
-    expression.argumentExpression &&
-    ts.isStringLiteral(expression.argumentExpression)
-  ) {
-    const prefix = propertyPath(expression.expression);
-    return prefix
-      ? `${prefix}[${expression.argumentExpression.text}]`
-      : undefined;
-  }
-  return undefined;
+
+  return output.join("");
 }
 
-function report(file, source, node, message) {
-  const point = source.getLineAndCharacterOfPosition(node.getStart(source));
-  errors.push(`${file}:${point.line + 1}:${point.character + 1} ${message}`);
+function maskComments(source) {
+  const output = source.split("");
+  let index = 0;
+
+  while (index < source.length) {
+    if (source[index] === "/" && source[index + 1] === "/") {
+      while (index < source.length && source[index] !== "\n") {
+        output[index] = " ";
+        index++;
+      }
+      continue;
+    }
+
+    if (source[index] === "/" && source[index + 1] === "*") {
+      output[index++] = " ";
+      output[index++] = " ";
+      while (index < source.length) {
+        if (source[index] === "*" && source[index + 1] === "/") {
+          output[index++] = " ";
+          output[index++] = " ";
+          break;
+        }
+        if (source[index] !== "\n" && source[index] !== "\r") {
+          output[index] = " ";
+        }
+        index++;
+      }
+      continue;
+    }
+
+    index++;
+  }
+
+  return output.join("");
+}
+
+function report(file, source, matchIndex, message) {
+  const prefix = source.slice(0, matchIndex);
+  const line = prefix.split("\n").length;
+  const column = matchIndex - (prefix.lastIndexOf("\n") + 1) + 1;
+  errors.push(`${file}:${line}:${column} ${message}`);
 }
 
 for (const file of CRITICAL_FILES) {
-  let contents;
+  let source;
   try {
-    contents = await readFile(file, "utf8");
+    source = await readFile(file, "utf8");
   } catch (error) {
     errors.push(`${file}: unable to read security-critical source: ${String(error)}`);
     continue;
   }
 
-  if (/^\s*\/\/\s*@ts-(?:ignore|nocheck|expect-error)\b/m.test(contents)) {
+  if (/^\s*\/\/\s*@ts-(?:ignore|nocheck|expect-error)\b/m.test(source)) {
     errors.push(
       `${file}: TypeScript suppression directives are not allowed in security-critical source`,
     );
   }
 
-  const source = ts.createSourceFile(
-    file,
-    contents,
-    ts.ScriptTarget?.Latest ?? 99,
-    true,
-    ts.ScriptKind?.TS ?? 3,
-  );
+  const code = maskComments(maskQuotedStrings(source));
+  const checks = [
+    {
+      pattern: /\b(?:[\w$]+\s*\.\s*)*eval\s*\(/g,
+      message: "dynamic eval execution is prohibited",
+    },
+    {
+      pattern: /\bMath\s*\.\s*random\s*\(/g,
+      message: "Math.random() is not cryptographically secure",
+    },
+    {
+      pattern: /\bnew\s+(?:[\w$]+\s*\.\s*)*Function\s*\(/g,
+      message: "dynamic Function construction is prohibited",
+    },
+  ];
 
-  function visit(node) {
-    if (ts.isCallExpression(node)) {
-      const path = propertyPath(node.expression);
-      if (path === "eval" || path?.endsWith(".eval")) {
-        report(file, source, node, "dynamic eval execution is prohibited");
-      }
-      if (path === "Math.random") {
-        report(file, source, node, "Math.random() is not cryptographically secure");
-      }
-    }
-
-    if (ts.isNewExpression(node)) {
-      const path = propertyPath(node.expression);
-      if (path === "Function" || path?.endsWith(".Function")) {
-        report(file, source, node, "dynamic Function construction is prohibited");
-      }
-    }
-
-    if (
-      (file.startsWith("src/core/hash/") ||
-        file.startsWith("src/core/signature/") ||
-        file.startsWith("src/protocol/")) &&
-      ts.isAsExpression(node) &&
-      node.type.kind === ts.SyntaxKind.AnyKeyword
-    ) {
-      report(file, source, node, "explicit 'as any' casts are prohibited in protocol/crypto primitives");
-    }
-
-    ts.forEachChild(node, visit);
+  if (
+    file.startsWith("src/core/hash/") ||
+    file.startsWith("src/core/signature/") ||
+    file.startsWith("src/protocol/")
+  ) {
+    checks.push({
+      pattern: /\bas\s+any\b/g,
+      message: "explicit 'as any' casts are prohibited in protocol/crypto primitives",
+    });
   }
 
-  visit(source);
+  for (const check of checks) {
+    for (const match of code.matchAll(check.pattern)) {
+      report(file, code, match.index ?? 0, check.message);
+    }
+  }
 }
 
 if (errors.length > 0) {
