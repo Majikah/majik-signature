@@ -37,7 +37,12 @@ import {
 } from "../../core/payload.js";
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 
-import { MAX_TSA_SIGNATURE_NESTING } from "../../core/constants.js";
+import {
+  MAX_TSA_FIELD_CHARS,
+  MAX_SIGNATURE_ALGORITHMS_PER_RECORD,
+  MAX_TSA_SIGNATURE_NESTING,
+} from "../../core/constants.js";
+import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
   MajikSignatureJSON,
   MajikTimestamp,
@@ -110,17 +115,25 @@ interface InternalTimestampV2 {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !(value instanceof Uint8Array)
-  );
+  return isPlainDataRecord(value);
 }
 
-function decodeBase64(value: string, field: string): Uint8Array {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`${field} must be a non-empty Base64 string`);
+function decodeBase64(
+  value: string,
+  field: string,
+  expectedBytes?: number,
+): Uint8Array {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    (expectedBytes !== undefined &&
+      value.length !== Math.ceil(expectedBytes / 3) * 4)
+  ) {
+    throw new TypeError(
+      expectedBytes === undefined
+        ? `${field} must be a non-empty Base64 string`
+        : `${field} must encode exactly ${expectedBytes} bytes`,
+    );
   }
   const bytes = base64ToBytes(value);
   if (bytesToBase64(bytes) !== value) {
@@ -178,10 +191,14 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     (value.payloadVersion !== 1 && value.payloadVersion !== 2) ||
     typeof value.id !== "string" ||
     value.id.trim().length === 0 ||
+    value.id.length > MAX_TSA_FIELD_CHARS ||
     !isRecord(value.payload) ||
     !isRecord(value.payload.tsa) ||
     typeof value.payload.tsa.id !== "string" ||
+    value.payload.tsa.id.trim().length === 0 ||
+    value.payload.tsa.id.length > MAX_TSA_FIELD_CHARS ||
     typeof value.payload.tsa.signerFingerprint !== "string" ||
+    value.payload.tsa.signerFingerprint.length > 64 ||
     typeof value.payload.nonce !== "string"
   ) {
     throw new TypeError("V2 TSA record is malformed");
@@ -192,7 +209,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
   }
   validIsoTimestamp(value.payload.timestamp, "tsa.payload.timestamp");
   if (
-    decodeBase64(value.payload.nonce, "tsa.payload.nonce").byteLength !== 32
+    decodeBase64(value.payload.nonce, "tsa.payload.nonce", 32).byteLength !== 32
   ) {
     throw new TypeError("tsa.payload.nonce must encode exactly 32 bytes");
   }
@@ -200,6 +217,7 @@ function parseTimestampV2(value: unknown): MajikTimestampV2 {
     decodeBase64(
       value.payload.tsa.signerFingerprint,
       "tsa.payload.tsa.signerFingerprint",
+      32,
     ).byteLength !== 32
   ) {
     throw new TypeError(
@@ -1281,10 +1299,35 @@ export class MajikSignatureRecordV2 {
       input.version !== 2 ||
       (input.payloadVersion !== 1 && input.payloadVersion !== 2) ||
       typeof input.signerId !== "string" ||
-      !Array.isArray(input.keys) ||
-      !Array.isArray(input.signatures)
+      !isDenseDataArray(input.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+      !isDenseDataArray(input.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)
     ) {
       throw new TypeError("Invalid MajikSignature v2 JSON record");
+    }
+
+    const allowedFields = new Set([
+      "version",
+      "payloadVersion",
+      "signerId",
+      "keys",
+      "contentHash",
+      "contentType",
+      "timestamp",
+      "signatures",
+      "allowlistHash",
+      "validUntil",
+      "versionChainHash",
+      "sessionContextHash",
+      "policyHash",
+      "tsa",
+    ]);
+    const unexpectedFields = Object.keys(input).filter(
+      (field) => !allowedFields.has(field),
+    );
+    if (unexpectedFields.length > 0) {
+      throw new TypeError(
+        `V2 signature record contains unsupported field(s): ${unexpectedFields.join(", ")}`,
+      );
     }
 
     validIsoTimestamp(input.timestamp, "timestamp");
@@ -1292,7 +1335,7 @@ export class MajikSignatureRecordV2 {
       validIsoTimestamp(input.validUntil, "validUntil");
     }
     const contentHash = MajikHash.fromJSON(input.contentHash);
-    const signerIdBytes = decodeBase64(input.signerId, "signerId");
+    const signerIdBytes = decodeBase64(input.signerId, "signerId", 32);
     if (signerIdBytes.byteLength !== 32) {
       throw new TypeError(
         "signerId must encode a 32-byte Majik Key fingerprint",
