@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
-import { bytesToBase64, hashContent } from "../src/core/hash.js";
+import { bytesToBase64, hashContent } from "../src/core/hash/index.js";
 import {
   DEFAULT_HASH_CHUNK_SIZE,
   MAX_HASH_CHUNK_SIZE,

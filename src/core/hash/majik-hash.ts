@@ -9,6 +9,7 @@
 
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { sha3_256, sha3_512 } from "@noble/hashes/sha3.js";
+import { HashHandlerRegistry, MajikHashHandler, type HashHandler } from "./handler.js";
 
 /** Stable, namespaced identifiers for registered digest algorithms. */
 export const HASH_ALGORITHM_ID = {
@@ -51,53 +52,16 @@ export interface HashAlgorithmInfo {
   readonly digestLengthBytes: number;
 }
 
-interface IncrementalHasher {
-  update(data: Uint8Array): unknown;
-  digest(): Uint8Array;
-}
+const REGISTRY = new HashHandlerRegistry<HashAlgorithmId>([
+  new MajikHashHandler({ id: HASH_ALGORITHM_ID.SHA_256, name: "SHA-256", digestLengthBytes: 32, digest: (input) => sha256(input), create: () => sha256.create() }),
+  new MajikHashHandler({ id: HASH_ALGORITHM_ID.SHA_384, name: "SHA-384", digestLengthBytes: 48, digest: (input) => sha384(input), create: () => sha384.create() }),
+  new MajikHashHandler({ id: HASH_ALGORITHM_ID.SHA_512, name: "SHA-512", digestLengthBytes: 64, digest: (input) => sha512(input), create: () => sha512.create() }),
+  new MajikHashHandler({ id: HASH_ALGORITHM_ID.SHA3_256, name: "SHA3-256", digestLengthBytes: 32, digest: (input) => sha3_256(input), create: () => sha3_256.create() }),
+  new MajikHashHandler({ id: HASH_ALGORITHM_ID.SHA3_512, name: "SHA3-512", digestLengthBytes: 64, digest: (input) => sha3_512(input), create: () => sha3_512.create() }),
+]);
 
-interface HashAlgorithmDefinition extends HashAlgorithmInfo {
-  digest(input: Uint8Array): Uint8Array;
-  create(): IncrementalHasher;
-}
-
-const REGISTRY: Readonly<Record<HashAlgorithmId, HashAlgorithmDefinition>> = {
-  [HASH_ALGORITHM_ID.SHA_256]: {
-    id: HASH_ALGORITHM_ID.SHA_256,
-    name: "SHA-256",
-    digestLengthBytes: 32,
-    digest: (input) => sha256(input),
-    create: () => sha256.create(),
-  },
-  [HASH_ALGORITHM_ID.SHA_384]: {
-    id: HASH_ALGORITHM_ID.SHA_384,
-    name: "SHA-384",
-    digestLengthBytes: 48,
-    digest: (input) => sha384(input),
-    create: () => sha384.create(),
-  },
-  [HASH_ALGORITHM_ID.SHA_512]: {
-    id: HASH_ALGORITHM_ID.SHA_512,
-    name: "SHA-512",
-    digestLengthBytes: 64,
-    digest: (input) => sha512(input),
-    create: () => sha512.create(),
-  },
-  [HASH_ALGORITHM_ID.SHA3_256]: {
-    id: HASH_ALGORITHM_ID.SHA3_256,
-    name: "SHA3-256",
-    digestLengthBytes: 32,
-    digest: (input) => sha3_256(input),
-    create: () => sha3_256.create(),
-  },
-  [HASH_ALGORITHM_ID.SHA3_512]: {
-    id: HASH_ALGORITHM_ID.SHA3_512,
-    name: "SHA3-512",
-    digestLengthBytes: 64,
-    digest: (input) => sha3_512(input),
-    create: () => sha3_512.create(),
-  },
-};
+/** Immutable registry of the digest implementations enabled in this release. */
+export const HASH_HANDLER_REGISTRY = REGISTRY;
 
 const HEX = /^[0-9a-f]+$/i;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -111,14 +75,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function resolveAlgorithm(alg: unknown): HashAlgorithmDefinition {
+function resolveAlgorithm(alg: unknown): HashHandler<HashAlgorithmId> {
   if (
     typeof alg !== "string" ||
-    !Object.prototype.hasOwnProperty.call(REGISTRY, alg)
+    !REGISTRY.has(alg as HashAlgorithmId)
   ) {
     throw new TypeError(`Unsupported hash algorithm: ${String(alg)}`);
   }
-  return REGISTRY[alg as HashAlgorithmId];
+  const handler = REGISTRY.get(alg as HashAlgorithmId);
+  if (!handler) throw new TypeError(`Unsupported hash algorithm: ${String(alg)}`);
+  return handler;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -218,8 +184,8 @@ export class MajikHash {
   /** Registered algorithms available in this release. */
   static algorithms(): readonly HashAlgorithmInfo[] {
     return Object.freeze(
-      Object.values(REGISTRY).map(({ id, name, digestLengthBytes }) =>
-        Object.freeze({ id, name, digestLengthBytes }),
+      REGISTRY.list().map(({ id, name, digestLengthBytes }) =>
+        Object.freeze({ id: id as HashAlgorithmId, name, digestLengthBytes }),
       ),
     );
   }

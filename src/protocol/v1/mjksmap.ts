@@ -16,11 +16,11 @@
 import {
   MajikSignatureSerializationError,
   MajikSignatureValidationError,
-} from "./errors.js";
-import { hashContent, bytesToBase64 } from "./hash.js";
+} from "../../core/errors.js";
+import { hashContent, bytesToBase64 } from "../../core/hash/index.js";
 import { MajikSignatureEnvelope } from "./envelope.js";
-import { decodeCBOR, encodeCBOR } from "./cbor/cbor.js";
-import { mjksMapFromCBOR, mjksMapToCBOR } from "./cbor/cbor-wire.js";
+import { decodeCBOR, encodeCBOR } from "../../core/cbor/cbor.js";
+import { mjksMapFromCBOR, mjksMapToCBOR } from "../../core/cbor/cbor-wire.js";
 import {
   MAX_MJKSMAP_BYTES,
   MAX_MJKSMAP_JSON_BYTES,
@@ -34,7 +34,7 @@ import {
   MJKSMAP_VERSION,
   MJKSMAP_JSON_VERSION,
   MJKSMAP_SCHEMA_VERSION,
-} from "./constants.js";
+} from "../../core/constants.js";
 import { MajikSignatureValidator } from "./validator.js";
 import type {
   MajikSignatureEnvelopeJSON,
@@ -42,7 +42,7 @@ import type {
   MjksMapFindResult,
   MjksMapJSON,
   MjksMapResolveResult,
-} from "../protocol/v1/types.js";
+} from "./types.js";
 
 // ─── Path normalization ────────────────────────────────────────────────────────
 

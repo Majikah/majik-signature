@@ -10,8 +10,8 @@
 import type { ISODateString, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { MajikChainAnchor } from "../../anchor/types.js";
 import type { ContentType } from "../../core/constants.js";
-import type { MajikSignatureEnvelope } from "../../core/envelope.js";
-import type { MajikSessionSigningContext } from "../../core/session-context.js";
+import type { MajikSignatureEnvelope } from "./envelope.js";
+import type { MajikSessionSigningContext } from "./session.js";
 import type {
   StreamingByteSource,
   StreamingHashOptions,
@@ -968,7 +968,7 @@ export type BatchSignResult =
       /** Indicates manifest output mode. */
       mode: "map";
       /** Immutable batch-manifest instance covering the signed files. */
-      map: import("../../core/mjksmap.js").MajikSignatureMap;
+      map: import("./mjksmap.js").MajikSignatureMap;
       /** Ready-to-store `.mjksmap` Blob. */
       mapBlob: Blob;
       /** Files that failed when `continueOnError` allowed processing to continue. */

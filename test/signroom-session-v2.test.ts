@@ -2,10 +2,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikHash, HASH_ALGORITHM_ID } from "../src/core/majik-hash.js";
+
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
 import { buildSessionContextHashV2 } from "../src/core/session-context.js";
-import { bytesToBase64, hashContent } from "../src/core/hash.js";
+import {
+  bytesToBase64,
+  hashContent,
+  MajikHash,
+  HASH_ALGORITHM_ID,
+} from "../src/core/hash/index.js";
 import { getTestKey } from "./helpers/crypto.js";
 
 const TSA_ID = "tsa.majikah.solutions";
@@ -22,7 +27,11 @@ function context(sessionId: string, challengeId: string, policy: string) {
 
 describe("SignRoom v2 session-bound file workflows", () => {
   it("supports caller-selected hash algorithms for session context commitments", () => {
-    const value = context("session-hash-agility", "challenge-hash-agility", "policy-hash-agility");
+    const value = context(
+      "session-hash-agility",
+      "challenge-hash-agility",
+      "policy-hash-agility",
+    );
     const hash = buildSessionContextHashV2(value, HASH_ALGORITHM_ID.SHA3_512);
     expect(hash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
     expect(hash).toBeInstanceOf(MajikHash);
@@ -41,7 +50,11 @@ describe("SignRoom v2 session-bound file workflows", () => {
   }, 120000);
 
   it("builds a deterministic, namespaced v2 session context commitment", () => {
-    const signedContext = context("session-v2-context", "challenge-v2-1", "policy-v2");
+    const signedContext = context(
+      "session-v2-context",
+      "challenge-v2-1",
+      "policy-v2",
+    );
     const digest = buildSessionContextHashV2(signedContext);
     expect(digest).toBeInstanceOf(MajikHash);
     expect(digest.alg).toBe(HASH_ALGORITHM_ID.SHA_256);
@@ -57,8 +70,14 @@ describe("SignRoom v2 session-bound file workflows", () => {
   });
 
   it("signs and verifies a multi-participant v2 session with a distinct algorithm profile per signer", async () => {
-    const file = new Blob(["v2 SignRoom shared document"], { type: "text/plain" });
-    const issuerContext = context("session-v2-multi", "challenge-v2-issuer", "shared-policy");
+    const file = new Blob(["v2 SignRoom shared document"], {
+      type: "text/plain",
+    });
+    const issuerContext = context(
+      "session-v2-multi",
+      "challenge-v2-issuer",
+      "shared-policy",
+    );
     const participantContext = context(
       "session-v2-multi",
       "challenge-v2-participant",
@@ -66,7 +85,10 @@ describe("SignRoom v2 session-bound file workflows", () => {
     );
     const issuerProfile = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
     const participantProfile = [KeyId.ML_DSA_87] as const;
-    const issuerSigner = MajikSignature.expectedSignerFromKey(issuerKey, issuerProfile);
+    const issuerSigner = MajikSignature.expectedSignerFromKey(
+      issuerKey,
+      issuerProfile,
+    );
     const participantSigner = MajikSignature.expectedSignerFromKey(
       participantKey,
       participantProfile,
@@ -82,7 +104,9 @@ describe("SignRoom v2 session-bound file workflows", () => {
         },
         algorithms: {
           mode: "allowlist",
-          allowedAlgorithms: [...new Set([...issuerProfile, ...participantProfile])],
+          allowedAlgorithms: [
+            ...new Set([...issuerProfile, ...participantProfile]),
+          ],
         },
       },
     });
@@ -97,16 +121,15 @@ describe("SignRoom v2 session-bound file workflows", () => {
       },
     );
 
-    expect(issuer.signature.sessionContextHash?.equals(
-      buildSessionContextHashV2(issuerContext),
-    )).toBe(true);
+    expect(
+      issuer.signature.sessionContextHash?.equals(
+        buildSessionContextHashV2(issuerContext),
+      ),
+    ).toBe(true);
     expect(participant.envelope.version).toBe(2);
     expect(participant.envelope.signatures).toHaveLength(2);
     expect(participant.envelope.fileVersions).toHaveLength(2);
-    expect(participant.envelope.alg).toEqual([
-      KeyId.ED25519,
-      KeyId.ML_DSA_87,
-    ]);
+    expect(participant.envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
 
     const verified = await MajikSignature.verifySessionFile(
       participant.blob,
@@ -151,7 +174,9 @@ describe("SignRoom v2 session-bound file workflows", () => {
       ...(previous.previousVersionHash
         ? { previousVersionHash: previous.previousVersionHash.toJSON() }
         : {}),
-      ...(previous.createdBy !== undefined ? { createdBy: previous.createdBy } : {}),
+      ...(previous.createdBy !== undefined
+        ? { createdBy: previous.createdBy }
+        : {}),
       ...(previous.message !== undefined ? { message: previous.message } : {}),
     });
     const unsignedEnvelope = signed.envelope.withFileVersion({
@@ -171,7 +196,8 @@ describe("SignRoom v2 session-bound file workflows", () => {
           [issuerKey.fingerprint]: sessionContext,
         },
         expectedSignerPublicKeys: {
-          [issuerKey.fingerprint]: MajikSignature.expectedSignerFromKey(issuerKey),
+          [issuerKey.fingerprint]:
+            MajikSignature.expectedSignerFromKey(issuerKey),
         },
       },
     );
@@ -182,13 +208,19 @@ describe("SignRoom v2 session-bound file workflows", () => {
 
   it("commits an explicit v2 FileVersion and verifies the latest bytes plus historical commitments", async () => {
     const original = new Blob(["v2 revision source"], { type: "text/plain" });
-    const issuerContext = context("session-v2-revision", "challenge-v2-r1", "revision-policy");
+    const issuerContext = context(
+      "session-v2-revision",
+      "challenge-v2-r1",
+      "revision-policy",
+    );
     const first = await MajikSignature.signSessionFile(original, issuerKey, {
       sessionContext: issuerContext,
       contentType: "text/plain",
     });
 
-    const revisedBytes = new TextEncoder().encode("v2 revision source\nvisual stamp");
+    const revisedBytes = new TextEncoder().encode(
+      "v2 revision source\nvisual stamp",
+    );
     const previous = first.envelope.fileVersions[0];
     const previousHash = MajikSignatureEnvelopeV2.hashFileVersionEntry({
       hashVersion: previous.hashVersion,
@@ -198,7 +230,9 @@ describe("SignRoom v2 session-bound file workflows", () => {
       ...(previous.previousVersionHash
         ? { previousVersionHash: previous.previousVersionHash.toJSON() }
         : {}),
-      ...(previous.createdBy !== undefined ? { createdBy: previous.createdBy } : {}),
+      ...(previous.createdBy !== undefined
+        ? { createdBy: previous.createdBy }
+        : {}),
       ...(previous.message !== undefined ? { message: previous.message } : {}),
     });
     const suppliedVersion = {
@@ -225,9 +259,11 @@ describe("SignRoom v2 session-bound file workflows", () => {
     );
 
     expect(second.envelope.fileVersions).toHaveLength(2);
-    expect(second.envelope.fileVersions[1].contentHash.equals(
-      MajikHash.fromJSON(suppliedVersion.contentHash),
-    )).toBe(true);
+    expect(
+      second.envelope.fileVersions[1].contentHash.equals(
+        MajikHash.fromJSON(suppliedVersion.contentHash),
+      ),
+    ).toBe(true);
 
     const verified = await MajikSignature.verifySessionFile(
       second.blob,
@@ -238,8 +274,10 @@ describe("SignRoom v2 session-bound file workflows", () => {
           [participantKey.fingerprint]: participantContext,
         },
         expectedSignerPublicKeys: {
-          [issuerKey.fingerprint]: MajikSignature.expectedSignerFromKey(issuerKey),
-          [participantKey.fingerprint]: MajikSignature.expectedSignerFromKey(participantKey),
+          [issuerKey.fingerprint]:
+            MajikSignature.expectedSignerFromKey(issuerKey),
+          [participantKey.fingerprint]:
+            MajikSignature.expectedSignerFromKey(participantKey),
         },
       },
     );
@@ -251,10 +289,19 @@ describe("SignRoom v2 session-bound file workflows", () => {
 
   it("rejects reused one-time challenges and mismatched authoritative contexts", async () => {
     const file = new Blob(["v2 challenge isolation"], { type: "text/plain" });
-    const firstContext = context("session-v2-isolation", "challenge-reused", "policy-v2");
-    const secondContext = context("session-v2-isolation", "challenge-reused", "policy-v2");
+    const firstContext = context(
+      "session-v2-isolation",
+      "challenge-reused",
+      "policy-v2",
+    );
+    const secondContext = context(
+      "session-v2-isolation",
+      "challenge-reused",
+      "policy-v2",
+    );
     const issuerSigner = MajikSignature.expectedSignerFromKey(issuerKey);
-    const participantSigner = MajikSignature.expectedSignerFromKey(participantKey);
+    const participantSigner =
+      MajikSignature.expectedSignerFromKey(participantKey);
 
     const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
       sessionContext: firstContext,
@@ -311,7 +358,11 @@ describe("SignRoom v2 session-bound file workflows", () => {
     const file = new Blob(["v2 SignRoom with a trusted timestamp"], {
       type: "text/plain",
     });
-    const sessionContext = context("session-v2-tsa", "challenge-v2-tsa", "tsa-policy");
+    const sessionContext = context(
+      "session-v2-tsa",
+      "challenge-v2-tsa",
+      "tsa-policy",
+    );
     const signed = await MajikSignature.signSessionFile(file, issuerKey, {
       sessionContext,
       contentType: "text/plain",
@@ -334,7 +385,8 @@ describe("SignRoom v2 session-bound file workflows", () => {
       timestamp,
       tsaSigner,
     );
-    const timestampedEnvelope = signed.envelope.withSignature(timestampedSignature);
+    const timestampedEnvelope =
+      signed.envelope.withSignature(timestampedSignature);
 
     const verified = await MajikSignature.verifySessionFile(
       signed.blob,
@@ -344,7 +396,8 @@ describe("SignRoom v2 session-bound file workflows", () => {
           [issuerKey.fingerprint]: sessionContext,
         },
         expectedSignerPublicKeys: {
-          [issuerKey.fingerprint]: MajikSignature.expectedSignerFromKey(issuerKey),
+          [issuerKey.fingerprint]:
+            MajikSignature.expectedSignerFromKey(issuerKey),
         },
         trustedTsaPublicKeys: tsaSigner,
         requireTSA: true,

@@ -9,7 +9,7 @@ import {
   SignatureHandlerRegistry,
   resolveSignatureAlgorithms,
   signatureAlgorithmIds,
-} from "../src/core/signature-algorithms";
+} from "../src/core/signature/index.js";
 
 describe("Majik Signature algorithm registry", () => {
   it("defaults to Ed25519 plus ML-DSA-87", () => {
@@ -44,9 +44,9 @@ describe("Majik Signature algorithm registry", () => {
         resolveSignatureAlgorithms([KeyId.ML_DSA_87, KeyId.ED25519]),
       ),
     ).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
-    expect(signatureAlgorithmIds(
-      resolveSignatureAlgorithms([KeyId.ML_DSA_87]),
-    )).toEqual([KeyId.ML_DSA_87]);
+    expect(
+      signatureAlgorithmIds(resolveSignatureAlgorithms([KeyId.ML_DSA_87])),
+    ).toEqual([KeyId.ML_DSA_87]);
   });
 
   it("rejects unknown, non-signature, duplicate, and empty algorithm sets", () => {
@@ -60,9 +60,9 @@ describe("Majik Signature algorithm registry", () => {
     expect(() => resolveSignatureAlgorithms([KeyId.FN_DSA_512])).toThrow(
       /reserved/i,
     );
-    expect(() =>
-      resolveSignatureAlgorithms(["pq:future-signature"]),
-    ).toThrow(/unknown/i);
+    expect(() => resolveSignatureAlgorithms(["pq:future-signature"])).toThrow(
+      /unknown/i,
+    );
   });
 
   it("resolves registered handlers by KeyId through an immutable registry", () => {
@@ -70,11 +70,12 @@ describe("Majik Signature algorithm registry", () => {
       getSignatureAlgorithm(KeyId.ED25519),
     );
     expect(SIGNATURE_HANDLER_REGISTRY.get("pq:future")).toBeUndefined();
-    expect(() =>
-      new SignatureHandlerRegistry([
-        getSignatureAlgorithm(KeyId.ED25519)!,
-        getSignatureAlgorithm(KeyId.ED25519)!,
-      ]),
+    expect(
+      () =>
+        new SignatureHandlerRegistry([
+          getSignatureAlgorithm(KeyId.ED25519)!,
+          getSignatureAlgorithm(KeyId.ED25519)!,
+        ]),
     ).toThrow(/duplicate/i);
   });
 
@@ -84,15 +85,21 @@ describe("Majik Signature algorithm registry", () => {
     const slh = getSignatureAlgorithm(KeyId.SLH_DSA_SHA2_128S)!;
 
     expect(ed).toBeInstanceOf(MajikSignatureHandler);
-    expect([ed.sizes.publicKey, ed.sizes.privateKey, ed.sizes.signature]).toEqual([
-      32, 64, 64,
-    ]);
-    expect([ml.sizes.publicKey, ml.sizes.privateKey, ml.sizes.signature]).toEqual([
-      2592, 4896, 4627,
-    ]);
-    expect([slh.sizes.publicKey, slh.sizes.privateKey, slh.sizes.signature]).toEqual([
-      32, 64, 7856,
-    ]);
+    expect([
+      ed.sizes.publicKey,
+      ed.sizes.privateKey,
+      ed.sizes.signature,
+    ]).toEqual([32, 64, 64]);
+    expect([
+      ml.sizes.publicKey,
+      ml.sizes.privateKey,
+      ml.sizes.signature,
+    ]).toEqual([2592, 4896, 4627]);
+    expect([
+      slh.sizes.publicKey,
+      slh.sizes.privateKey,
+      slh.sizes.signature,
+    ]).toEqual([32, 64, 7856]);
   });
 
   it("enforces a uniform contract and rejects malformed key/signature lengths", async () => {
@@ -105,11 +112,13 @@ describe("Majik Signature algorithm registry", () => {
     const signature = await handler.sign({ message, privateKey: secretKey });
 
     expect(await handler.verify({ message, signature, publicKey })).toBe(true);
-    expect(await handler.verify({
-      message: new TextEncoder().encode("tampered"),
-      signature,
-      publicKey,
-    })).toBe(false);
+    expect(
+      await handler.verify({
+        message: new TextEncoder().encode("tampered"),
+        signature,
+        publicKey,
+      }),
+    ).toBe(false);
     await expect(
       handler.sign({ message, privateKey: new Uint8Array(3) }),
     ).rejects.toThrow(/privateKey must be 64 bytes/i);

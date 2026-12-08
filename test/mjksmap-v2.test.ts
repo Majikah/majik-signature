@@ -2,14 +2,22 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureMap } from "../src/core/mjksmap.js";
+
 import { MajikSignatureMapV2 } from "../src/protocol/v2/mjksmap-v2.js";
 import { MajikSignatureV2 } from "../src/protocol/v2/handler.js";
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
-import { MajikSignatureEnvelope } from "../src/core/envelope.js";
-import { MajikHash, HASH_ALGORITHM_ID } from "../src/core/majik-hash.js";
-import { bytesToBase64, hashContent } from "../src/core/hash.js";
+
+import {
+  bytesToBase64,
+  hashContent,
+  MajikHash,
+  HASH_ALGORITHM_ID,
+} from "../src/core/hash/index.js";
 import { MJKSMAP_MAGIC_LEN } from "../src/core/constants.js";
+import {
+  MajikSignatureEnvelope,
+  MajikSignatureMap,
+} from "../src/protocol/v1/index.js";
 
 const CREATED_AT = "2026-12-07T12:00:00.000Z";
 
@@ -39,9 +47,13 @@ describe("MajikSignatureMapV2", () => {
     expect(map.entries[0].contentHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
     expect(map.entries[0].envelope.version).toBe(2);
     expect(map.resolve("docs/readme.txt", bytes).hashMatches).toBe(true);
-    expect(map.resolve("docs/readme.txt", new TextEncoder().encode("tampered")).hashMatches)
-      .toBe(false);
-    expect(map.findByHash(signature.contentHash)[0].path).toBe("docs/readme.txt");
+    expect(
+      map.resolve("docs/readme.txt", new TextEncoder().encode("tampered"))
+        .hashMatches,
+    ).toBe(false);
+    expect(map.findByHash(signature.contentHash)[0].path).toBe(
+      "docs/readme.txt",
+    );
   });
 
   it("round-trips schema-v2 JSON and MJKSMAP v2 CBOR containers", async () => {
@@ -80,11 +92,13 @@ describe("MajikSignatureMapV2", () => {
     const legacyMap = MajikSignatureMap.fromJSON({
       version: 1,
       createdAt: CREATED_AT,
-      entries: [{
-        path: "legacy/file.txt",
-        contentHash: bytesToBase64(hashContent(bytes)),
-        envelope: legacyEnvelope,
-      }],
+      entries: [
+        {
+          path: "legacy/file.txt",
+          contentHash: bytesToBase64(hashContent(bytes)),
+          envelope: legacyEnvelope,
+        },
+      ],
     });
 
     const migrated = await MajikSignatureMapV2.fromMJKSMAP(
@@ -100,24 +114,30 @@ describe("MajikSignatureMapV2", () => {
   it("supports immutable path replacement and rejects traversal or duplicate JSON paths", async () => {
     const signatureHash = MajikHash.digest("map");
     const signature = await MajikSignatureV2.sign("map duplicate test", key);
-    const validEnvelope = MajikSignatureEnvelopeV2.empty().withSignature(signature).toJSON();
+    const validEnvelope = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .toJSON();
     // Entries in a v2 map must contain a signature envelope.
-    expect(() => MajikSignatureMapV2.empty(CREATED_AT).withEntry({
-      path: "../escape",
-      contentHash: signatureHash.toJSON(),
-      envelope: validEnvelope,
-    })).toThrow(/safe.*relative path/i);
+    expect(() =>
+      MajikSignatureMapV2.empty(CREATED_AT).withEntry({
+        path: "../escape",
+        contentHash: signatureHash.toJSON(),
+        envelope: validEnvelope,
+      }),
+    ).toThrow(/safe.*relative path/i);
 
-    const replaced = MajikSignatureMapV2.empty(CREATED_AT).withEntry({
-      path: "same.txt",
-      contentHash: signatureHash.toJSON(),
-      envelope: validEnvelope,
-    }).withEntry({
-      path: "same.txt",
-      contentHash: signatureHash.toJSON(),
-      envelope: validEnvelope,
-      size: 5,
-    });
+    const replaced = MajikSignatureMapV2.empty(CREATED_AT)
+      .withEntry({
+        path: "same.txt",
+        contentHash: signatureHash.toJSON(),
+        envelope: validEnvelope,
+      })
+      .withEntry({
+        path: "same.txt",
+        contentHash: signatureHash.toJSON(),
+        envelope: validEnvelope,
+        size: 5,
+      });
     expect(replaced.size).toBe(1);
     expect(replaced.getByPath("same.txt")?.size).toBe(5);
 
@@ -125,8 +145,16 @@ describe("MajikSignatureMapV2", () => {
       version: 2 as const,
       createdAt: CREATED_AT,
       entries: [
-        { path: "same.txt", contentHash: signatureHash.toJSON(), envelope: validEnvelope },
-        { path: "same.txt", contentHash: signatureHash.toJSON(), envelope: validEnvelope },
+        {
+          path: "same.txt",
+          contentHash: signatureHash.toJSON(),
+          envelope: validEnvelope,
+        },
+        {
+          path: "same.txt",
+          contentHash: signatureHash.toJSON(),
+          envelope: validEnvelope,
+        },
       ],
     };
     expect(() => MajikSignatureMapV2.fromJSON(invalid)).toThrow(/duplicate/i);

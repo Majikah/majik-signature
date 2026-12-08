@@ -12,9 +12,10 @@ import {
   MJKSMAP_CBOR_VERSION,
   MJKSMAP_SCHEMA_VERSION,
 } from "../src/core/constants.js";
-import { bytesToBase64 } from "../src/core/hash.js";
-import { MajikSignatureMap } from "../src/core/mjksmap.js";
+import { bytesToBase64 } from "../src/core/hash/index.js";
+
 import { decodeCBOR } from "../src/core/cbor/cbor.js";
+import { MajikSignatureMap } from "../src/protocol/v1/index.js";
 
 const validHash = bytesToBase64(new Uint8Array(32).fill(0x2a));
 function entry(path = "docs/report.txt") {
@@ -39,7 +40,11 @@ function mapJson(entries: ReturnType<typeof entry>[]) {
 
 function container(
   payload: Uint8Array,
-  options: { reserved?: number; declaredLength?: number; suffix?: Uint8Array } = {},
+  options: {
+    reserved?: number;
+    declaredLength?: number;
+    suffix?: Uint8Array;
+  } = {},
   version = MJKSMAP_VERSION,
 ): Uint8Array {
   const out = new Uint8Array(
@@ -54,7 +59,8 @@ function container(
     false,
   );
   out.set(payload, MJKSMAP_HEADER_LEN);
-  if (options.suffix) out.set(options.suffix, MJKSMAP_HEADER_LEN + payload.byteLength);
+  if (options.suffix)
+    out.set(options.suffix, MJKSMAP_HEADER_LEN + payload.byteLength);
   return out;
 }
 
@@ -72,7 +78,9 @@ describe("MJKSMAP parser and input hardening", () => {
 
   it("enforces bounded path length", () => {
     expect(() =>
-      MajikSignatureMap.empty().withEntry(entry("a".repeat(MAX_MJKSMAP_PATH_CHARS + 1))),
+      MajikSignatureMap.empty().withEntry(
+        entry("a".repeat(MAX_MJKSMAP_PATH_CHARS + 1)),
+      ),
     ).toThrow(/path length/i);
   });
 
@@ -81,7 +89,9 @@ describe("MJKSMAP parser and input hardening", () => {
       entry("C:\\docs\\report.txt"),
       entry("docs/report.txt"),
     ]);
-    expect(() => MajikSignatureMap.fromJSON(input)).toThrow(/duplicate normalized path/i);
+    expect(() => MajikSignatureMap.fromJSON(input)).toThrow(
+      /duplicate normalized path/i,
+    );
   });
 
   it("rejects malformed digest, negative/unsafe size and injected MIME metadata", () => {
@@ -100,38 +110,56 @@ describe("MJKSMAP parser and input hardening", () => {
     const entries = Array.from({ length: MAX_MJKSMAP_ENTRIES + 1 }, (_, i) =>
       entry(`docs/${i}.txt`),
     );
-    expect(() => MajikSignatureMap.fromJSON(mapJson(entries))).toThrow(/entries exceeds/i);
+    expect(() => MajikSignatureMap.fromJSON(mapJson(entries))).toThrow(
+      /entries exceeds/i,
+    );
   });
 
   it("rejects oversized JSON and binary payloads before parsing", async () => {
-    expect(() => MajikSignatureMap.fromJSON(" ".repeat(MAX_MJKSMAP_JSON_BYTES + 1))).toThrow(
-      /maximum supported size/i,
-    );
-    const oversizedBlob = new Blob([new Uint8Array(MAX_MJKSMAP_BYTES + MJKSMAP_HEADER_LEN + 1)]);
+    expect(() =>
+      MajikSignatureMap.fromJSON(" ".repeat(MAX_MJKSMAP_JSON_BYTES + 1)),
+    ).toThrow(/maximum supported size/i);
+    const oversizedBlob = new Blob([
+      new Uint8Array(MAX_MJKSMAP_BYTES + MJKSMAP_HEADER_LEN + 1),
+    ]);
     await expect(MajikSignatureMap.fromMJKSMAP(oversizedBlob)).rejects.toThrow(
       /maximum supported size/i,
     );
   });
 
   it("requires a zero reserved byte and exact payload length", async () => {
-    const payload = new TextEncoder().encode(JSON.stringify(mapJson([entry()])));
+    const payload = new TextEncoder().encode(
+      JSON.stringify(mapJson([entry()])),
+    );
     await expect(
       MajikSignatureMap.fromMJKSMAP(container(payload, { reserved: 1 })),
     ).rejects.toThrow(/reserved byte/i);
     await expect(
-      MajikSignatureMap.fromMJKSMAP(container(payload, { suffix: new Uint8Array([0]) })),
+      MajikSignatureMap.fromMJKSMAP(
+        container(payload, { suffix: new Uint8Array([0]) }),
+      ),
     ).rejects.toThrow(/trailing bytes/i);
     await expect(
-      MajikSignatureMap.fromMJKSMAP(container(payload, { declaredLength: payload.byteLength + 1 })),
+      MajikSignatureMap.fromMJKSMAP(
+        container(payload, { declaredLength: payload.byteLength + 1 }),
+      ),
     ).rejects.toThrow(/exceeds buffer/i);
   });
 
   it("rejects invalid UTF-8 and malformed JSON payloads", async () => {
     await expect(
-      MajikSignatureMap.fromMJKSMAP(container(new Uint8Array([0xff]), {}, MJKSMAP_JSON_VERSION)),
+      MajikSignatureMap.fromMJKSMAP(
+        container(new Uint8Array([0xff]), {}, MJKSMAP_JSON_VERSION as any),
+      ),
     ).rejects.toThrow(/UTF-8/i);
     await expect(
-      MajikSignatureMap.fromMJKSMAP(container(new TextEncoder().encode("{"), {}, MJKSMAP_JSON_VERSION)),
+      MajikSignatureMap.fromMJKSMAP(
+        container(
+          new TextEncoder().encode("{"),
+          {},
+          MJKSMAP_JSON_VERSION as any,
+        ),
+      ),
     ).rejects.toThrow(/JSON/i);
   });
 
@@ -143,14 +171,17 @@ describe("MJKSMAP parser and input hardening", () => {
     const payload = current.subarray(MJKSMAP_HEADER_LEN);
     const decoded = decodeCBOR(payload) as {
       version: number;
-      entries: Array<{ contentHash: unknown; envelope: Record<string, unknown> }>;
+      entries: Array<{
+        contentHash: unknown;
+        envelope: Record<string, unknown>;
+      }>;
     };
     expect(decoded.version).toBe(MJKSMAP_SCHEMA_VERSION);
     expect(decoded.entries[0]?.contentHash).toBeInstanceOf(Uint8Array);
     expect((decoded.entries[0]?.contentHash as Uint8Array).byteLength).toBe(32);
 
     const legacyJson = new TextEncoder().encode(JSON.stringify(map.toJSON()));
-    const legacy = container(legacyJson, {}, MJKSMAP_JSON_VERSION);
+    const legacy = container(legacyJson, {}, MJKSMAP_JSON_VERSION as any);
     const restored = await MajikSignatureMap.fromMJKSMAP(legacy);
     expect(restored.toJSON()).toEqual(map.toJSON());
   });
@@ -172,7 +203,7 @@ describe("MJKSMAP parser and input hardening", () => {
     const map = MajikSignatureMap.empty().withEntry(source);
 
     source.path = "docs/changed-after-build.txt";
-    source.envelope.signatures.push({} as any);
+    source.envelope.signatures.push({} as never);
 
     expect(Object.isFrozen(map)).toBe(true);
     const stored = map.getEntry("docs/immutable.txt");
@@ -187,7 +218,9 @@ describe("MJKSMAP parser and input hardening", () => {
   });
 
   it("preserves valid maps and path normalization", async () => {
-    const map = MajikSignatureMap.empty().withEntry(entry("C:\\docs\\report.txt"));
+    const map = MajikSignatureMap.empty().withEntry(
+      entry("C:\\docs\\report.txt"),
+    );
     const bytes = map.toMJKSMAPBytes();
     const restored = await MajikSignatureMap.fromMJKSMAP(bytes);
     expect(restored.size).toBe(1);

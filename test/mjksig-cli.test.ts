@@ -103,10 +103,10 @@ import { tmpdir } from "node:os";
 import { unzipSync } from "fflate";
 import { MajikKey, KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureEnvelope } from "../src/core/envelope";
 
-import { HASH_ALGORITHM_ID } from "../src/core/majik-hash";
-import { MajikSignatureMap } from "../src/core/mjksmap";
+
+import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
+
 import { createProgram } from "../src/cli";
 
 import {
@@ -128,6 +128,7 @@ import type {
 
 import { getTestKey } from "./helpers/crypto";
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
+import { MajikSignatureEnvelope, MajikSignatureMap } from "../src/protocol/v1/index.js";
 
 // ============================================================================
 // Constants

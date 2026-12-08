@@ -9,7 +9,7 @@
 import type { MajikKey } from "@majikah/majik-key";
 import { sha3_512 } from "@noble/hashes/sha3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { HASH_ALGORITHM_ID, MajikHash } from "./majik-hash.js";
+import { HASH_ALGORITHM_ID, MajikHash } from "../../core/hash/majik-hash.js";
 
 import {
   MAJIK_ENVELOPE_VERSION,
@@ -32,15 +32,15 @@ import {
   MAX_TIMESTAMP_CHARS,
   MAX_SIGNER_ID_CHARS,
   SHA256_DIGEST_BYTES,
-} from "./constants.js";
+} from "../../core/constants.js";
 import {
   MajikSignatureAllowlistError,
   MajikSignatureError,
   MajikSignatureKeyError,
   MajikSignatureSerializationError,
   MajikSignatureValidationError,
-} from "./errors.js";
-import { hashContent, bytesToBase64 } from "./hash.js";
+} from "../../core/errors.js";
+import { hashContent, bytesToBase64 } from "../../core/hash/index.js";
 import { MajikSignatureValidator } from "./validator.js";
 
 /** Count UTF-8 bytes without allocating a second full-size encoded copy. */
@@ -91,15 +91,15 @@ import type {
   SignatoriesFilter,
   SignatoriesResult,
   SignatoryInfo,
-} from "../protocol/v1/types.js";
-import type { MajikChainAnchor } from "../anchor/types.js";
-import { normalizeToBytes } from "./embed/utils.js";
+} from "./types.js";
+import type { MajikChainAnchor } from "../../anchor/types.js";
+import { normalizeToBytes } from "../../core/embed/utils.js";
 import {
   decodeCBOR,
   encodeCBOR,
   envelopeFromCBOR,
   envelopeToCBOR,
-} from "./cbor/index.js";
+} from "../../core/cbor/index.js";
 
 // ─── Allowlist check result ───────────────────────────────────────────────────
 

@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import type { MajikKey } from "@majikah/majik-key";
 
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
-import { MajikSignatureEnvelope } from "../src/core/envelope";
-import { MajikSignatureMap } from "../src/core/mjksmap";
+
 import { MJKSIG_VERSION } from "../src/core/constants";
-import type { MajikTimestamp } from "../src/core/types";
+
 import { getTestKey } from "./helpers/crypto";
+import { MajikSignatureEnvelope, MajikSignatureMap, MajikTimestamp } from "../src/protocol/v1/index.js";
 
 const __currentDir = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__currentDir, "fixtures");

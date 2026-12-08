@@ -36,7 +36,7 @@ import {
   MajikSignatureHandler,
   type SignatureHandler,
   type SignatureHandlerSizes,
-} from "./signature-handler.js";
+} from "./handler.js";
 
 export {
   MajikSignatureHandler,
@@ -46,7 +46,7 @@ export {
   type SignatureSignInput,
   type SignatureVerifyInput,
   type MaybePromise,
-} from "./signature-handler.js";
+} from "./handler.js";
 
 /** Backward-compatible name for the registry handler contract. */
 export type SignatureAlgorithm = SignatureHandler;

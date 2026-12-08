@@ -9,7 +9,7 @@
 import { decodeCBOR } from "../cbor/index.js";
 import { envelopeFromCBOR } from "../cbor/cbor-wire.js";
 import { MajikSignatureSerializationError } from "../errors.js";
-import { base64ToBytes, bytesToBase64 } from "../hash.js";
+import { base64ToBytes, bytesToBase64 } from "../hash/index.js";
 import { EMBEDDED_CBOR_PREFIX } from "./embedded-envelope-codec.js";
 
 

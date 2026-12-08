@@ -3,8 +3,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureEmbedV2 } from "../src/protocol/v2/majik-embed-v2.js";
-import { HASH_ALGORITHM_ID } from "../src/core/majik-hash.js";
+import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 describe("MajikSignature v2 file workflows", () => {

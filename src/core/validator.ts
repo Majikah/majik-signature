@@ -4,15 +4,10 @@
  */
 
 import { ISODateString } from "@majikah/majik-key";
-import { base64ToBytes, bytesToBase64 } from "./hash.js";
+import { base64ToBytes, bytesToBase64 } from "../core/hash/index.js";
 import {
   MAJIK_SIGNATURE_VERSION,
   MAJIK_ENVELOPE_VERSION,
-  MIN_ED_PUBLIC_KEY_B64_LEN,
-  MIN_DSA_PUBLIC_KEY_B64_LEN,
-  MIN_SIGNATURE_B64_LEN,
-  CONTENT_HASH_B64_LEN,
-  ALLOWLIST_HASH_B64_LEN,
   SEAL_HASH_HEX_LEN,
   ED25519_PUBLIC_KEY_BYTES,
   ED25519_SIGNATURE_BYTES,
@@ -26,11 +21,11 @@ import {
   MAX_SIGNATURES_PER_ENVELOPE,
   MAX_ALLOWLIST_ENTRIES,
   MAX_TSA_SIGNATURE_NESTING,
-} from "./constants.js";
+} from "../core/constants.js";
 import {
   MajikSignatureValidationError,
   MajikSignatureKeyError,
-} from "./errors.js";
+} from "../core/errors.js";
 import type {
   ExpectedSigner,
   MajikSignatureJSON,
@@ -256,7 +251,10 @@ export class MajikSignatureValidator {
   // ── Per-signer envelope validator ────────────────────────────────────────────
 
   /** Validate the required and optional fields of a per-signer JSON record, including nested TSA limits. */
-  static validateJSON(json: unknown, depth = 0): asserts json is MajikSignatureJSON {
+  static validateJSON(
+    json: unknown,
+    depth = 0,
+  ): asserts json is MajikSignatureJSON {
     if (depth > MAX_TSA_SIGNATURE_NESTING) {
       throw new MajikSignatureValidationError(
         `TSA signature nesting exceeds the maximum depth of ${MAX_TSA_SIGNATURE_NESTING}`,
@@ -618,7 +616,9 @@ export class MajikSignatureValidator {
       t.id.length > MAX_TSA_FIELD_CHARS ||
       /[\u0000-\u001f\u007f]/.test(t.id)
     )
-      throw new MajikSignatureValidationError("TSA payload tsa.id is invalid or too long");
+      throw new MajikSignatureValidationError(
+        "TSA payload tsa.id is invalid or too long",
+      );
     MajikSignatureValidator.validateCanonicalBase64(
       t.signerFingerprint,
       "tsa.signerFingerprint",

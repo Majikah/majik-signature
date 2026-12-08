@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
-import { MajikSignatureEnvelope } from "../src/core/envelope.js";
+
 import { buildSessionContextHash } from "../src/core/session-context.js";
-import { bytesToBase64, hashContent } from "../src/core/hash.js";
+import { bytesToBase64, hashContent } from "../src/core/hash/index.js";
 import { getTestKey } from "./helpers/crypto.js";
+import { MajikSignatureEnvelope } from "../src/protocol/v1/index.js";
 
 const CONTENT = new TextEncoder().encode(
   "SignRoom immutable source document for session-bound signing.",
@@ -129,11 +130,8 @@ describe("SignRoom session-bound signature foundation", () => {
       sessionContextHash: otherContext,
     });
     expect(
-      MajikSignature.verify(
-        CONTENT,
-        tampered,
-        tampered.extractPublicKeys(),
-      ).valid,
+      MajikSignature.verify(CONTENT, tampered, tampered.extractPublicKeys())
+        .valid,
     ).toBe(false);
   });
 
@@ -143,15 +141,12 @@ describe("SignRoom session-bound signature foundation", () => {
       ? MajikSignature.publicKeysFromMajikKey(signerKey)
       : signature.extractPublicKeys();
 
+    expect(MajikSignature.verify(CONTENT, signature, otherKeys).valid).toBe(
+      false,
+    );
     expect(
-      MajikSignature.verify(CONTENT, signature, otherKeys).valid,
-    ).toBe(false);
-    expect(
-      MajikSignature.verifyDigest(
-        signature.contentHash,
-        signature,
-        otherKeys,
-      ).valid,
+      MajikSignature.verifyDigest(signature.contentHash, signature, otherKeys)
+        .valid,
     ).toBe(false);
   });
 
@@ -165,9 +160,9 @@ describe("SignRoom session-bound signature foundation", () => {
       sessionContextHash,
     });
 
-    expect(
-      MajikSignature.fromJSON(signature.toJSON()).sessionContextHash,
-    ).toBe(sessionContextHash);
+    expect(MajikSignature.fromJSON(signature.toJSON()).sessionContextHash).toBe(
+      sessionContextHash,
+    );
 
     const compact = signature.toCompact();
     expect(compact.sessionContextHash).toBe(sessionContextHash);
@@ -189,11 +184,8 @@ describe("SignRoom session-bound signature foundation", () => {
     const fromCbor = MajikSignature.fromCBOR(signature.toCBOR());
     expect(fromCbor.sessionContextHash).toBe(sessionContextHash);
     expect(
-      MajikSignature.verify(
-        CONTENT,
-        fromCbor,
-        fromCbor.extractPublicKeys(),
-      ).valid,
+      MajikSignature.verify(CONTENT, fromCbor, fromCbor.extractPublicKeys())
+        .valid,
     ).toBe(true);
   });
 
@@ -208,11 +200,8 @@ describe("SignRoom session-bound signature foundation", () => {
       ),
     ).toBe(false);
     expect(
-      MajikSignature.verify(
-        CONTENT,
-        signature,
-        signature.extractPublicKeys(),
-      ).valid,
+      MajikSignature.verify(CONTENT, signature, signature.extractPublicKeys())
+        .valid,
     ).toBe(true);
     expect(
       MajikSignature.verifyDigest(
@@ -244,14 +233,20 @@ describe("SignRoom session-bound signature foundation", () => {
     signature.addTSA(timestamp, MajikSignature.publicKeysFromMajikKey(tsaKey));
 
     expect(signature.hasTSA).toBe(true);
-    expect(signature.verifyTSA(MajikSignature.publicKeysFromMajikKey(tsaKey)).valid).toBe(true);
+    expect(
+      signature.verifyTSA(MajikSignature.publicKeysFromMajikKey(tsaKey)).valid,
+    ).toBe(true);
     expect(signature.toJSON().tsa?.payload.digest.scope).toBe("signature");
 
     const restored = MajikSignature.fromCBOR(signature.toCBOR());
     expect(restored.sessionContextHash).toBe(sessionContextHash);
     expect(restored.toJSON().tsa?.payload.digest.scope).toBe("signature");
-    expect(restored.verifyTSA(MajikSignature.publicKeysFromMajikKey(tsaKey)).valid).toBe(true);
-    expect(() => restored.verifyTSA(MajikSignature.publicKeysFromMajikKey(signerKey))).toThrow(
+    expect(
+      restored.verifyTSA(MajikSignature.publicKeysFromMajikKey(tsaKey)).valid,
+    ).toBe(true);
+    expect(() =>
+      restored.verifyTSA(MajikSignature.publicKeysFromMajikKey(signerKey)),
+    ).toThrow(
       /TSA identity does not match the trusted TSA public-key fingerprint/i,
     );
   });
@@ -283,9 +278,9 @@ describe("SignRoom session-bound signature foundation", () => {
     );
     signatureA.addTSA(tokenA, MajikSignature.publicKeysFromMajikKey(tsaKey));
 
-    expect(() => signatureB.addTSA(tokenA, MajikSignature.publicKeysFromMajikKey(tsaKey))).toThrow(
-      /TSA digest does not match the canonical signature record/i,
-    );
+    expect(() =>
+      signatureB.addTSA(tokenA, MajikSignature.publicKeysFromMajikKey(tsaKey)),
+    ).toThrow(/TSA digest does not match the canonical signature record/i);
   });
 
   it("rejects an untrusted TSA key when attaching an otherwise valid token", async () => {
@@ -299,14 +294,20 @@ describe("SignRoom session-bound signature foundation", () => {
       },
     );
 
-    expect(() => signature.addTSA(token, MajikSignature.publicKeysFromMajikKey(signerKey))).toThrow(
+    expect(() =>
+      signature.addTSA(token, MajikSignature.publicKeysFromMajikKey(signerKey)),
+    ).toThrow(
       /TSA identity does not match the trusted TSA public-key fingerprint/i,
     );
     expect(signature.hasTSA).toBe(false);
   });
 
   describe("session-aware detached file APIs", () => {
-    const makeContext = (sessionId: string, challengeId: string, policy: string) => ({
+    const makeContext = (
+      sessionId: string,
+      challengeId: string,
+      policy: string,
+    ) => ({
       sessionId,
       challengeId,
       policyHash: hashText(policy),
@@ -343,7 +344,8 @@ describe("SignRoom session-bound signature foundation", () => {
             [issuerKey.fingerprint]: sessionContext,
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
           },
         },
       );
@@ -390,9 +392,9 @@ describe("SignRoom session-bound signature foundation", () => {
       );
 
       expect(participant.envelope.signatures).toHaveLength(2);
-      expect(
-        participant.envelope.signatures[0].sessionContextHash,
-      ).not.toBe(participant.envelope.signatures[1].sessionContextHash);
+      expect(participant.envelope.signatures[0].sessionContextHash).not.toBe(
+        participant.envelope.signatures[1].sessionContextHash,
+      );
 
       const verified = await MajikSignature.verifySessionFile(
         participant.blob,
@@ -403,8 +405,10 @@ describe("SignRoom session-bound signature foundation", () => {
             [signerKey.fingerprint]: signerContext,
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
-            [signerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(signerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [signerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(signerKey),
           },
         },
       );
@@ -434,12 +438,15 @@ describe("SignRoom session-bound signature foundation", () => {
         {
           expectedSessionContexts: {},
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
           },
         },
       );
       expect(missing.valid).toBe(false);
-      expect(missing.results[0].reason).toMatch(/No authoritative session context/i);
+      expect(missing.results[0].reason).toMatch(
+        /No authoritative session context/i,
+      );
 
       const mismatched = await MajikSignature.verifySessionFile(
         signed.blob,
@@ -453,12 +460,15 @@ describe("SignRoom session-bound signature foundation", () => {
             ),
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
           },
         },
       );
       expect(mismatched.valid).toBe(false);
-      expect(mismatched.results[0].reason).toMatch(/session context does not match/i);
+      expect(mismatched.results[0].reason).toMatch(
+        /session context does not match/i,
+      );
     });
 
     it("extends and verifies a session-bound visual-stamp revision chain", async () => {
@@ -475,22 +485,21 @@ describe("SignRoom session-bound signature foundation", () => {
         "challenge-revision-participant",
         "revision-policy",
       );
-      const issuer = await MajikSignature.signSessionFile(
-        original,
-        issuerKey,
+      const issuer = await MajikSignature.signSessionFile(original, issuerKey, {
+        sessionContext: issuerContext,
+        contentType: "text/plain",
+        expectedSigners: [
+          MajikSignature.expectedSignerFromKey(issuerKey),
+          MajikSignature.expectedSignerFromKey(signerKey),
+        ],
+      });
+
+      const stamped = new Blob(
+        ["original session document revision\nvisual stamp"],
         {
-          sessionContext: issuerContext,
-          contentType: "text/plain",
-          expectedSigners: [
-            MajikSignature.expectedSignerFromKey(issuerKey),
-            MajikSignature.expectedSignerFromKey(signerKey),
-          ],
+          type: "text/plain",
         },
       );
-
-      const stamped = new Blob(["original session document revision\nvisual stamp"], {
-        type: "text/plain",
-      });
       const participant = await MajikSignature.signSessionFile(
         stamped,
         signerKey,
@@ -515,8 +524,10 @@ describe("SignRoom session-bound signature foundation", () => {
             [signerKey.fingerprint]: participantContext,
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
-            [signerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(signerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [signerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(signerKey),
           },
         },
       );
@@ -527,7 +538,6 @@ describe("SignRoom session-bound signature foundation", () => {
       expect(verified.results.every((result) => result.valid)).toBe(true);
     });
 
-
     it("commits an explicit SignRoom FileVersion and returns it in the sidecar", async () => {
       const original = new Blob(["explicit revision source"], {
         type: "text/plain",
@@ -537,14 +547,10 @@ describe("SignRoom session-bound signature foundation", () => {
         "challenge-explicit-revision",
         "revision-policy",
       );
-      const first = await MajikSignature.signSessionFile(
-        original,
-        issuerKey,
-        {
-          sessionContext,
-          contentType: "text/plain",
-        },
-      );
+      const first = await MajikSignature.signSessionFile(original, issuerKey, {
+        sessionContext,
+        contentType: "text/plain",
+      });
 
       const stamped = new Blob(["explicit revision source\\nvisual stamp"], {
         type: "text/plain",
@@ -668,7 +674,8 @@ describe("SignRoom session-bound signature foundation", () => {
             [issuerKey.fingerprint]: sessionContext,
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
           },
           trustedTsaPublicKeys: MajikSignature.publicKeysFromMajikKey(tsaKey),
           requireTSA: true,
@@ -726,8 +733,10 @@ describe("SignRoom session-bound signature foundation", () => {
             [signerKey.fingerprint]: participantContext,
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
-            [signerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(signerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [signerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(signerKey),
           },
         },
       );
@@ -747,8 +756,10 @@ describe("SignRoom session-bound signature foundation", () => {
             ),
           },
           expectedSignerPublicKeys: {
-            [issuerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(issuerKey),
-            [signerKey.fingerprint]: MajikSignature.publicKeysFromMajikKey(signerKey),
+            [issuerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(issuerKey),
+            [signerKey.fingerprint]:
+              MajikSignature.publicKeysFromMajikKey(signerKey),
           },
         },
       );
@@ -756,5 +767,4 @@ describe("SignRoom session-bound signature foundation", () => {
       expect(mixedSession.reason).toMatch(/same SignRoom session/i);
     });
   });
-
 });

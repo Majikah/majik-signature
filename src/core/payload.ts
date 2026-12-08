@@ -299,13 +299,13 @@ export interface PayloadFieldsV2 {
   algorithms: readonly string[];
   keys: readonly { id: string; publicKey: string }[];
   timestamp: ISODateString;
-  contentHash: import("./majik-hash.js").MajikHashJSON;
+  contentHash: import("../core/hash/majik-hash.js").MajikHashJSON;
   contentType?: string;
-  allowlistHash?: import("./majik-hash.js").MajikHashJSON;
+  allowlistHash?: import("../core/hash/majik-hash.js").MajikHashJSON;
   validUntil?: ISODateString;
-  versionChainHash?: import("./majik-hash.js").MajikHashJSON;
-  sessionContextHash?: import("./majik-hash.js").MajikHashJSON;
-  policyHash?: import("./majik-hash.js").MajikHashJSON;
+  versionChainHash?: import("../core/hash/majik-hash.js").MajikHashJSON;
+  sessionContextHash?: import("../core/hash/majik-hash.js").MajikHashJSON;
+  policyHash?: import("../core/hash/majik-hash.js").MajikHashJSON;
 }
 
 /** V2 domain separator; do not reuse or modify the frozen v1 separator. */

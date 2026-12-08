@@ -6,15 +6,15 @@
  * trusted signer keys when verifying a session envelope.
  */
 import type { MajikKey } from "@majikah/majik-key";
-import { MajikHash, HASH_ALGORITHM_ID } from "../../core/majik-hash.js";
-import { buildSessionContextHashV2 } from "../../core/session-context.js";
+import { MajikHash, HASH_ALGORITHM_ID } from "../../core/hash/majik-hash.js";
+import { MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "../../core/session-context.js";
 import type { FileLike } from "../v1/types.js";
-import { MajikSignatureEnvelopeV2 } from "./majik-signature-envelope-v2.js";
-import { MajikSignatureRecordV2, type VerificationResultV2 } from "./majik-signature-v2.js";
+import { MajikSignatureEnvelopeV2 } from "./envelope.js";
+import { MajikSignatureRecordV2, type VerificationResultV2 } from "./signature.js";
 import {
   MajikSignatureEmbedV2,
   type EnvelopeInputV2,
-} from "./majik-embed-v2.js";
+} from "./embed.js";
 import type {
   SessionFileSignOptionsV2,
   SessionFileVerifyOptionsV2,
@@ -354,3 +354,5 @@ export class MajikSignatureSessionV2 {
     };
   }
 }
+
+export { MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 };

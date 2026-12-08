@@ -3,7 +3,7 @@ import { hashSource } from "../src/core/streaming/sha256-stream.js";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
-} from "../src/core/majik-hash.js";
+} from "../src/core/hash/index.js";
 
 async function* split(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes.subarray(0, 1);
