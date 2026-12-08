@@ -6,18 +6,18 @@ import { dirname, join } from "node:path";
 import { MajikKey } from "@majikah/majik-key";
 
 import { MajikSignatureRecordV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
-import { MajikSignatureMap } from "../src/core/mjksmap";
+
 import {
   MJKSMAP_MAGIC,
   MJKSMAP_HEADER_LEN,
   MJKSMAP_CBOR_VERSION,
-  MAX_MJKSMAP_BYTES,
-  MAX_MJKSMAP_ENTRIES,
+
 } from "../src/core/constants";
 import { bytesToBase64 } from "../src/core/hash";
 import { decodeCBOR } from "../src/core/cbor/cbor";
 
 import { getTestKey } from "./helpers/crypto";
+import { MajikSignatureMap } from "../src/protocol/v1/index.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fixtures

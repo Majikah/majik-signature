@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
-} from "../src/core/majik-hash";
+} from "../src/core/hash/index.js";
 
 describe("MajikHash", () => {
   it("computes SHA-256 and emits canonical lowercase-hex JSON", () => {

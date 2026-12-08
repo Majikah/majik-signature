@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { MajikSignatureMap } from "../src/core/mjksmap";
+
 import { buildSessionContextHash } from "../src/core/session-context";
+import { MajikSignatureMap } from "../src/protocol/v1";
 
 const EMPTY_ENVELOPE = {
   version: 1,

@@ -17,7 +17,7 @@ import {
   WavHandler,
   MsixHandler,
 } from "../src/core/embed/handlers";
-import type { FormatHandler } from "../src/core/types";
+import type { FormatHandler } from "../src/core/embed/types";
 
 const __currentDir = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__currentDir, "fixtures");

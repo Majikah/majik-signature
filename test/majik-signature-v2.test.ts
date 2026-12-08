@@ -5,8 +5,12 @@ import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureRecordV1 } from "../src/protocol/v1/majik-signature-v1.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
-import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
-import { bytesToBase64 } from "../src/core/hash.js";
+
+import {
+  bytesToBase64,
+  HASH_ALGORITHM_ID,
+  MajikHash,
+} from "../src/core/hash/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 function expectedSigner(
@@ -35,7 +39,15 @@ describe("MajikSignature v2", () => {
     const content = new TextEncoder().encode("facade protocol dispatch");
     const modern = await MajikSignature.sign(content, key);
     expect(modern).toBeInstanceOf(MajikSignatureRecordV2);
-    expect((await MajikSignature.verify(content, modern, MajikSignature.expectedSignerFromKey(key))).valid).toBe(true);
+    expect(
+      (
+        await MajikSignature.verify(
+          content,
+          modern,
+          MajikSignature.expectedSignerFromKey(key),
+        )
+      ).valid,
+    ).toBe(true);
 
     const objectStyle = await MajikSignature.v2.sign({
       content,
@@ -60,10 +72,14 @@ describe("MajikSignature v2", () => {
       MajikSignature.v1.publicKeysFromMajikKey(key),
     );
     expect(legacyResult.valid).toBe(true);
-    expect(MajikSignature.fromJSON(legacy.toJSON())).toBeInstanceOf(MajikSignatureRecordV1);
+    expect(MajikSignature.fromJSON(legacy.toJSON())).toBeInstanceOf(
+      MajikSignatureRecordV1,
+    );
 
     const tampered = modern.toJSON();
-    tampered.contentHash.hash = MajikHash.digest("not the original content").toHex();
+    tampered.contentHash.hash = MajikHash.digest(
+      "not the original content",
+    ).toHex();
     const tamperedResult = await MajikSignature.verify(
       content,
       tampered,
@@ -83,12 +99,16 @@ describe("MajikSignature v2", () => {
     const content = new TextEncoder().encode("unknown schema dispatch");
     const signature = await MajikSignature.sign(content, key);
     const unsupported = { ...signature.toJSON(), version: 3 };
-    expect(() => MajikSignature.fromJSON(unsupported)).toThrow(/unsupported signature schema version/i);
-    expect(() => MajikSignature.verify(
-      content,
-      unsupported as never,
-      MajikSignature.expectedSignerFromKey(key),
-    )).toThrow(/unsupported signature schema version/i);
+    expect(() => MajikSignature.fromJSON(unsupported)).toThrow(
+      /unsupported signature schema version/i,
+    );
+    expect(() =>
+      MajikSignature.verify(
+        content,
+        unsupported as never,
+        MajikSignature.expectedSignerFromKey(key),
+      ),
+    ).toThrow(/unsupported signature schema version/i);
   });
 
   it("creates and verifies the default hybrid profile with an agile content hash", async () => {
@@ -141,34 +161,54 @@ describe("MajikSignature v2", () => {
   it("round-trips compact v2 records only after resolving trusted public keys", async () => {
     const content = new TextEncoder().encode("compact v2 signature");
     const signature = await MajikSignatureRecordV2.sign(content, key, {
-      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_384,
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
     const compact = signature.toCompact();
 
     expect(compact.v).toBe(2);
     expect("keys" in compact).toBe(false);
-    expect(compact.signatures.map((entry) => entry.alg)).toEqual(signature.algorithms);
+    expect(compact.signatures.map((entry) => entry.alg)).toEqual(
+      signature.algorithms,
+    );
 
-    const hydrated = MajikSignatureRecordV2.fromCompact(compact, expectedSigner(key));
-    expect(hydrated.toJSON()).toEqual(signature.toJSON());
-    expect((await MajikSignatureRecordV2.verify(
-      content,
-      hydrated,
-      expectedSigner(key),
-    )).valid).toBe(true);
-
-    const facadeHydrated = MajikSignature.fromCompact(compact, expectedSigner(key));
-    expect(facadeHydrated).toBeInstanceOf(MajikSignatureRecordV2);
-    expect((await MajikSignature.verifyCompact(
-      content,
+    const hydrated = MajikSignatureRecordV2.fromCompact(
       compact,
       expectedSigner(key),
-    )).valid).toBe(true);
+    );
+    expect(hydrated.toJSON()).toEqual(signature.toJSON());
+    expect(
+      (
+        await MajikSignatureRecordV2.verify(
+          content,
+          hydrated,
+          expectedSigner(key),
+        )
+      ).valid,
+    ).toBe(true);
 
-    const deserialized = MajikSignatureRecordV2.deserialize(signature.serialize());
+    const facadeHydrated = MajikSignature.fromCompact(
+      compact,
+      expectedSigner(key),
+    );
+    expect(facadeHydrated).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(
+      (
+        await MajikSignature.verifyCompact(
+          content,
+          compact,
+          expectedSigner(key),
+        )
+      ).valid,
+    ).toBe(true);
+
+    const deserialized = MajikSignatureRecordV2.deserialize(
+      signature.serialize(),
+    );
     expect(deserialized.toJSON()).toEqual(signature.toJSON());
     expect(deserialized.isValid()).toBe(true);
-    expect(deserialized.isExpired(new Date("2026-12-08T00:00:00.000Z"))).toBe(false);
+    expect(deserialized.isExpired(new Date("2026-12-08T00:00:00.000Z"))).toBe(
+      false,
+    );
   });
 
   it("rejects changed content and mismatched trusted public keys", async () => {
@@ -216,11 +256,15 @@ describe("MajikSignature v2", () => {
     const fromCBOR = MajikSignatureRecordV2.fromCBOR(cbor);
     expect(fromCBOR.contentHash).toBeInstanceOf(MajikHash);
     expect(fromCBOR.contentHash.equals(signature.contentHash)).toBe(true);
-    expect((await MajikSignatureRecordV2.verify(
-      content,
-      fromCBOR,
-      expectedSigner(key),
-    )).valid).toBe(true);
+    expect(
+      (
+        await MajikSignatureRecordV2.verify(
+          content,
+          fromCBOR,
+          expectedSigner(key),
+        )
+      ).valid,
+    ).toBe(true);
   });
 
   it("migrates v1 records into v2 JSON without re-signing or changing v1 payload semantics", async () => {
@@ -243,10 +287,15 @@ describe("MajikSignature v2", () => {
   });
 
   it("does not allow a v2 record to drop an algorithm entry", async () => {
-    const signature = await MajikSignatureRecordV2.sign("algorithm set commitment", key);
+    const signature = await MajikSignatureRecordV2.sign(
+      "algorithm set commitment",
+      key,
+    );
     const json = signature.toJSON();
     json.signatures.pop();
-    expect(() => MajikSignatureRecordV2.fromJSON(json)).toThrow(/matching lengths/i);
+    expect(() => MajikSignatureRecordV2.fromJSON(json)).toThrow(
+      /matching lengths/i,
+    );
   });
 
   it("uses MajikHash for migrated commitment fields as well as contentHash", async () => {

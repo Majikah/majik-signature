@@ -3,12 +3,20 @@ import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
-import { MajikSignatureEnvelope } from "../src/core/envelope.js";
+
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/majik-signature-v2.js";
 import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/majik-signature-envelope-v2.js";
-import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/majik-hash.js";
-import { bytesToBase64 } from "../src/core/hash.js";
-import type { ExpectedSignerV2, MultiSigEnvelopeV2JSON } from "../src/protocol/v2/types.js";
+
+import {
+  bytesToBase64,
+  HASH_ALGORITHM_ID,
+  MajikHash,
+} from "../src/core/hash/index.js";
+import type {
+  ExpectedSignerV2,
+  MultiSigEnvelopeV2JSON,
+} from "../src/protocol/v2/types.js";
+import { MajikSignatureEnvelope } from "../src/protocol/v1/index.js";
 
 const STAMP = "2026-12-07T12:00:00.000Z";
 
@@ -43,7 +51,10 @@ describe("MajikSignatureEnvelopeV2", () => {
       hashVersion: 2 as const,
       version: 1,
       timestamp: STAMP,
-      contentHash: MajikHash.digest("revision bytes", HASH_ALGORITHM_ID.SHA_384).toJSON(),
+      contentHash: MajikHash.digest(
+        "revision bytes",
+        HASH_ALGORITHM_ID.SHA_384,
+      ).toJSON(),
     };
     const revisionHash = MajikSignatureEnvelopeV2.hashFileVersionEntry(
       revision,
@@ -56,9 +67,13 @@ describe("MajikSignatureEnvelopeV2", () => {
     );
     expect(chainHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_256);
 
-    const signature = await MajikSignatureRecordV2.sign("configurable seal", key, {
-      hashAlgorithm: HASH_ALGORITHM_ID.SHA_384,
-    });
+    const signature = await MajikSignatureRecordV2.sign(
+      "configurable seal",
+      key,
+      {
+        hashAlgorithm: HASH_ALGORITHM_ID.SHA_384,
+      },
+    );
     const sealed = MajikSignatureEnvelopeV2.empty()
       .withSignature(signature)
       .withSeal(key.fingerprint, STAMP, HASH_ALGORITHM_ID.SHA_512);
@@ -68,9 +83,13 @@ describe("MajikSignatureEnvelopeV2", () => {
 
   it("derives the envelope alg set from all contained signatures", async () => {
     const hybrid = await MajikSignatureRecordV2.sign("hybrid signer", key);
-    const pqOnly = await MajikSignatureRecordV2.sign("pq-only signer", secondKey, {
-      algorithms: [KeyId.ML_DSA_87],
-    });
+    const pqOnly = await MajikSignatureRecordV2.sign(
+      "pq-only signer",
+      secondKey,
+      {
+        algorithms: [KeyId.ML_DSA_87],
+      },
+    );
 
     const envelope = MajikSignatureEnvelopeV2.empty()
       .withSignature(hybrid)
@@ -93,7 +112,9 @@ describe("MajikSignatureEnvelopeV2", () => {
       KeyId.ED25519,
       KeyId.ML_DSA_87,
     ]);
-    const issuer = await MajikSignatureRecordV2.sign(content, key, { policyHash });
+    const issuer = await MajikSignatureRecordV2.sign(content, key, {
+      policyHash,
+    });
     const envelope = unsigned.withSignature(issuer);
 
     expect(envelope.policy).toEqual({
@@ -104,14 +125,22 @@ describe("MajikSignatureEnvelopeV2", () => {
     });
     expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
 
-    const matchingSigner = await MajikSignatureRecordV2.sign(content, secondKey);
+    const matchingSigner = await MajikSignatureRecordV2.sign(
+      content,
+      secondKey,
+    );
     expect(() => envelope.withSignature(matchingSigner)).not.toThrow();
 
-    const differentProfile = await MajikSignatureRecordV2.sign(content, secondKey, {
-      algorithms: [KeyId.ML_DSA_87],
-    });
-    expect(() => envelope.withSignature(differentProfile))
-      .toThrow(/exact algorithm set/i);
+    const differentProfile = await MajikSignatureRecordV2.sign(
+      content,
+      secondKey,
+      {
+        algorithms: [KeyId.ML_DSA_87],
+      },
+    );
+    expect(() => envelope.withSignature(differentProfile)).toThrow(
+      /exact algorithm set/i,
+    );
 
     const roundTrip = MajikSignatureEnvelopeV2.fromCBOR(envelope.toCBOR());
     expect(roundTrip.policy).toEqual(envelope.policy);
@@ -122,8 +151,9 @@ describe("MajikSignatureEnvelopeV2", () => {
       ...tampered.policy!,
       algorithms: { mode: "open" },
     } as typeof tampered.policy;
-    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
-      .toThrow(/policy/i);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered)).toThrow(
+      /policy/i,
+    );
   });
 
   it("allows any configured algorithm subset and rejects algorithms outside the policy allowlist", async () => {
@@ -151,11 +181,13 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(() => envelope.withSignature(permitted)).not.toThrow();
     expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
 
-    expect(() => envelope.assertPolicyAllows(
-      secondKey.fingerprint,
-      [],
-      [KeyId.SLH_DSA_SHA2_128S],
-    )).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
+    expect(() =>
+      envelope.assertPolicyAllows(
+        secondKey.fingerprint,
+        [],
+        [KeyId.SLH_DSA_SHA2_128S],
+      ),
+    ).toThrow(/outside policy\.algorithms\.allowedAlgorithms/i);
   });
 
   it("rejects undeclared fields in a versioned policy and its nested rules", () => {
@@ -172,8 +204,9 @@ describe("MajikSignatureEnvelopeV2", () => {
       ...json,
       policy: { ...json.policy!, futureRule: { mode: "open" } },
     } as MultiSigEnvelopeV2JSON;
-    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownPolicy))
-      .toThrow(/policy contains unsupported field/i);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownPolicy)).toThrow(
+      /policy contains unsupported field/i,
+    );
 
     const unknownSignerRule = {
       ...json,
@@ -182,8 +215,9 @@ describe("MajikSignatureEnvelopeV2", () => {
         signers: { mode: "open", allowedSigners: [] },
       },
     } as unknown as MultiSigEnvelopeV2JSON;
-    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerRule))
-      .toThrow(/policy\.signers contains unsupported field/i);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerRule)).toThrow(
+      /policy\.signers contains unsupported field/i,
+    );
 
     const allowed = MajikSignatureEnvelopeV2.empty().withPolicy(
       {
@@ -197,7 +231,11 @@ describe("MajikSignatureEnvelopeV2", () => {
     );
     const allowedJSON = allowed.toJSON();
     const allowedPolicy = allowedJSON.policy;
-    if (!allowedPolicy || allowedPolicy.version !== 1 || allowedPolicy.signers.mode !== "allowlist") {
+    if (
+      !allowedPolicy ||
+      allowedPolicy.version !== 1 ||
+      allowedPolicy.signers.mode !== "allowlist"
+    ) {
       throw new Error("Test setup did not produce the expected signer policy");
     }
     const allowedSigner = allowedPolicy.signers.allowedSigners[0];
@@ -207,18 +245,23 @@ describe("MajikSignatureEnvelopeV2", () => {
         ...allowedPolicy,
         signers: {
           mode: "allowlist",
-          allowedSigners: [{
-            ...allowedSigner,
-            keys: [{
-              ...allowedSigner.keys[0],
-              futureKeyField: true,
-            }],
-          }],
+          allowedSigners: [
+            {
+              ...allowedSigner,
+              keys: [
+                {
+                  ...allowedSigner.keys[0],
+                  futureKeyField: true,
+                },
+              ],
+            },
+          ],
         },
       },
     } as unknown as MultiSigEnvelopeV2JSON;
-    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerKey))
-      .toThrow(/allowedSigners\[\]\.keys\[\] contains unsupported field/i);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownSignerKey)).toThrow(
+      /allowedSigners\[\]\.keys\[\] contains unsupported field/i,
+    );
   });
 
   it("rejects a unified signer policy that omits its recorded issuer", () => {
@@ -242,12 +285,16 @@ describe("MajikSignatureEnvelopeV2", () => {
     };
     expect(tampered.policy?.issuerSignerId).toBe(key.fingerprint);
     expect(tampered.policy?.signers.mode).toBe("allowlist");
-    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered))
-      .toThrow(/policy signer allowlist must include its issuer/i);
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(tampered)).toThrow(
+      /policy signer allowlist must include its issuer/i,
+    );
   });
 
   it("seals the complete signer records and content hashes using MajikHash", async () => {
-    const signature = await MajikSignatureRecordV2.sign("content covered by seal", key);
+    const signature = await MajikSignatureRecordV2.sign(
+      "content covered by seal",
+      key,
+    );
     const secondSignature = await MajikSignatureRecordV2.sign(
       "content covered by seal",
       secondKey,
@@ -269,14 +316,16 @@ describe("MajikSignatureEnvelopeV2", () => {
 
     const changedSealer = sealed.toJSON();
     changedSealer.seal!.sealedBy = secondKey.fingerprint;
-    const parsedChangedSealer = MajikSignatureEnvelopeV2.fromJSON(changedSealer);
+    const parsedChangedSealer =
+      MajikSignatureEnvelopeV2.fromJSON(changedSealer);
     expect(parsedChangedSealer.verifySeal().valid).toBe(false);
   });
 
   it("retains the original V2 allowlist seal preimage through policy-v0 normalization", async () => {
     const content = "legacy v2 allowlist seal compatibility";
     const allowedSigners = [expectedSigner(key)];
-    const allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(allowedSigners);
+    const allowlistHash =
+      MajikSignatureEnvelopeV2.hashAllowlist(allowedSigners);
     const signature = await MajikSignatureRecordV2.sign(content, key, {
       allowlistHash,
     });
@@ -332,14 +381,20 @@ describe("MajikSignatureEnvelopeV2", () => {
       .withFileVersion(second);
 
     expect(envelope.fileVersions[0].contentHash).toBeInstanceOf(MajikHash);
-    expect(envelope.fileVersions[1].previousVersionHash).toBeInstanceOf(MajikHash);
+    expect(envelope.fileVersions[1].previousVersionHash).toBeInstanceOf(
+      MajikHash,
+    );
     expect(envelope.verifyVersionChainIntegrity().valid).toBe(true);
   });
 
   it("round-trips hashes as hex JSON and native CBOR byte strings", async () => {
-    const signature = await MajikSignatureRecordV2.sign("CBOR envelope content", key, {
-      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
-    });
+    const signature = await MajikSignatureRecordV2.sign(
+      "CBOR envelope content",
+      key,
+      {
+        hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+      },
+    );
     const sealed = MajikSignatureEnvelopeV2.empty()
       .withSignature(signature)
       .withSeal(key.fingerprint, STAMP);
@@ -382,9 +437,13 @@ describe("MajikSignatureEnvelopeV2", () => {
   });
 
   it("emits and reads the v2 MJKSIG container while retaining v1-container migration", async () => {
-    const signature = await MajikSignatureRecordV2.sign("MJKSIG v2 container", key, {
-      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
-    });
+    const signature = await MajikSignatureRecordV2.sign(
+      "MJKSIG v2 container",
+      key,
+      {
+        hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+      },
+    );
     const envelope = MajikSignatureEnvelopeV2.empty()
       .withSignature(signature)
       .withSeal(key.fingerprint, STAMP);
@@ -393,12 +452,19 @@ describe("MajikSignatureEnvelopeV2", () => {
     expect(bytes[6]).toBe(2);
     const parsed = await MajikSignatureEnvelopeV2.fromMJKSIG(bytes);
     expect(parsed.verifySeal().valid).toBe(true);
-    expect(parsed.signatures[0].contentHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
+    expect(parsed.signatures[0].contentHash.alg).toBe(
+      HASH_ALGORITHM_ID.SHA3_512,
+    );
 
-    const blobParsed = await MajikSignatureEnvelopeV2.fromMJKSIG(envelope.toMJKSIG());
+    const blobParsed = await MajikSignatureEnvelopeV2.fromMJKSIG(
+      envelope.toMJKSIG(),
+    );
     expect(blobParsed.verifySeal().valid).toBe(true);
 
-    const legacy = await MajikSignature.v1.sign("legacy MJKSIG CBOR schema", key);
+    const legacy = await MajikSignature.v1.sign(
+      "legacy MJKSIG CBOR schema",
+      key,
+    );
     const legacyEnvelope = MajikSignatureEnvelope.empty()
       .withSignature(legacy.toJSON())
       .withSeal(key.fingerprint, STAMP);
@@ -431,9 +497,11 @@ describe("MajikSignatureEnvelopeV2", () => {
 
     const anchored = sealed.withChainAnchor(anchor);
     expect(anchored.chainAnchors[0].digest).toBeInstanceOf(MajikHash);
-    expect(() => sealed.withChainAnchor({
-      ...anchor,
-      digest: MajikHash.digest("not the seal"),
-    })).toThrow(/does not match/i);
+    expect(() =>
+      sealed.withChainAnchor({
+        ...anchor,
+        digest: MajikHash.digest("not the seal"),
+      }),
+    ).toThrow(/does not match/i);
   });
 });

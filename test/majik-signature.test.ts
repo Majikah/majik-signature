@@ -8,12 +8,15 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { MajikChainAnchor } from "../src/anchor/types";
 import { getTestKey } from "./helpers/crypto";
-import { MajikSignatureEnvelope } from "../src/core/envelope";
-import { MajikSignatureMap } from "../src/core/mjksmap";
-import type { MajikTimestamp } from "../src/core/types";
+
 import { MajikSignatureEmbed } from "../src/core/embed/majik-embed";
 import { MJKSIG_VERSION } from "../src/core/constants";
 import { bytesToBase64 } from "../src/core/hash";
+import {
+  MajikSignatureEnvelope,
+  MajikSignatureMap,
+  MajikTimestamp,
+} from "../src/protocol/v1/index.js";
 
 const __currentDir = dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = join(__currentDir, "fixtures");
