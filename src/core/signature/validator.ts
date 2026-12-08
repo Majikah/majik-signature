@@ -80,7 +80,7 @@ export class SignatureValidator {
     const bytes = toBytes(value, field, true);
     if (!isValidLength(bytes.byteLength, handler.sizes.publicKey)) {
       throw new MajikSignatureKeyError(
-        `${field} for ${handler.keyId} must be ${describeLength(handler.sizes.publicKey)}; received ${bytes.byteLength} bytes`,
+        `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.publicKey)}; received ${bytes.byteLength} bytes`,
       );
     }
     return bytes;
@@ -92,7 +92,7 @@ export class SignatureValidator {
     const bytes = toBytes(value, field, true);
     if (!isValidLength(bytes.byteLength, handler.sizes.privateKey)) {
       throw new MajikSignatureKeyError(
-        `${field} for ${handler.keyId} must be ${describeLength(handler.sizes.privateKey)}; received ${bytes.byteLength} bytes`,
+        `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.privateKey)}; received ${bytes.byteLength} bytes`,
       );
     }
     return bytes;
@@ -104,7 +104,7 @@ export class SignatureValidator {
     const bytes = toBytes(value, field, false);
     if (!isValidLength(bytes.byteLength, handler.sizes.signature)) {
       throw new MajikSignatureValidationError(
-        `${field} for ${handler.keyId} must be ${describeLength(handler.sizes.signature)}; received ${bytes.byteLength} bytes`,
+        `${field} for ${handler.keyId} must be ${typeof value === "string" ? "canonical Base64 encoding of " : ""}${describeLength(handler.sizes.signature)}; received ${bytes.byteLength} bytes`,
         field,
       );
     }
