@@ -37,7 +37,23 @@ describe("MajikSignature v2", () => {
     expect(modern).toBeInstanceOf(MajikSignatureRecordV2);
     expect((await MajikSignature.verify(content, modern, MajikSignature.expectedSignerFromKey(key))).valid).toBe(true);
 
-    const legacy = await MajikSignature.v1.sign(content, key);
+    const objectStyle = await MajikSignature.v2.sign({
+      content,
+      key,
+      options: { algorithms: [KeyId.ML_DSA_87] },
+    });
+    expect(objectStyle.algorithms).toEqual([KeyId.ML_DSA_87]);
+    const objectStyleVerification = await MajikSignature.v2.verify({
+      content,
+      signature: objectStyle,
+      signer: MajikSignature.v2.expectedSignerFromKey({
+        key,
+        algorithms: [KeyId.ML_DSA_87],
+      }),
+    });
+    expect(objectStyleVerification.valid).toBe(true);
+
+    const legacy = await MajikSignature.v1.sign({ content, key });
     const legacyResult = MajikSignature.verify(
       content,
       legacy,
@@ -120,6 +136,39 @@ describe("MajikSignature v2", () => {
       { requiredAlgorithms: [KeyId.ED25519, KeyId.ML_DSA_87] },
     );
     expect(policyMismatch.valid).toBe(false);
+  });
+
+  it("round-trips compact v2 records only after resolving trusted public keys", async () => {
+    const content = new TextEncoder().encode("compact v2 signature");
+    const signature = await MajikSignatureRecordV2.sign(content, key, {
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_384,
+    });
+    const compact = signature.toCompact();
+
+    expect(compact.v).toBe(2);
+    expect("keys" in compact).toBe(false);
+    expect(compact.signatures.map((entry) => entry.alg)).toEqual(signature.algorithms);
+
+    const hydrated = MajikSignatureRecordV2.fromCompact(compact, expectedSigner(key));
+    expect(hydrated.toJSON()).toEqual(signature.toJSON());
+    expect((await MajikSignatureRecordV2.verify(
+      content,
+      hydrated,
+      expectedSigner(key),
+    )).valid).toBe(true);
+
+    const facadeHydrated = MajikSignature.fromCompact(compact, expectedSigner(key));
+    expect(facadeHydrated).toBeInstanceOf(MajikSignatureRecordV2);
+    expect((await MajikSignature.verifyCompact(
+      content,
+      compact,
+      expectedSigner(key),
+    )).valid).toBe(true);
+
+    const deserialized = MajikSignatureRecordV2.deserialize(signature.serialize());
+    expect(deserialized.toJSON()).toEqual(signature.toJSON());
+    expect(deserialized.isValid()).toBe(true);
+    expect(deserialized.isExpired(new Date("2026-12-08T00:00:00.000Z"))).toBe(false);
   });
 
   it("rejects changed content and mismatched trusted public keys", async () => {
