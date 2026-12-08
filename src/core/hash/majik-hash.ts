@@ -12,6 +12,7 @@ import {
   type HashAlgorithmInfo,
 } from "./registry.js";
 import { HashValidator } from "./validator.js";
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 
 export { HASH_ALGORITHM_ID, HASH_HANDLER_REGISTRY } from "./registry.js";
 export type { HashAlgorithmId, HashAlgorithmInfo } from "./registry.js";
@@ -38,8 +39,7 @@ export interface MajikHashCBOR {
 export type HashEntry = MajikHashJSON;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" &&
-    !Array.isArray(value) && !(value instanceof Uint8Array);
+  return isPlainDataRecord(value);
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -70,13 +70,13 @@ export interface MajikHashWriter {
  * available only as an explicit compatibility/export representation.
  */
 export class MajikHash {
-  private readonly _alg: HashAlgorithmId;
-  private readonly _bytes: Uint8Array;
+  readonly #alg: HashAlgorithmId;
+  readonly #bytes: Uint8Array;
 
   private constructor(alg: HashAlgorithmId, bytes: Uint8Array) {
     HashValidator.validateBytes(bytes, alg);
-    this._alg = alg;
-    this._bytes = Uint8Array.from(bytes);
+    this.#alg = alg;
+    this.#bytes = Uint8Array.from(bytes);
     Object.freeze(this);
   }
 
@@ -91,17 +91,17 @@ export class MajikHash {
 
   /** Algorithm ID for this digest. */
   get alg(): HashAlgorithmId {
-    return this._alg;
+    return this.#alg;
   }
 
   /** Descriptive algorithm name, such as SHA-256 or SHA3-512. */
   get algorithm(): string {
-    return resolveHashAlgorithm(this._alg).name;
+    return resolveHashAlgorithm(this.#alg).name;
   }
 
   /** Digest length in bytes. */
   get byteLength(): number {
-    return this._bytes.byteLength;
+    return this.#bytes.byteLength;
   }
 
   /** Canonical lowercase hexadecimal digest. */
@@ -111,17 +111,17 @@ export class MajikHash {
 
   /** Return a defensive copy of the raw digest bytes. */
   toBytes(): Uint8Array {
-    return Uint8Array.from(this._bytes);
+    return Uint8Array.from(this.#bytes);
   }
 
   /** Canonical lowercase hexadecimal encoding, without a 0x prefix. */
   toHex(): string {
-    return bytesToHex(this._bytes);
+    return bytesToHex(this.#bytes);
   }
 
   /** Explicit Base64 encoding for legacy/API interoperability. */
   toBase64(): string {
-    return bytesToBase64(this._bytes);
+    return bytesToBase64(this.#bytes);
   }
 
   /** Canonical JSON representation. */
@@ -131,25 +131,25 @@ export class MajikHash {
 
   /** Canonical JSON representation using lowercase hexadecimal. */
   toJSONHex(): MajikHashJSON {
-    return { alg: this._alg, hash: this.toHex() };
+    return { alg: this.#alg, hash: this.toHex() };
   }
 
   /** Explicit non-canonical Base64 JSON representation. */
   toJSONBase64(): MajikHashBase64JSON {
-    return { alg: this._alg, hash: this.toBase64() };
+    return { alg: this.#alg, hash: this.toBase64() };
   }
 
   /** CBOR-ready representation; hash is a native byte string, never text. */
   toCBOR(): MajikHashCBOR {
-    return { alg: this._alg, hash: this.toBytes() };
+    return { alg: this.#alg, hash: this.toBytes() };
   }
 
   /** Compare algorithm and digest bytes without exposing internal storage. */
   equals(other: unknown): boolean {
-    if (!(other instanceof MajikHash) || this._alg !== other._alg) return false;
+    if (!(other instanceof MajikHash) || this.#alg !== other._alg) return false;
     let difference = 0;
-    for (let index = 0; index < this._bytes.length; index++) {
-      difference |= this._bytes[index] ^ other._bytes[index];
+    for (let index = 0; index < this.#bytes.length; index++) {
+      difference |= this.#bytes[index] ^ other._bytes[index];
     }
     return difference === 0;
   }
