@@ -346,6 +346,7 @@ type InternalChainAnchor = {
   status: "pending" | "confirmed" | "finalized" | "failed";
 };
 
+/** Result of recomputing a V2 envelope seal; does not verify the individual signer signatures. */
 export interface SealVerificationV2 {
   valid: boolean;
   sealedBy?: MajikKeyFingerprint;
