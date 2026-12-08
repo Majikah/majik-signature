@@ -26,6 +26,7 @@ export class PdfHandler implements FormatHandler {
   readonly name = "PDF";
   readonly supportedMimeTypes = ["application/pdf"] as const;
 
+  /** Detect PDF content using its MIME hint or the %PDF file signature. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType === "application/pdf") return true;
     return (
@@ -38,6 +39,7 @@ export class PdfHandler implements FormatHandler {
   }
 
   /** Pure append (callers strip first) — same reasoning as TextHandler.embed. */
+  /** Append a length-delimited Majik signature trailer after the PDF bytes. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const sigBytes = new TextEncoder().encode(signatureJson);
     const lenBytes = new Uint8Array(4);
@@ -45,15 +47,18 @@ export class PdfHandler implements FormatHandler {
     return concatBytes(bytes, MAGIC, sigBytes, lenBytes);
   }
 
+  /** Extract and strictly decode the trailing Majik signature payload, if present. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     return this.split(bytes)?.payload ?? null;
   }
 
+  /** Return the PDF bytes preceding a recognized Majik signature trailer. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     return this.split(bytes)?.original ?? bytes;
   }
 
   /** Single tail-anchored parser shared by extract() and strip(). */
+  /** Parse the trailer into its decoded payload and original PDF byte sequence. */
   split(bytes: Uint8Array): { payload: string; original: Uint8Array } | null {
     if (bytes.length < MAGIC.length + 1 + 4) return null;
 
@@ -79,6 +84,7 @@ export class PdfHandler implements FormatHandler {
     return { payload, original: bytes.slice(0, magicStart) };
   }
 
+  /** Explain why a possible Majik trailer is malformed; return null when no trailer is found. */
   diagnose(bytes: Uint8Array): string | null {
     if (this.split(bytes)) return null;
     if (!includesBytes(bytes, MAGIC)) return null;

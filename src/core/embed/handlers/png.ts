@@ -31,12 +31,14 @@ export class PngHandler implements FormatHandler {
   readonly name = "PNG";
   readonly supportedMimeTypes = ["image/png"] as const;
 
+  /** Detect PNG content from its MIME hint or eight-byte PNG signature. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType === "image/png") return true;
     if (bytes.length < 8) return false;
     return PNG_SIGNATURE.every((b, i) => bytes[i] === b);
   }
 
+  /** Embed signature JSON as a Majik-owned iTXt chunk before the PNG IEND chunk. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const clean = await this.strip(bytes);
     const chunks = this._parseChunks(clean);
@@ -57,6 +59,7 @@ export class PngHandler implements FormatHandler {
     return concatBytes(...parts);
   }
 
+  /** Extract the Majik-owned iTXt payload from a PNG, or return null when absent. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     try {
@@ -73,6 +76,7 @@ export class PngHandler implements FormatHandler {
     }
   }
 
+  /** Remove Majik-owned iTXt metadata while retaining other PNG chunks. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     try {
@@ -90,6 +94,7 @@ export class PngHandler implements FormatHandler {
 
   // ─── Chunk Parsing ──────────────────────────────────────────────────────────
 
+  /** Parse PNG chunks and retain their original serialized byte ranges. */
   private _parseChunks(
     bytes: Uint8Array,
   ): Array<{ type: string; data: Uint8Array; raw: Uint8Array }> {
@@ -112,6 +117,7 @@ export class PngHandler implements FormatHandler {
     return chunks;
   }
 
+  /** Serialize a PNG chunk with its length, type, data, and CRC-32 checksum. */
   private _buildChunk(type: string, data: Uint8Array): Uint8Array {
     const typeBytes = textEncode(type);
     const lengthBytes = writeUint32BE(data.length);
@@ -120,6 +126,7 @@ export class PngHandler implements FormatHandler {
     return concatBytes(lengthBytes, typeBytes, data, crcBytes);
   }
 
+  /** Encode an uncompressed iTXt payload for the supplied keyword and UTF-8 text. */
   private _buildITxtData(keyword: string, text: string): Uint8Array {
     // keyword\0 + compression_flag(0) + compression_method(0) + lang\0 + translated_keyword\0 + text
     return concatBytes(
@@ -131,6 +138,7 @@ export class PngHandler implements FormatHandler {
     );
   }
 
+  /** Decode a PNG iTXt chunk and return its keyword/text pair when valid. */
   private _readITxtData(
     data: Uint8Array,
   ): { keyword: string; text: string } | null {

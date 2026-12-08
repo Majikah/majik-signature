@@ -67,6 +67,10 @@ const MAX_SIGNATURE_ENTRY_BYTES = 8 * 1024 * 1024;
 /** Maximum aggregate uncompressed ZIP size accepted by the Office/ODF handler. */
 export const MAX_UNZIPPED_BYTES = 512 * 1024 * 1024;
 
+/**
+ * Decompress an Office/ODF ZIP package with the handler's per-entry and total
+ * output limits. Returns the extracted package files keyed by archive path.
+ */
 function unzipBounded(bytes: Uint8Array): Record<string, Uint8Array> {
   let total = 0;
 
@@ -90,6 +94,7 @@ export class OfficeHandler implements FormatHandler {
   readonly supportedMimeTypes =
     OFFICE_MIME_TYPES as unknown as readonly string[];
 
+  /** Detect supported OOXML/ODF packages using MIME hints and package contents. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     /*
      * MIME type is authoritative only for known Office/ODF MIME types.
@@ -155,6 +160,7 @@ export class OfficeHandler implements FormatHandler {
     }
   }
 
+  /** Embed signature JSON in the package's designated custom metadata entry. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     try {
       const files = unzipBounded(bytes);
@@ -169,6 +175,7 @@ export class OfficeHandler implements FormatHandler {
     }
   }
 
+  /** Extract the Majik metadata entry from a supported Office/ODF package. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) {
       return null;
@@ -191,6 +198,7 @@ export class OfficeHandler implements FormatHandler {
     }
   }
 
+  /** Remove the Majik-owned metadata entry and rebuild the package without unrelated entries. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) {
       return bytes;
@@ -213,6 +221,7 @@ export class OfficeHandler implements FormatHandler {
     }
   }
 
+  /** Check the ZIP local-file-header magic used by OOXML and ODF containers. */
   private _isZip(bytes: Uint8Array): boolean {
     return (
       bytes.length >= 4 &&

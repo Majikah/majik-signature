@@ -64,6 +64,7 @@ const TEXT_MIME_TYPES = [
   "application/toml",
 ];
 
+/** Check whether a byte is part of the Base64 alphabet or padding. */
 function isBase64Byte(b: number): boolean {
   return (
     (b >= 0x41 && b <= 0x5a) || // A-Z
@@ -80,6 +81,7 @@ export class TextHandler implements FormatHandler {
   readonly name = "Text/Markup/Source";
   readonly supportedMimeTypes = TEXT_MIME_TYPES as unknown as readonly string[];
 
+  /** Detect supported text formats from an explicit MIME type; octet-stream is not inferred as text. */
   canHandle(bytes: Uint8Array, mimeType?: string): boolean {
     if (mimeType && TEXT_MIME_TYPES.includes(mimeType)) return true;
     if (!mimeType || mimeType === "application/octet-stream") return false;
@@ -93,16 +95,19 @@ export class TextHandler implements FormatHandler {
    * again here would silently drop a second well-formed block that is part of
    * the content the signature was computed over.
    */
+  /** Append a marker-delimited Base64 representation of the signature JSON. */
   async embed(bytes: Uint8Array, signatureJson: string): Promise<Uint8Array> {
     const encoded = btoa(signatureJson);
     const block = `\n\n${BEGIN_MARKER}\n${encoded}\n${END_MARKER}\n`;
     return concatBytes(bytes, textEncode(block));
   }
 
+  /** Extract and decode a valid trailing Majik signature block, or return null. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     return this.split(bytes)?.payload ?? null;
   }
 
+  /** Remove a recognized trailing Majik block without changing preceding text bytes. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     return this.split(bytes)?.original ?? bytes;
   }
@@ -111,6 +116,7 @@ export class TextHandler implements FormatHandler {
    * The single parser. Returns the signature payload and the bytes before the
    * block, or null when the file does not END with a well-formed block.
    */
+  /** Parse the trailing marker block and return its Base64 payload and original bytes. */
   split(bytes: Uint8Array): { payload: string; original: Uint8Array } | null {
     // 1. The file must end with "\n<END marker>\n" — nothing may follow.
     const tailStart = bytes.length - TAIL_BYTES.length;
@@ -146,6 +152,7 @@ export class TextHandler implements FormatHandler {
    * Human-readable reason when a marker is present but no well-formed
    * tail-anchored block exists (e.g. content appended after the signature).
    */
+  /** Return a diagnostic for a malformed possible trailing block, or null when none is present. */
   diagnose(bytes: Uint8Array): string | null {
     if (this.split(bytes)) return null;
     if (
