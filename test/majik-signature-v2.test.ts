@@ -30,6 +30,44 @@ describe("MajikSignature v2", () => {
     key = await getTestKey();
   }, 120000);
 
+  it("uses the v2 facade by default and dispatches legacy v1 records explicitly", async () => {
+    const content = new TextEncoder().encode("facade protocol dispatch");
+    const modern = await MajikSignature.sign(content, key);
+    expect(modern).toBeInstanceOf(MajikSignatureV2);
+    expect((await MajikSignature.verify(content, modern, MajikSignature.expectedSignerFromKey(key))).valid).toBe(true);
+
+    const legacy = await MajikSignature.v1.sign(content, key);
+    const legacyResult = MajikSignature.verify(
+      content,
+      legacy,
+      MajikSignature.v1.publicKeysFromMajikKey(key),
+    );
+    expect(legacyResult.valid).toBe(true);
+    expect(MajikSignature.fromJSON(legacy.toJSON())).toBeInstanceOf(MajikSignature.v1);
+
+    const tampered = modern.toJSON();
+    tampered.contentHash.hash = MajikHash.digest("not the original content").toHex();
+    const tamperedResult = await MajikSignature.verify(
+      content,
+      tampered,
+      MajikSignature.expectedSignerFromKey(key),
+    );
+    expect(tamperedResult.valid).toBe(false);
+    expect(MajikSignature.v2.Signature).toBe(MajikSignatureV2);
+  });
+
+  it("rejects an unsupported declared schema instead of downgrading to v1", async () => {
+    const content = new TextEncoder().encode("unknown schema dispatch");
+    const signature = await MajikSignature.sign(content, key);
+    const unsupported = { ...signature.toJSON(), version: 3 };
+    expect(() => MajikSignature.fromJSON(unsupported)).toThrow(/unsupported signature schema version/i);
+    expect(() => MajikSignature.verify(
+      content,
+      unsupported as never,
+      MajikSignature.expectedSignerFromKey(key),
+    )).toThrow(/unsupported signature schema version/i);
+  });
+
   it("creates and verifies the default hybrid profile with an agile content hash", async () => {
     const content = new TextEncoder().encode("Majik Signature v2 hash agility");
     const signature = await MajikSignatureV2.sign(content, key, {
@@ -131,7 +169,7 @@ describe("MajikSignature v2", () => {
 
   it("migrates v1 records into v2 JSON without re-signing or changing v1 payload semantics", async () => {
     const content = new TextEncoder().encode("legacy signature migration");
-    const legacy = await MajikSignature.sign(content, key);
+    const legacy = await MajikSignature.v1.sign(content, key);
     const migrated = MajikSignatureV2.fromLegacyJSON(legacy.toJSON());
 
     expect(migrated.version).toBe(2);

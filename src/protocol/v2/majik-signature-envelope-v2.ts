@@ -363,9 +363,14 @@ export class MajikSignatureEnvelopeV2 {
   }
 
   get computedAllowlistHash(): MajikHash | undefined {
-    return this.#allowlist
-      ? MajikSignatureEnvelopeV2.hashAllowlist(this.#allowlist)
-      : undefined;
+    if (!this.#allowlist) return undefined;
+    const existingAlgorithm = this.#signatures
+      .map((signature) => signature.toJSON().allowlistHash?.alg)
+      .find((algorithm): algorithm is HashAlgorithmId => algorithm !== undefined);
+    return MajikSignatureEnvelopeV2.hashAllowlist(
+      this.#allowlist,
+      existingAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
+    );
   }
 
   static empty(): MajikSignatureEnvelopeV2 {

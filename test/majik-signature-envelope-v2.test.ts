@@ -32,6 +32,40 @@ describe("MajikSignatureEnvelopeV2", () => {
     [key, secondKey] = await Promise.all([getTestKey(), getTestKey()]);
   }, 120000);
 
+  it("uses caller-selected hash algorithms for allowlist, revision, and seal commitments", async () => {
+    const allowlist = MajikSignatureEnvelopeV2.hashAllowlist(
+      [expectedSigner(key)],
+      HASH_ALGORITHM_ID.SHA_384,
+    );
+    expect(allowlist.alg).toBe(HASH_ALGORITHM_ID.SHA_384);
+
+    const revision = {
+      hashVersion: 2 as const,
+      version: 1,
+      timestamp: STAMP,
+      contentHash: MajikHash.digest("revision bytes", HASH_ALGORITHM_ID.SHA_384).toJSON(),
+    };
+    const revisionHash = MajikSignatureEnvelopeV2.hashFileVersionEntry(
+      revision,
+      HASH_ALGORITHM_ID.SHA_512,
+    );
+    expect(revisionHash.alg).toBe(HASH_ALGORITHM_ID.SHA_512);
+    const chainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(
+      [revision],
+      HASH_ALGORITHM_ID.SHA3_256,
+    );
+    expect(chainHash.alg).toBe(HASH_ALGORITHM_ID.SHA3_256);
+
+    const signature = await MajikSignatureV2.sign("configurable seal", key, {
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA_384,
+    });
+    const sealed = MajikSignatureEnvelopeV2.empty()
+      .withSignature(signature)
+      .withSeal(key.fingerprint, STAMP, HASH_ALGORITHM_ID.SHA_512);
+    expect(sealed.seal?.hash.alg).toBe(HASH_ALGORITHM_ID.SHA_512);
+    expect(sealed.verifySeal().valid).toBe(true);
+  });
+
   it("derives the envelope alg set from all contained signatures", async () => {
     const hybrid = await MajikSignatureV2.sign("hybrid signer", key);
     const pqOnly = await MajikSignatureV2.sign("pq-only signer", secondKey, {
@@ -146,7 +180,7 @@ describe("MajikSignatureEnvelopeV2", () => {
 
   it("retains legacy v1 seal verification and legacy revision links", async () => {
     const content = new TextEncoder().encode("legacy envelope content");
-    const legacySignature = await MajikSignature.sign(content, key);
+    const legacySignature = await MajikSignature.v1.sign(content, key);
     const legacyVersion = {
       version: 1,
       timestamp: STAMP,
@@ -185,7 +219,7 @@ describe("MajikSignatureEnvelopeV2", () => {
     const blobParsed = await MajikSignatureEnvelopeV2.fromMJKSIG(envelope.toMJKSIG());
     expect(blobParsed.verifySeal().valid).toBe(true);
 
-    const legacy = await MajikSignature.sign("legacy MJKSIG CBOR schema", key);
+    const legacy = await MajikSignature.v1.sign("legacy MJKSIG CBOR schema", key);
     const legacyEnvelope = MajikSignatureEnvelope.empty()
       .withSignature(legacy.toJSON())
       .withSeal(key.fingerprint, STAMP);

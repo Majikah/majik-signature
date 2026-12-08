@@ -124,9 +124,9 @@ describe("MajikSignature v2 TSA", () => {
   });
 
   it("migrates a legacy v1 TSA token and verifies its original canonical bytes", async () => {
-    const legacy = await MajikSignature.sign("legacy TSA content", subjectKey);
+    const legacy = await MajikSignature.v1.sign("legacy TSA content", subjectKey);
     const request = legacy.buildTSARequestPayload("signature");
-    const token = await MajikSignature.signTSA(
+    const token = await MajikSignature.v1.signTSA(
       request,
       tsaKey,
       { id: TSA_ID, signerFingerprint: tsaKey.fingerprint },

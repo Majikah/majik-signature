@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 
 import { getTestKey } from "./helpers/crypto";
-import { MajikSignature } from "../src/majik-signature";
+import { MajikSignatureV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1";
 import { MajikSignatureEnvelope } from "../src/core/envelope";
 import { encodeCBOR, decodeCBOR } from "../src/core/cbor";
 import {

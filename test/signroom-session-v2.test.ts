@@ -21,6 +21,13 @@ function context(sessionId: string, challengeId: string, policy: string) {
 }
 
 describe("SignRoom v2 session-bound file workflows", () => {
+  it("supports caller-selected hash algorithms for session context commitments", () => {
+    const value = context("session-hash-agility", "challenge-hash-agility", "policy-hash-agility");
+    const hash = buildSessionContextHashV2(value, HASH_ALGORITHM_ID.SHA3_512);
+    expect(hash.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
+    expect(hash).toBeInstanceOf(MajikHash);
+  });
+
   let issuerKey: MajikKey;
   let participantKey: MajikKey;
   let tsaKey: MajikKey;

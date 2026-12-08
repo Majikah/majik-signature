@@ -39,11 +39,10 @@ import {
 import { encodeCBOR, decodeCBOR } from "../../core/cbor/index.js";
 import { MajikSignatureValidator } from "../../core/validator.js";
 import { MAX_TSA_SIGNATURE_NESTING } from "../../core/constants.js";
-import type { MajikSignatureJSON, MajikTSAPayload, TSADigestScope } from "../v1/types.js";
+import type { MajikSignatureJSON, MajikTimestamp, MajikTSAPayload, TSADigestScope } from "../v1/types.js";
 import type {
   ExpectedSignerV2,
-  MajikSignatureV2JSON,
-  MajikTimestampV2,
+  MajikSignatureV2JSON,  MajikTimestampV2,
   MajikTSARequestV2,
   MajikTSAPayloadV2,
   TSAVerificationResultV2,
@@ -601,8 +600,9 @@ export class MajikSignatureV2 {
   }
 
   /**
-   * Return a new signature value with a verified v2 TSA token attached.
-   * The original signature value is never mutated.
+   * Return a new signature value with a verified TSA token attached.
+   * V2 tokens are supported; migrated V1 tokens are limited to their original
+   * SHA-256 content-scope semantics. The original value is never mutated.
    */
   async withTSA(
     timestamp: MajikTimestampV2,
@@ -612,8 +612,13 @@ export class MajikSignatureV2 {
       throw new TypeError("A TSA token is already attached to this signature");
     }
     const parsed = parseTimestampV2(timestamp);
-    if (parsed.payloadVersion !== 2) {
-      throw new TypeError("withTSA() only attaches newly issued v2 TSA tokens");
+    if (
+      parsed.payloadVersion === 1 &&
+      (parsed.payload.scope === "signature" || this.#contentHash.alg !== HASH_ALGORITHM_ID.SHA_256)
+    ) {
+      throw new TypeError(
+        "A migrated v1 TSA token can only attest SHA-256 content scope on a v2 signature",
+      );
     }
     const candidate = MajikSignatureV2.fromJSON({
       ...this.toJSON(),
@@ -1037,6 +1042,11 @@ export class MajikSignatureV2 {
   }
 
   /** Normalize a validated v1 record into the v2 schema without re-signing. */
+  /** Normalize a legacy v1 TSA token into the typed v2 runtime while retaining its original payload version. */
+  static fromLegacyTSA(input: MajikTimestamp): MajikTimestampV2 {
+    return legacyTimestampToV2(input);
+  }
+
   static fromLegacyJSON(input: MajikSignatureJSON, depth = 0): MajikSignatureV2 {
     MajikSignatureValidator.validateJSON(input);
     return MajikSignatureV2.fromJSON({

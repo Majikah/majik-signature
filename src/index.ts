@@ -18,6 +18,7 @@ export * as Experimental from "./experimental/index.js";
 export type * from "./core/types.js";
 export type * from "./protocol/v2/types.js";
 export { MajikSignatureV2 } from "./protocol/v2/majik-signature-v2.js";
+export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 export { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
 export type { SealVerificationV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
 export type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./protocol/v2/majik-signature-v2.js";

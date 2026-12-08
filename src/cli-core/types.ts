@@ -13,7 +13,7 @@ export type SignMode = "embedded" | "detached" | "map" | "cosign-map";
 /** Parsed inputs and policies for the CLI sign operation. */
 export interface SignCliOptions {
   /** Opt into algorithm-agile v2 output for supported single-file modes. */
-  schemaVersion?: 2;
+  schemaVersion?: 1 | 2;
   /** Registered Majik Key signature algorithm IDs; defaults to Ed25519 + ML-DSA-87. */
   algorithms?: string[];
   /** Namespaced hash algorithm ID; defaults to hash:sha-256. */
@@ -76,7 +76,7 @@ export interface SignCliOptions {
 /** Parsed inputs and verification requirements for the CLI verify operation. */
 export interface VerifyCliOptions {
   /** Opt into the v2 envelope/file verifier. */
-  schemaVersion?: 2;
+  schemaVersion?: 1 | 2;
   input: string;
 
   /**
@@ -116,6 +116,7 @@ export interface SealCliOptions {
   keyPath: string;
   output?: string;
   timestamp?: string;
+  hashAlgorithm?: import("../core/majik-hash.js").HashAlgorithmId;
   overwrite: boolean;
   json: boolean;
 }

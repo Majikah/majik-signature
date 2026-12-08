@@ -52,7 +52,7 @@ import type { MajikKey } from "@majikah/majik-key";
 // MajikSignatureJSON is also defined here locally (mirroring the canonical type)
 // rather than imported, for the same reason.
 
-/** Mirrors MajikSignatureJSON from the parent package — kept in sync manually. */
+/** Mirrors the legacy MajikSignatureV1 JSON record used by this experimental format. */
 export interface MajikSignatureJSON {
   version: 1;
   signerId: string;
@@ -72,7 +72,7 @@ export interface MajikSignerPublicKeys {
   mlDsaPublicKey: Uint8Array;
 }
 
-/** Minimal static surface of MajikSignature that MajikImageSignature needs. */
+/** Minimal static surface of the legacy V1 adapter required by image stamps. */
 export interface MajikSignatureStaticAdapter {
   signFile(
     file: Blob,

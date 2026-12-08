@@ -11,7 +11,7 @@ import type {
   ExpectedSignerV2,
   FileVersionV2Input,
   MultiSigEnvelopeV2JSON,
-} from "../../core/embed/types.js";
+} from "./types.js";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   resolveSignatureAlgorithms,
@@ -202,7 +202,7 @@ function buildVersionEntry(
           ? { createdBy: previous.createdBy }
           : {}),
         ...(previous.message !== undefined ? { message: previous.message } : {}),
-      })
+      }, contentHash.alg)
     : undefined;
 
   if (supplied) {
@@ -315,7 +315,7 @@ export class MajikSignatureEmbedV2 {
     let nextEnvelope = envelope;
     if (envelope.allowlist) {
       if (envelope.allowlistSignerId === key.fingerprint) {
-        allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(envelope.allowlist, hashAlgorithm);
+        allowlistHash = envelope.computedAllowlistHash;
       }
     } else if (envelope.signatures.length === 0 && options.expectedSigners?.length) {
       allowlistHash = MajikSignatureEnvelopeV2.hashAllowlist(options.expectedSigners, hashAlgorithm);

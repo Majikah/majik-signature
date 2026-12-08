@@ -102,7 +102,7 @@ import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { unzipSync } from "fflate";
 import { MajikKey, KeyId } from "@majikah/majik-key";
-import { MajikSignature } from "../src/majik-signature";
+import { MajikSignatureV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope";
 import { MajikSignatureEnvelopeV2 } from "../src/core/majik-signature-envelope-v2";
 import { HASH_ALGORITHM_ID } from "../src/core/majik-hash";
@@ -330,12 +330,19 @@ function assertCliResult(value: CliResult): void {
 
 async function runCliArgs(argv: string[]): Promise<void> {
   const program = createProgram("test");
+  const command = argv[0];
+  const compatibilityArgs =
+    (command === "sign" || command === "verify") &&
+    !argv.includes("--v1") &&
+    !argv.includes("--v2")
+      ? [...argv, "--v1"]
+      : argv;
 
   program.exitOverride();
 
   resetExitCode();
 
-  await program.parseAsync(["node", "mjksig", ...argv]);
+  await program.parseAsync(["node", "mjksig", ...compatibilityArgs]);
 }
 // ============================================================================
 // Suite setup
@@ -1639,7 +1646,20 @@ describe("Majik Signature CLI", () => {
       expect(signatures).toHaveLength(1);
     });
 
-    it("rejects v2 algorithm and hash flags when --v2 is omitted", async () => {
+    it("uses v2 signing by default without requiring --v2", async () => {
+      const keyPath = await writeKeyFile(keyA, "commander/default-v2-alice.json");
+      const input = await createFixtureFile("commander/default-v2.txt", "Default V2 signing");
+      const program = createProgram("test");
+      program.exitOverride();
+      resetExitCode();
+      await program.parseAsync(["node", "mjksig", "sign", input, "--key", keyPath]);
+      expect(process.exitCode).toBe(0);
+      const blob = new Blob([(await readBytes(input)) as BlobPart], { type: "text/plain" });
+      const extracted = await MajikSignature.extractEnvelopeV2(blob);
+      expect(extracted.envelope?.version).toBe(2);
+    });
+
+    it("rejects algorithm and hash flags only when legacy --v1 is explicit", async () => {
       const keyPath = await writeKeyFile(keyA, "commander/v2-usage-alice.json");
       const input = await createFixtureFile(
         "commander/v2-usage.txt",
@@ -1655,7 +1675,7 @@ describe("Majik Signature CLI", () => {
           "--algorithm",
           KeyId.ML_DSA_87,
         ]),
-        /require --v2/i,
+        /require the v2 protocol/i,
       );
       expect(process.exitCode).toBe(2);
       resetExitCode();

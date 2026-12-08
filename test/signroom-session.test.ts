@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MajikKey } from "@majikah/majik-key";
 
-import { MajikSignature } from "../src/majik-signature.js";
+import { MajikSignatureV1 as MajikSignature } from "../src/protocol/v1/majik-signature-v1.js";
 import { MajikSignatureEnvelope } from "../src/core/envelope.js";
 import { buildSessionContextHash } from "../src/core/session-context.js";
 import { bytesToBase64, hashContent } from "../src/core/hash.js";

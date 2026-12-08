@@ -770,7 +770,13 @@ console.log('Complete set supplied:', revisionResult.isCompleteSet);
 
 ---
 
-## API Reference
+## Legacy v1 API reference
+
+The detailed API section below describes the legacy v1 class surface retained
+for migration. In package 2.0.0, new integrations should use the root v2-default
+facade shown above, or explicitly import the `/v2` entry point. For exact
+method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
+
 
 ### Content Signing (bytes/strings)
 

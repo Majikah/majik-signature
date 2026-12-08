@@ -85,7 +85,7 @@ describe("MajikSignature v2 file workflows", () => {
       ["legacy embedded file migration"],
       { type: "text/plain" },
     );
-    const legacy = await MajikSignature.signFile(content, key, {
+    const legacy = await MajikSignature.v1.signFile(content, key, {
       contentType: "text/plain",
     });
 

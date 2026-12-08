@@ -201,8 +201,10 @@ the v2 TSA canonical payload.
 
 The session-aware file APIs have v2 counterparts:
 
-- `buildSessionContextHashV2()` returns a typed SHA-256 `MajikHash` under the
-  separate `majik-signature-session-context-v2:` domain.
+- `buildSessionContextHashV2(context, hashAlgorithm?)` returns a typed
+  `MajikHash` under the separate `majik-signature-session-context-v2:`
+  domain. SHA-256 is the default; callers may select another registered
+  algorithm, and the chosen algorithm is carried in the digest descriptor.
 - `MajikSignature.signSessionFileV2()` binds the session ID, one-time
   participant challenge, and immutable policy hash into each v2 signature.
   Each participant appends an explicit v2 FileVersion checkpoint, even when
@@ -223,40 +225,45 @@ The v2 session APIs are additive and use the v2 envelope, hash, and TSA models.
 
 ## Remaining migration boundaries
 
-The v2 hash, handler, signature, envelope, file, MJKSMAP, and TSA APIs are
-implemented additively alongside the v1 APIs. The existing v1 writers remain
-available but are marked deprecated; the current major-version migration has
-not yet switched all existing high-level methods to v2 by default.
+The stable 2.0.0 root API now writes v2 by default. The implementation is separated
+into `protocol/v1` and `protocol/v2`; the root `MajikSignature` facade routes
+new writes to v2, and readers dispatch only from an explicit schema marker.
+An unsupported version or failed v2 verification is never retried as v1.
+The v1 class remains available through `MajikSignature.v1`,
+`MajikSignatureV1`, and the `/v1` package subpath.
 
-The image-stamp DCT/pixel-row format still uses its v1 full signature record
-and its compact Ed25519-only DCT proof. It needs its own format revision and
-capacity/compatibility review before it can adopt a v2 full envelope without
-changing its on-image wire contract.
+The existing image-stamp DCT/pixel-row implementation has been moved intact
+under `src/experimental/stamp` and is exported only through
+`@majikah/majik-signature/experimental` and
+`@majikah/majik-signature/experimental/stamp`. Its experimental v1 on-image
+wire contract and compact Ed25519 DCT proof are intentionally unchanged; image
+stamps are explicitly outside the stable v2 protocol contract.
 
-The CLI now exposes opt-in `--v2` single-file embedded and detached signing,
-plus `verify --v2`. Signing accepts repeatable `--algorithm` values and an
-optional `--hash-algorithm`; v2 allowlists are built with the selected
-signature-key profile. CLI verification distinguishes caller-pinned signer
-keys from signatures checked only against embedded public keys.
-
-The CLI v2 path is intentionally limited to single-file embedded and detached
-modes. Folder signing, MJKSMAP creation/verification/cosign, v2 signing-order
-verification, and consuming v2 TSA tokens from the CLI remain to be migrated.
-The legacy folder/map/cosign workflows continue using the v1 SDK methods and
-v1 MJKSMAP model.
+The CLI now writes and verifies v2 by default. `--v1` explicitly selects the
+legacy v1 CLI path; `--v2` remains accepted as an explicit alias for the
+default. V2 CLI signing includes embedded and detached files, folder signing,
+MJKSMAP creation, map cosigning, algorithm selection, hash selection, and
+sealing. V2 verification includes file and map workflows, optional trusted-key
+pinning, and signing-order checks. A pre-issued TSA token can be attached to a
+single detached file only; the CLI rejects reuse of one digest-bound token
+across multiple files. Legacy v1 TSA and cosign behavior remains available with
+`--v1`.
 
 The legacy SignRoom/session methods remain v1 for compatibility, but
 v2-specific SignRoom signing and verification APIs are now implemented. CLI
 TSA-token ingestion, SignRoom orchestration outside this SDK, and any external
 session service integration still need v2 adoption and compatibility testing.
 
-The PR remains draft until those integration boundaries, the package
-major-version/API migration, and the relevant compatibility documentation are
-completed.
+The v2 package major-version transition and SDK compatibility guide are now
+part of this PR. External SignRoom service orchestration and integration tests
+remain an application-level adoption task, not an SDK protocol gap. The PR
+remains draft pending a fresh complete CI run and review.
 
 
 ## Validation status
 
-The current PR head was validated on Node 24. Type Check, Lint, all 799 tests
-(7 skipped across 26 test files), and Build passed. The successful workflow is
-[CI run 47865831918](https://github.com/Majikah/majik-signature/actions/runs/47865831918).
+The earlier additive implementation passed Node 24 CI, but that run predates
+the major-version facade, CLI default switch, versioned source layout, and
+experimental image-stamp relocation. A new CI run on the final PR head is
+required before merge; no validation result is carried forward from the older
+run.

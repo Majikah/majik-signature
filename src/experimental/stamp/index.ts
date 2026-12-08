@@ -1,15 +1,15 @@
 /**
- * core/stamp/index.ts
+ * experimental/stamp/index.ts
  *
  * Barrel for the stamp subsystem — dual-layer compression-resistant image signing.
  *
- * Primary API (used via MajikSignature.stampImage / verifyStamp / etc.):
- *   These are convenience wrappers on MajikSignature itself. Import this barrel
- *   only when you need the lower-level MajikImageSignature class directly, or
- *   when you need advanced primitives (pHash, DCT, Reed-Solomon, pixel row).
+ * Experimental API: this image format retains its existing v1 steganographic
+ * wire contract and is deliberately excluded from the stable v2 root API.
+ * Import this barrel only when you explicitly opt into the experimental image
+ * stamp implementation and its lower-level primitives.
  *
  * Folder structure (relative to majik-signature/src/):
- *   core/stamp/
+ *   experimental/stamp/
  *     index.ts                ← this file
  *     image-signature.ts      ← MajikImageSignature class
  *     core/
@@ -22,13 +22,12 @@
  *       pixel-row.ts
  *       image-utils.ts
  *
- * @example Direct use (advanced)
+ * @example Explicit opt-in
  * ```ts
- * import { MajikImageSignature } from '@majikah/majik-signature';
- * // or from the subpath:
- * import { MajikImageSignature } from '@majikah/majik-signature/stamp';
+ * import { MajikSignatureV1 } from '@majikah/majik-signature/v1';
+ * import { MajikImageSignature } from '@majikah/majik-signature/experimental/stamp';
  *
- * const { blob } = await MajikImageSignature.sign(imageBlob, key, MajikSignature);
+ * const { blob } = await MajikImageSignature.sign(imageBlob, key, MajikSignatureV1);
  * ```
  */
 
@@ -55,7 +54,7 @@ export type { ImageSignatureStub, ImageSignOptions } from "./core/types.js";
 // ── Advanced / testing primitives ─────────────────────────────────────────────
 //
 // These are intentionally not re-exported from the main majik-signature index.
-// Import from '@majikah/majik-signature/stamp' if you need them directly.
+// Import from '@majikah/majik-signature/experimental/stamp' if you need them directly.
 
 export { computePHash, hammingDistance, pHashMatches } from "./core/phash.js";
 

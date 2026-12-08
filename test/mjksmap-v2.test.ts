@@ -72,7 +72,7 @@ describe("MajikSignatureMapV2", () => {
 
   it("normalizes legacy MJKSMAP schema-v1 CBOR and v1 signatures into the v2 runtime", async () => {
     const bytes = new TextEncoder().encode("legacy map entry");
-    const legacySignature = await MajikSignature.sign(bytes, key);
+    const legacySignature = await MajikSignature.v1.sign(bytes, key);
     const legacyEnvelope = MajikSignatureEnvelope.empty()
       .withSignature(legacySignature.toJSON())
       .toJSON();

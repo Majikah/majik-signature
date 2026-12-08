@@ -38,6 +38,11 @@
       "types": "./dist/cli.d.ts",
       "import": "./dist/cli.js",
       "default": "./dist/cli.js"
+    },
+    "./experimental/stamp": {
+      "types": "./dist/experimental/stamp/index.d.ts",
+      "import": "./dist/experimental/stamp/index.js",
+      "default": "./dist/experimental/stamp/index.js"
     }
   },
   "bin": {

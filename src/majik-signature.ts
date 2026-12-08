@@ -11,6 +11,8 @@ import { MajikSignatureV1 } from "./protocol/v1/majik-signature-v1.js";
 import { MajikSignatureV2 } from "./protocol/v2/majik-signature-v2.js";
 import { MajikSignatureEnvelopeV2 } from "./protocol/v2/majik-signature-envelope-v2.js";
 import { MajikSignatureEmbedV2 } from "./protocol/v2/majik-embed-v2.js";
+import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap-v2.js";
+import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
@@ -51,11 +53,25 @@ export type SignatureInput =
   | MajikSignatureV2
   | MajikSignatureV2JSON;
 
+function declaredWireVersion(value: unknown): number | undefined {
+  if (typeof value !== "object" || value === null || !("version" in value)) {
+    return undefined;
+  }
+  const version = (value as { version?: unknown }).version;
+  return typeof version === "number" ? version : undefined;
+}
+
+function assertSupportedWireVersion(value: unknown): void {
+  const version = declaredWireVersion(value);
+  if (version !== undefined && version !== 1 && version !== 2) {
+    throw new TypeError(`Unsupported signature schema version: ${version}`);
+  }
+}
+
 function isV2Signature(
   value: SignatureInput,
 ): value is MajikSignatureV2 | MajikSignatureV2JSON {
-  return value instanceof MajikSignatureV2 ||
-    (typeof value === "object" && value !== null && value.version === 2);
+  return value instanceof MajikSignatureV2 || declaredWireVersion(value) === 2;
 }
 
 function isExpectedSignerV2(
@@ -79,6 +95,8 @@ export class MajikSignature {
     Signature: MajikSignatureV2,
     Envelope: MajikSignatureEnvelopeV2,
     Embed: MajikSignatureEmbedV2,
+    Map: MajikSignatureMapV2,
+    Session: MajikSignatureSessionV2,
     sign: MajikSignatureV2.sign.bind(MajikSignatureV2),
     signStream: MajikSignatureV2.signStream.bind(MajikSignatureV2),
     verify: MajikSignatureV2.verify.bind(MajikSignatureV2),
@@ -128,6 +146,7 @@ export class MajikSignature {
     trustedSigner: ExpectedSignerV2 | MajikSignerPublicKeys,
     optionsOrNow: VerifyOptionsV2 | Date = {},
   ): Promise<VerificationResultV2> | VerificationResult {
+    assertSupportedWireVersion(signature);
     if (isV2Signature(signature)) {
       if (!isExpectedSignerV2(trustedSigner)) {
         throw new TypeError("V2 verification requires an ExpectedSignerV2 key set");
@@ -168,6 +187,7 @@ export class MajikSignature {
     trustedSigner: ExpectedSignerV2 | MajikSignerPublicKeys,
     options: (VerifyOptionsV2 & { streaming?: StreamingHashOptions }) | { now?: Date; streaming?: StreamingHashOptions } = {},
   ): Promise<VerificationResultV2> | Promise<VerificationResult> {
+    assertSupportedWireVersion(signature);
     if (isV2Signature(signature)) {
       if (!isExpectedSignerV2(trustedSigner)) {
         throw new TypeError("V2 stream verification requires an ExpectedSignerV2 key set");
@@ -191,8 +211,10 @@ export class MajikSignature {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       throw new TypeError("Signature JSON must be an object");
     }
-    if ((value as { version?: unknown }).version === 2) {
-      return MajikSignatureV2.fromJSON(value);
+    const version = declaredWireVersion(value);
+    if (version === 2) return MajikSignatureV2.fromJSON(value);
+    if (version !== undefined && version !== 1) {
+      throw new TypeError(`Unsupported signature schema version: ${version}`);
     }
     return MajikSignatureV1.fromJSON(value as MajikSignatureJSON);
   }
@@ -272,7 +294,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SessionFileSignOptionsV2,
   ) {
-    return MajikSignatureV1.signSessionFileV2(file, key, options);
+    return MajikSignatureSessionV2.signFile(file, key, options);
   }
 
   /** Verify a v2 SignRoom document against authoritative server contexts and keys. */
@@ -281,7 +303,7 @@ export class MajikSignature {
     envelope: EnvelopeInputV2,
     options: SessionFileVerifyOptionsV2,
   ): Promise<SessionFileVerificationResultV2> {
-    return MajikSignatureV1.verifySessionFileV2(file, envelope, options);
+    return MajikSignatureSessionV2.verifyFile(file, envelope, options);
   }
 
   /** Issue a v2 TSA record for a caller-selected digest scope and algorithm. */
@@ -292,6 +314,67 @@ export class MajikSignature {
     options: SignTSAOptionsV2 = {},
   ): Promise<MajikTimestampV2> {
     return MajikSignatureV2.signTSA(request, key, tsa, options);
+  }
+
+
+  /** Backwards-compatible explicit alias for v2 signer construction. */
+  static expectedSignerFromKeyV2(key: MajikKey, algorithms?: readonly string[]): ExpectedSignerV2 {
+    return MajikSignature.expectedSignerFromKey(key, algorithms);
+  }
+
+  /** Explicit protocol-named aliases retained for SDK 1.x-to-2.x migrations. */
+  static signFileV2(file: FileLike, key: MajikKey, options: SignFileV2Options = {}) {
+    return MajikSignature.signFile(file, key, options);
+  }
+
+  static signFileDetachedV2(file: FileLike, key: MajikKey, options: SignFileV2Options = {}) {
+    return MajikSignature.signFileDetached(file, key, options);
+  }
+
+  static verifyFileV2(file: FileLike, options: VerifyFileV2Options = {}) {
+    return MajikSignature.verifyFile(file, options);
+  }
+
+  static verifyFileDetachedV2(file: FileLike, envelope: EnvelopeInputV2, options: VerifyFileV2Options = {}) {
+    return MajikSignature.verifyFileDetached(file, envelope, options);
+  }
+
+  static extractEnvelopeV2(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.extractEnvelope(file, options);
+  }
+
+  static sealFileV2(file: FileLike, sealedBy: string, options: {
+    timestamp?: string;
+    mimeType?: string;
+    forceFallback?: boolean;
+    hashAlgorithm?: SignOptionsV2["hashAlgorithm"];
+  } = {}) {
+    return MajikSignature.sealFile(file, sealedBy, options);
+  }
+
+  static signTSAV2(
+    request: MajikTSARequestV2,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string },
+    options: SignTSAOptionsV2 = {},
+  ) {
+    return MajikSignature.signTSA(request, key, tsa, options);
+  }
+
+  static signSessionFileV2(
+    file: FileLike,
+    key: MajikKey,
+    options: SessionFileSignOptionsV2,
+  ) {
+    return MajikSignatureSessionV2.signFile(file, key, options);
+  }
+
+  static verifySessionFileV2(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    options: SessionFileVerifyOptionsV2,
+  ): Promise<SessionFileVerificationResultV2> {
+    return MajikSignatureSessionV2.verifyFile(file, envelope, options);
   }
 
   /** Compatibility alias: package 2.x `signV2` is identical to `sign`. */
