@@ -451,12 +451,12 @@ The `mjksig` CLI supports:
 
 ### Run with `npx`
 
-No global installation is required. Pin the package version for reproducible use (the repository package version is `2.0.0`):
+No global installation is required. Pin the package version for reproducible use (the repository package version is `2.0.1`):
 
 ```bash
-npx --yes @majikah/majik-signature@2.0.0 --help
-npx --yes @majikah/majik-signature@2.0.0 sign report.pdf --key alice.json
-npx --yes @majikah/majik-signature@2.0.0 verify report.pdf --key alice.json
+npx --yes @majikah/majik-signature@2.0.1 --help
+npx --yes @majikah/majik-signature@2.0.1 sign report.pdf --key alice.json
+npx --yes @majikah/majik-signature@2.0.1 verify report.pdf --key alice.json
 ```
 
 Or install globally and use the `mjksig` command directly:
@@ -892,7 +892,7 @@ The package requires Node.js **22.12.0 or later**. Browser-facing consumers shou
 ## Legacy v1 API reference
 
 The detailed API section below describes the legacy v1 class surface retained
-for migration. In package 2.0.0, new integrations should use the root v2-default
+for migration. In package 2.0.1, new integrations should use the root v2-default
 facade shown above, or explicitly import the `/v2` entry point. For exact
 method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
 
