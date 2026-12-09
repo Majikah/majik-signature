@@ -129,7 +129,7 @@ export function createProgram(version = "test"): Command {
   program
     .name("mjksig")
     .description(
-      "Majik Signature CLI — legacy hybrid and opt-in algorithm-agile v2 file signing, verification, sealing, and MJKSMAP workflows.",
+      "Majik Signature CLI — algorithm-agile V2 by default, with explicit legacy V1 compatibility for signing, verification, and sealing.",
     )
     .version(version)
     .showHelpAfterError()
@@ -137,7 +137,7 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("sign <input>")
-    .description("Sign a file or folder with algorithm-agile v2 by default; use --v1 for legacy v1 output.")
+    .description("Sign a file or folder with V2 by default; use --v1 for legacy V1 output.")
     .requiredOption(
       "-k, --key <path>",
       "Majik Key JSON backup used for signing.",
@@ -145,29 +145,29 @@ export function createProgram(version = "test"): Command {
     .option("-o, --output <path>", "Output file or output directory.")
     .option("--v2", "Explicitly select the default v2 protocol.")
     .option("--v1", "Write a legacy v1 signature/envelope.")
-    .option("--algorithm <keyId>", "Signature algorithm ID; may be repeated.", collectValue, [])
-    .option("--hash-algorithm <hashId>", "Hash algorithm ID, e.g. hash:sha3-512.")
-    .option("--detached")
-    .option("--map")
-    .option("--mjksmap")
-    .option("--as-map")
-    .option("--cosign <path>")
-    .option("--cosign-map <path>")
-    .option("--bundle")
-    .option("--seal")
-    .option("--content-type <mime>")
-    .option("--timestamp <iso>")
-    .option("--valid-until <iso>")
+    .option("--algorithm <keyId>", "Registered V2 signature key ID; repeat to select multiple. Defaults to Ed25519 + ML-DSA-87.", collectValue, [])
+    .option("--hash-algorithm <hashId>", "Registered V2 content-hash ID; defaults to hash:sha-256.")
+    .option("--detached", "Write a detached .mjksig envelope instead of embedding it.")
+    .option("--map", "Create an MJKSMAP manifest for a directory.")
+    .option("--mjksmap", "Alias for --map.")
+    .option("--as-map", "Alias for --map.")
+    .option("--cosign <path>", "Co-sign an existing MJKSMAP using the input directory.")
+    .option("--cosign-map <path>", "Alias for --cosign.")
+    .option("--bundle", "Create a ZIP bundle alongside a map.")
+    .option("--seal", "Seal the envelope or envelopes created by this operation.")
+    .option("--content-type <mime>", "Content MIME type recorded in signature metadata.")
+    .option("--timestamp <iso>", "Explicit ISO 8601 signature/seal timestamp.")
+    .option("--valid-until <iso>", "Expiration timestamp recorded in signature metadata.")
     .option(
       "--allow-key <path>",
-      "Additional Majik Key JSON used for the signing allowlist.",
+      "Additional Majik Key JSON authorized by the initial signer; repeatable.",
       collectValue,
       [],
     )
-    .option("--tsa-token <path>")
-    .option("--continue-on-error")
-    .option("--overwrite")
-    .option("--json")
+    .option("--tsa-token <path>", "Pre-issued Majik Timestamp token JSON; V2 supports one detached file.")
+    .option("--continue-on-error", "Continue batch processing after individual file failures.")
+    .option("--overwrite", "Allow replacing an existing separate output.")
+    .option("--json", "Print the structured operation result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
       const normalized = normalizeSignOptions(input, options);
 
@@ -189,22 +189,24 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("verify <input>")
-    .description("Verify an embedded signature, detached .mjksig, or .mjksmap. V2 parsing is the default; use --v1 for legacy-only verification.")
-    .option("-k, --key <path>")
-    .option("--detached <path>")
-    .option("--map <path>")
+    .description("Verify an embedded signature, detached .mjksig, or MJKSMAP. V2 parsing is the default; use --v1 for legacy-only verification.")
+    .option("-k, --key <path>", "Optional Majik Key JSON backup used to pin a trusted signer.")
+    .option("--detached <path>", "Detached .mjksig envelope to verify against the input file.")
+    .option("--map <path>", "MJKSMAP manifest used to verify the input directory.")
     .option(
       "--order <signers>",
       "Comma-separated signer fingerprints.",
       parseCsv,
       [],
     )
-    .option("--strict")
-    .option("--v2", "Explicitly select the default v2 verifier.")
-    .option("--v1", "Use the legacy v1 verifier.")
-    .option("--json")
+    .option("--strict", "Require --order to match the full chronological signer sequence.")
+    .option("--v2", "Explicitly select the default V2 verifier.")
+    .option("--v1", "Use the legacy V1-only verifier.")
+    .option("--json", "Print the structured verification result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
       if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
+      if (options.map && options.detached) failUsage("--map and --detached cannot be combined.");
+      if (options.strict && !(options.order?.length)) failUsage("--strict requires --order.");
       const normalized: VerifyCliOptions = {
         schemaVersion: options.v1 ? 1 as const : 2 as const,
         input,
@@ -233,21 +235,22 @@ export function createProgram(version = "test"): Command {
     });
 
   program
-        .command("seal <input>")
-    .description("Seal an embedded signature envelope or detached .mjksig.")
+    .command("seal <input>")
+    .description("Seal an existing embedded signature envelope or detached .mjksig; V2 is the default.")
     .requiredOption(
       "-k, --key <path>",
       "Majik Key JSON backup used to apply the seal.",
     )
-    .option("-o, --output <path>")
-    .option("--timestamp <iso>")
-    .option("--hash-algorithm <hashId>", "Commitment hash algorithm; defaults to SHA3-512 for v2 seals.")
-    .option("--v1", "Seal a legacy v1 envelope.")
-    .option("--v2", "Explicitly select the default v2 seal.")
-    .option("--overwrite")
-    .option("--json")
+    .option("-o, --output <path>", "Optional output path; defaults to updating the input artifact in place.")
+    .option("--timestamp <iso>", "Explicit ISO 8601 seal timestamp.")
+    .option("--hash-algorithm <hashId>", "V2 seal commitment hash ID; defaults to hash:sha3-512.")
+    .option("--v1", "Seal a legacy V1 envelope.")
+    .option("--v2", "Explicitly select the default V2 seal.")
+    .option("--overwrite", "Allow replacing an existing separate output.")
+    .option("--json", "Print the structured seal result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
       if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
+      if (options.v1 && options.hashAlgorithm) failUsage("--hash-algorithm requires the v2 protocol.");
       const normalized: SealCliOptions = {
         schemaVersion: options.v1 ? 1 as const : 2 as const,
         input,
@@ -278,7 +281,8 @@ export function createProgram(version = "test"): Command {
   program
     .command("can-sign <input>")
     .description("Check whether a Majik Key is permitted to sign a file.")
-    .requiredOption("-k, --key <path>", "Majik Key JSON backup to test.") .option("--json")
+    .requiredOption("-k, --key <path>", "Majik Key JSON backup to test.")
+    .option("--json", "Print the structured permission result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
       const normalized: CanSignCliOptions = {
         input,
@@ -307,7 +311,7 @@ export function createProgram(version = "test"): Command {
     .description(
       "Inspect a Majik Signature envelope without modifying the file.",
     )
-    .option("--json")
+    .option("--json", "Print the structured inspection result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
       const normalized: InspectCliOptions = {
         input,

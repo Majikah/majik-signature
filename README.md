@@ -434,56 +434,44 @@ The core API targets modern JavaScript runtimes that provide the standard binary
 
 ### `mjksig` — Sign, Verify, Seal, Inspect
 
-Majik Signature includes a full-featured CLI for working with signed files directly from your terminal.
+Majik Signature includes a Node.js CLI for working with signed files and folders directly from your terminal. The CLI requires Node.js `>=22.12.0` and exposes the `mjksig` executable.
+
+The CLI uses the algorithm-agile V2 protocol by default for signing, verification, and sealing. Use `--v1` only when you deliberately need the legacy V1 path; `--v2` remains available as an explicit selector. The default V2 signature profile is Ed25519 + ML-DSA-87, and V2 signing supports registered signature-algorithm and content-hash selection.
 
 The `mjksig` CLI supports:
 
-* Embedded and detached signing
-* MJKSMAP folder signing and verification
-* Multi-signature allowlists and co-signing
-* Envelope sealing
-* Signing-permission checks
-* Signature inspection
-* Batch workflows
-* Machine-readable `--json` output
+* Embedded and detached file signing
+* Embedded and detached folder signing
+* MJKSMAP folder manifests, verification, and co-signing
+* Multi-signer allowlists and envelope sealing
+* Signing-permission checks and read-only envelope inspection
+* Machine-readable `--json` output and batch failure reporting
 * Interactive and non-interactive signing-key passphrases
+* Majik Key JSON backups (PNG restore is not supported by the npm CLI)
 
 ### Run with `npx`
 
-No global installation required:
+No global installation is required. Pin the package version for reproducible use (the repository package version is `2.0.0`):
 
 ```bash
-npx @majikah/majik-signature --help
-```
-
-Sign a file:
-
-```bash
-npx @majikah/majik-signature sign report.pdf --key alice.json
-```
-
-Verify a file:
-
-```bash
-npx @majikah/majik-signature verify report.pdf
+npx --yes @majikah/majik-signature@2.0.0 --help
+npx --yes @majikah/majik-signature@2.0.0 sign report.pdf --key alice.json
+npx --yes @majikah/majik-signature@2.0.0 verify report.pdf --key alice.json
 ```
 
 Or install globally and use the `mjksig` command directly:
 
 ```bash
-npm install -g @majikah/majik-signature
-```
-
-```bash
+npm install --global @majikah/majik-signature
 mjksig --help
+mjksig --version
 ```
 
-For automation and CI environments, signing-key passphrases can be supplied through `MAJIK_KEY_PASSPHRASE`.
+Signing-key passphrases can be supplied interactively or through `MAJIK_KEY_PASSPHRASE` for non-interactive automation. Use your CI provider's secret store rather than hard-coding a passphrase.
 
 ### CLI Documentation
 
-For the complete command reference, workflow combinations, options, compatibility rules, examples, exit codes, automation guidance, and `npx` usage, see:
-
+For command syntax, options, V1/V2 behavior, key handling, output paths, TSA-token constraints, exit codes, and automation examples, see [CLI_README.md](./CLI_README.md).
 
 [![CLIREADME](https://img.shields.io/badge/Read_the_CLI_Documentation_Here-EA7F05?style=for-the-badge&logoColor=ea7f05)](./CLI_README.md)
 
