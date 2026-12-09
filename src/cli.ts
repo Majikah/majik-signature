@@ -5,6 +5,7 @@
  */
 
 import { Command } from "commander";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
@@ -348,9 +349,21 @@ export async function main(argv = process.argv): Promise<void> {
  *
  * Importing `src/cli.ts` from Vitest therefore does not start Commander.
  */
-const isDirectExecution =
-  process.argv[1] !== undefined &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+function isDirectCliExecution(): boolean {
+  const argvEntry = process.argv[1];
+  if (!argvEntry) return false;
+
+  const moduleEntry = fileURLToPath(import.meta.url);
+  try {
+    // npm and npx launch package binaries through node_modules/.bin symlinks.
+    // Compare their canonical targets so the CLI still runs from those bins.
+    return realpathSync(argvEntry) === realpathSync(moduleEntry);
+  } catch {
+    return resolve(argvEntry) === resolve(moduleEntry);
+  }
+}
+
+const isDirectExecution = isDirectCliExecution();
 
 if (isDirectExecution) {
   main().catch((error) => {
