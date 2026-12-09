@@ -26,7 +26,6 @@ import {
   slh_dsa_shake_256s,
   slh_dsa_shake_256f,
 } from "@noble/post-quantum/slh-dsa.js";
-import { falcon512, falcon1024 } from "@noble/post-quantum/falcon.js";
 import { MAX_ALGORITHM_ID_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD } from "../constants.js";
 import { isDenseDataArray } from "../security/untrusted-input.js";
 import {
@@ -86,9 +85,6 @@ const SIGNATURE_SIZES: Readonly<Record<string, SignatureHandlerSizes>> = Object.
   [KeyId.SLH_DSA_SHAKE_256S]: { publicKey: 64, privateKey: 128, signature: 29792 },
   [KeyId.SLH_DSA_SHAKE_256F]: { publicKey: 64, privateKey: 128, signature: 49856 },
 
-  // These are the existing Falcon Round 3 primitives, not the reserved FN-DSA IDs.
-  [KeyId.FALCON_512]: { publicKey: 897, privateKey: 1281, signature: 666 },
-  [KeyId.FALCON_1024]: { publicKey: 1793, privateKey: 2305, signature: 1280 },
 });
 
 function nobleAdapter(
@@ -127,6 +123,11 @@ function ed25519Adapter(): SignatureHandler {
   });
 }
 
+// Falcon Round 3 stays reserved in Majik Key but is intentionally not exposed by
+// this SDK until a fixed-wire-format adapter is available in both TypeScript and
+// Rust. Noble's unpadded primitives are variable-length; the prior adapter's
+// fixed-size assertions therefore rejected valid outputs. Do not substitute
+// FN-DSA/FIPS 206: it is a different wire format.
 const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   ed25519Adapter(),
   nobleAdapter(KeyId.ML_DSA_44, "ML-DSA-44", ml_dsa44),
@@ -144,8 +145,6 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.SLH_DSA_SHAKE_192F, "SLH-DSA-SHAKE-192f", slh_dsa_shake_192f),
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256S, "SLH-DSA-SHAKE-256s", slh_dsa_shake_256s),
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256F, "SLH-DSA-SHAKE-256f", slh_dsa_shake_256f),
-  nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3)", falcon512),
-  nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3)", falcon1024),
 ]);
 
 /**
