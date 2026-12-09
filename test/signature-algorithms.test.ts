@@ -36,6 +36,17 @@ describe("Majik Signature algorithm registry", () => {
     expect(getSignatureAlgorithm(KeyId.ML_KEM_768)).toBeUndefined();
     expect(getSignatureAlgorithm(KeyId.LMS)).toBeUndefined();
     expect(getSignatureAlgorithm(KeyId.FN_DSA_512)).toBeUndefined();
+    // Falcon Round 3 is reserved until both SDKs can guarantee one fixed,
+    // byte-compatible signature encoding. Do not expose the variable-length
+    // Noble primitives through a handler that asserts a fixed size.
+    expect(getSignatureAlgorithm(KeyId.FALCON_512)).toBeUndefined();
+    expect(getSignatureAlgorithm(KeyId.FALCON_1024)).toBeUndefined();
+    expect(() => resolveSignatureAlgorithms([KeyId.FALCON_512])).toThrow(
+      /no SignatureHandler is registered/i,
+    );
+    expect(() => resolveSignatureAlgorithms([KeyId.FALCON_1024])).toThrow(
+      /no SignatureHandler is registered/i,
+    );
   });
 
   it("canonicalizes caller algorithm order without adding defaults", () => {
