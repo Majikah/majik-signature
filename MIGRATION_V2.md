@@ -184,13 +184,20 @@ rewrite a v1 record's version field to make it appear to be a v2 record.
 
 ## CLI migration
 
-The CLI now defaults to v2. Use `--v1` when deliberately creating or
-verifying a legacy v1 workflow. `--v2` remains accepted as an explicit alias
-for the default. Algorithm and hash options apply to v2.
+The CLI defaults to V2 for signing, verification, and sealing. Use `--v1`
+when deliberately writing a legacy V1 artifact or selecting the V1-only
+verification path; `--v2` remains accepted as an explicit alias for the
+default. The V2 `sign` command accepts repeatable `--algorithm <keyId>` and
+`--hash-algorithm <hashId>` options. The V2 `seal` command accepts
+`--hash-algorithm <hashId>`; V2 content hashes default to SHA-256 and V2 seal
+commitments default to SHA3-512. These selectors are not V1 options.
 
-A pre-issued TSA token is bound to its digest and may only be attached to one
-detached file in the CLI. For multiple files, issue an individual TSA token
-for each signature using the SDK API.
+The CLI reads `--tsa-token` from a JSON file containing a pre-issued Majik
+Timestamp object. A V2 token is digest-bound and may only be attached to one
+detached file; it cannot be reused across files or supplied to folder/map
+creation. The legacy V1 path accepts a TSA token for detached signing or
+MJKSMAP co-signing, but not initial map creation. For multi-file workflows,
+issue a separate token for each digest using the SDK APIs.
 
 ## Experimental image stamp
 

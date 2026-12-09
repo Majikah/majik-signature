@@ -290,7 +290,7 @@ separate classes named `MajikSignatureRecordV1` and
 
 ## Remaining migration boundaries
 
-The stable 2.0.0 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
+The stable 2.0.1 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
 into `protocol/v1` and `protocol/v2`; the root `MajikSignature` facade routes
 new writes to v2, and readers dispatch only from an explicit schema marker.
 An unsupported version or failed v2 verification is never retried as v1.
@@ -303,15 +303,17 @@ under `src/experimental/stamp` and is exported only through
 wire contract and compact Ed25519 DCT proof are intentionally unchanged; image
 stamps are explicitly outside the stable v2 protocol contract.
 
-The CLI now writes and verifies v2 by default. `--v1` explicitly selects the
-legacy v1 CLI path; `--v2` remains accepted as an explicit alias for the
-default. V2 CLI signing includes embedded and detached files, folder signing,
-MJKSMAP creation, map cosigning, algorithm selection, hash selection, and
-sealing. V2 verification includes file and map workflows, optional trusted-key
-pinning, and signing-order checks. A pre-issued TSA token can be attached to a
-single detached file only; the CLI rejects reuse of one digest-bound token
-across multiple files. Legacy v1 TSA and cosign behavior remains available with
-`--v1`.
+The CLI writes and verifies V2 by default. `--v1` explicitly selects the
+legacy V1 path; `--v2` remains accepted as an explicit alias for the default.
+V2 CLI signing includes embedded and detached files, recursive folder
+operations, MJKSMAP creation and co-signing, registered signature-algorithm
+selection, content-hash selection, and sealing. V2 verification includes file
+and map workflows, optional trusted-key pinning, and signing-order checks.
+
+The CLI reads `--tsa-token` from a JSON file containing a pre-issued Majik
+Timestamp object. A V2 digest-bound token can be attached to one detached file
+only; folder and map signing reject token reuse. The legacy V1 path accepts a
+token for detached signing or MJKSMAP co-signing, but not initial map creation.
 
 The legacy SignRoom/session methods remain v1 for compatibility, but
 v2-specific SignRoom signing and verification APIs are now implemented. CLI

@@ -151,13 +151,32 @@ function hasField<T extends string>(value: unknown, field: T): value is Record<T
 export class MajikSignatureV1 implements V1Contract {
   readonly version = 1 as const;
 
-  /** Frozen V1 record model and protocol-specific helpers. */
-  static readonly Signature = MajikSignatureRecordV1;
-  static readonly Envelope = MajikSignatureEnvelope;
-  static readonly Map = MajikSignatureMap;
-  readonly Signature = MajikSignatureRecordV1;
-  readonly Envelope = MajikSignatureEnvelope;
-  readonly Map = MajikSignatureMap;
+  /**
+   * Frozen V1 record model and protocol-specific helpers.
+   *
+   * These exports are lazy because the V1 record, envelope, and handler modules
+   * intentionally reference one another. Eager static/instance field
+   * initializers can observe a partially initialized ES module binding when
+   * the root facade constructs its handler during module evaluation.
+   */
+  static get Signature(): typeof MajikSignatureRecordV1 {
+    return MajikSignatureRecordV1;
+  }
+  static get Envelope(): typeof MajikSignatureEnvelope {
+    return MajikSignatureEnvelope;
+  }
+  static get Map(): typeof MajikSignatureMap {
+    return MajikSignatureMap;
+  }
+  get Signature(): typeof MajikSignatureRecordV1 {
+    return MajikSignatureRecordV1;
+  }
+  get Envelope(): typeof MajikSignatureEnvelope {
+    return MajikSignatureEnvelope;
+  }
+  get Map(): typeof MajikSignatureMap {
+    return MajikSignatureMap;
+  }
 
   /** Create a V1 record using the fixed legacy signing profile. */
   sign(input: ProtocolSignInput<SignOptions>): Promise<MajikSignatureRecordV1>;

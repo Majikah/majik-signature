@@ -1,979 +1,553 @@
-# Majik Signature CLI — version 2
+# Majik Signature CLI
 
-The CLI writes and verifies the algorithm-agile v2 protocol by default. Use `--v1` only when you intentionally need to create or verify a legacy v1 workflow. `--v2` remains accepted as an explicit alias for the default.
+The `mjksig` executable is the Node.js command-line interface for `@majikah/majik-signature`. It signs and verifies files and folders, creates and co-signs MJKSMAP manifests, seals existing envelopes, checks signing permission, and inspects signature metadata.
 
-```bash
-# Default v2 signing (single file or folder)
-mjksig sign ./document.pdf --key ./signer.mjkkey
+## Compatibility and requirements
 
-# Select one or more signature algorithms and a content hash
-mjksig sign ./document.pdf --key ./signer.mjkkey \
-  --algorithm pq:ml-dsa-87 --algorithm classic:ed25519 \
-  --hash-algorithm hash:sha3-512
+- **Package version in this repository:** `2.0.1`.
+- **Runtime:** Node.js `>=22.12.0`.
+- **Default protocol:** V2 for signing, verification, and sealing.
+- **Legacy support:** use `--v1` when you intentionally need V1 writes or the V1-only verification path.
+- **Explicit default selector:** `--v2` is accepted as an explicit alias for the default V2 path.
+- **Default V2 signature profile:** `classic:ed25519` + `pq:ml-dsa-87` (Ed25519 + ML-DSA-87).
+- **Default V2 content hash:** `hash:sha-256`. V2 seals default to `hash:sha3-512`.
 
-# Detached signing, including a pre-issued TSA token for this one file
-mjksig sign ./document.pdf --key ./signer.mjkkey --detached --tsa-token ./timestamp.json
+The V2 reader also understands supported legacy representations. Selecting `--v1` is for workflows that specifically need the legacy V1 handler; it is not required merely to read a supported older artifact.
 
-# v2 MJKSMAP creation and cosigning
-mjksig sign ./documents --key ./signer.mjkkey --map --bundle
-mjksig sign ./documents --key ./cosigner.mjkkey --cosign-map ./documents.mjksmap
+## Installation and quick start
 
-# v2 verification, with optional trusted signer key and signing order
-mjksig verify ./document.pdf --key ./trusted-signer.mjkkey
-mjksig verify ./documents --map ./documents.mjksmap --order <fingerprint,...>
+### Run without a global installation
 
-# Explicit legacy v1 compatibility
-mjksig sign ./document.pdf --key ./signer.mjkkey --v1
-mjksig verify ./document.pdf --key ./trusted-signer.mjkkey --v1
-```
-
-A pre-issued TSA token is bound to its digest and is therefore supported by the v2 CLI only for one detached file. Do not reuse one token across multiple files. The versioned SDK exposes the lower-level TSA APIs for workflows that issue a separate token for each digest.
-
----
-
-
-`mjksig` is the command-line interface for **Majik Signature**, providing local, scriptable workflows for signing, verifying, sealing, inspecting, and co-signing digitally signed content.
-
-It uses the same hybrid signature architecture as the Majik Signature SDK:
-
-- **Ed25519** for classical public-key signatures
-- **ML-DSA-87 (FIPS-204)** for post-quantum signatures
-- Real filesystem inputs and outputs
-- Embedded signatures for self-contained files
-- Detached `.mjksig` signature envelopes
-- `.mjksmap` folder manifests for multi-file integrity
-- Multi-signer allowlists and map co-signing
-- Sealing to prevent further signing
-- Machine-readable JSON output
-- Non-interactive signing through `MAJIK_KEY_PASSPHRASE`
-
-The npm package is:
-
-```text
-@majikah/majik-signature
-```
-
-The executable exposed by the package is:
-
-```text
-mjksig
-```
-
----
-
-## Table of Contents
-
-- [Majik Signature CLI](#majik-signature-cli)
-  - [Table of Contents](#table-of-contents)
-  - [Quick Start](#quick-start)
-    - [Run directly with `npx`](#run-directly-with-npx)
-    - [Install globally](#install-globally)
-- [Feature Overview](#feature-overview)
-- [Available Commands](#available-commands)
-- [Key Handling](#key-handling)
-  - [Passphrase resolution](#passphrase-resolution)
-    - [Interactive use](#interactive-use)
-    - [Non-interactive use](#non-interactive-use)
-  - [Supported key backup format](#supported-key-backup-format)
-- [`sign`](#sign)
-  - [Basic syntax](#basic-syntax)
-    - [Example](#example)
-  - [`sign` options](#sign-options)
-- [Supported `sign` Workflows and Combinations](#supported-sign-workflows-and-combinations)
-    - [Combining independent metadata options](#combining-independent-metadata-options)
-- [Invalid `sign` Combinations](#invalid-sign-combinations)
-- [`verify`](#verify)
-  - [Syntax](#syntax)
-  - [Options](#options)
-- [`verify` Examples](#verify-examples)
-- [Verification Outcomes and Exit Codes](#verification-outcomes-and-exit-codes)
-- [`seal`](#seal)
-  - [Syntax](#syntax-1)
-  - [Options](#options-1)
-  - [Examples](#examples)
-- [`can-sign`](#can-sign)
-  - [Syntax](#syntax-2)
-  - [Options](#options-2)
-  - [Examples](#examples-1)
-- [`inspect`](#inspect)
-  - [Syntax](#syntax-3)
-  - [Options](#options-3)
-  - [Examples](#examples-2)
-- [MJKSMAP Workflows](#mjksmap-workflows)
-  - [Create a map](#create-a-map)
-  - [Verify the map](#verify-the-map)
-  - [Create a map and bundle](#create-a-map-and-bundle)
-  - [Establish an allowlist during map creation](#establish-an-allowlist-during-map-creation)
-- [Multi-Signature and Allowlists](#multi-signature-and-allowlists)
-  - [Establish an allowlist](#establish-an-allowlist)
-  - [Check permission](#check-permission)
-  - [Co-sign an MJKSMAP](#co-sign-an-mjksmap)
-- [Batch Detached Signing](#batch-detached-signing)
-  - [Basic batch signing](#basic-batch-signing)
-  - [Continue after individual failures](#continue-after-individual-failures)
-  - [Continue and overwrite](#continue-and-overwrite)
-- [JSON Output](#json-output)
-- [Common End-to-End Recipes](#common-end-to-end-recipes)
-  - [1. Sign a document for self-contained verification](#1-sign-a-document-for-self-contained-verification)
-  - [2. Create and verify a detached signature](#2-create-and-verify-a-detached-signature)
-  - [3. Sign and expire a document](#3-sign-and-expire-a-document)
-  - [4. Sign and seal a final document](#4-sign-and-seal-a-final-document)
-  - [5. Sign an entire project folder](#5-sign-an-entire-project-folder)
-  - [6. Create a portable map bundle](#6-create-a-portable-map-bundle)
-  - [7. Authorize a second signer and co-sign a map](#7-authorize-a-second-signer-and-co-sign-a-map)
-  - [8. Run in CI without an interactive terminal](#8-run-in-ci-without-an-interactive-terminal)
-- [`npx` Usage](#npx-usage)
-- [Complete Command Cheat Sheet](#complete-command-cheat-sheet)
-- [Operational Notes](#operational-notes)
-    - [Use JSON output for automation](#use-json-output-for-automation)
-    - [Use `--overwrite` deliberately](#use---overwrite-deliberately)
-    - [Protect private key backups](#protect-private-key-backups)
-    - [Prefer pinned versions in reproducible automation](#prefer-pinned-versions-in-reproducible-automation)
-    - [Verify before distribution](#verify-before-distribution)
-- [Summary](#summary)
-
-
-
----
-
-## Quick Start
-
-### Run directly with `npx`
+Use the package executable through npm's `npx`:
 
 ```bash
-npx @majikah/majik-signature --help
+npx --yes @majikah/majik-signature@2.0.1 --help
+npx --yes @majikah/majik-signature@2.0.1 sign ./contract.pdf --key ./alice.json
+npx --yes @majikah/majik-signature@2.0.1 verify ./contract.pdf
 ```
 
-Pin a specific version for reproducible automation:
-
-```bash
-npx @majikah/majik-signature --help
-```
+The version suffix pins the CLI to the package version shown in this repository. For reproducible automation, pin the exact version you have tested rather than relying on an unqualified `npx @majikah/majik-signature` invocation.
 
 ### Install globally
 
 ```bash
-npm install -g @majikah/majik-signature
-```
-
-Then use:
-
-```bash
+npm install --global @majikah/majik-signature
 mjksig --help
 mjksig --version
 ```
 
----
-
-# Feature Overview
-
-| Feature                 | CLI support | Purpose                                                     |
-| ----------------------- | ----------- | ----------------------------------------------------------- |
-| Embedded signing        | Yes         | Store the signature envelope inside the original file.      |
-| Detached signing        | Yes         | Create a separate `.mjksig` signature envelope.             |
-| Folder signing          | Yes         | Create a `.mjksmap` manifest for a directory.               |
-| MJKSMAP verification    | Yes         | Detect tampered, missing, and relocated files.              |
-| Multi-signer allowlists | Yes         | Restrict who may add later signatures.                      |
-| Map co-signing          | Yes         | Add an authorized second signature to every map entry.      |
-| Sealing                 | Yes         | Prevent further signing of a signed envelope.               |
-| JSON output             | Yes         | Consume results programmatically in scripts and CI.         |
-| Batch continuation      | Yes         | Continue folder detached signing after individual failures. |
-| TSA token input         | Yes         | Supply a TSA token in supported detached/co-sign workflows. |
-| Interactive passphrase  | Yes         | Prompt for a hidden Majik Key passphrase in a terminal.     |
-| Environment passphrase  | Yes         | Use `MAJIK_KEY_PASSPHRASE` in CI/non-interactive execution. |
-| PNG Majik Key restore   | No          | The npm CLI currently accepts JSON key backups only.        |
-
----
-
-# Available Commands
-
-| Command                   | Main purpose               | Typical output                               |
-| ------------------------- | -------------------------- | -------------------------------------------- |
-| `mjksig --help`           | Show CLI help              | Help text                                    |
-| `mjksig --version`        | Show installed CLI version | Version string                               |
-| `mjksig sign <input>`     | Sign a file or folder      | Embedded signature, `.mjksig`, or `.mjksmap` |
-| `mjksig verify <input>`   | Verify signed content      | Exit status plus verification result         |
-| `mjksig seal <input>`     | Seal an existing envelope  | Updated signed file or `.mjksig`             |
-| `mjksig can-sign <input>` | Check signing permission   | Permission result                            |
-| `mjksig inspect <input>`  | Inspect signature metadata | Envelope information                         |
-
----
-
-# Key Handling
-
-The npm CLI uses **Majik Key JSON backups**.
-
-Example:
+### Install as a project dependency
 
 ```bash
-mjksig sign report.pdf --key alice.json
+npm install @majikah/majik-signature
 ```
 
-The JSON backup is loaded and, when necessary, unlocked before signing.
+The package exposes the `mjksig` executable through its `bin` entry. In a project script or npm environment, invoke the locally installed binary so the project uses its lockfile-resolved version.
 
-## Passphrase resolution
+## Command overview
 
-For signing-capable operations, the CLI checks for a passphrase in this order:
+| Command | Purpose |
+| --- | --- |
+| `mjksig --help` | Show top-level help and available commands. |
+| `mjksig --version` | Show the installed package version. |
+| `mjksig sign <input> --key <path>` | Sign one file or a folder. |
+| `mjksig verify <input>` | Verify an embedded signature, detached envelope, or folder manifest. |
+| `mjksig seal <input> --key <path>` | Seal an existing embedded envelope or detached `.mjksig`. |
+| `mjksig can-sign <input> --key <path>` | Check whether a key is allowed to sign an embedded file. |
+| `mjksig inspect <input>` | Inspect an embedded envelope or detached `.mjksig` without verifying it. |
 
-1. `MAJIK_KEY_PASSPHRASE`
-2. Interactive hidden terminal prompt
+Every command supports `--help` through Commander, for example `mjksig sign --help`.
+
+## Key files and passphrases
+
+The npm CLI accepts **Majik Key JSON backups (`.json`)**. PNG backups are not supported by this CLI; the desktop application's PNG restore path is not part of the npm SDK CLI.
+
+Use a JSON backup path for signing:
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json
+```
+
+Signing, sealing, and `can-sign` need a signing-capable Majik Key. If the key is locked, the CLI resolves its passphrase in this order:
+
+1. The `MAJIK_KEY_PASSPHRASE` environment variable, when it is set.
+2. A hidden interactive terminal prompt.
+
+The passphrase is not echoed by the interactive prompt. Verification does not unlock a key: the optional `verify --key` input is used to pin a signer identity and only needs the public-key material in the JSON backup. `inspect` does not need a key.
 
 ### Interactive use
 
 ```bash
-mjksig sign report.pdf --key alice.json
+mjksig sign ./contract.pdf --key ./alice.json
 ```
 
-The CLI prompts for:
-
-```text
-Majik Key passphrase:
-```
+When required, the CLI prompts for the Majik Key passphrase without displaying the characters as they are entered.
 
 ### Non-interactive use
 
 PowerShell:
 
 ```powershell
-$env:MAJIK_KEY_PASSPHRASE="your-passphrase"
+$env:MAJIK_KEY_PASSPHRASE = "your-passphrase"
+mjksig sign .\contract.pdf --key .\alice.json
 ```
 
-Bash/Zsh:
+Bash or Zsh:
 
 ```bash
 export MAJIK_KEY_PASSPHRASE="your-passphrase"
-```
-
-Then:
-
-```bash
-mjksig sign report.pdf --key alice.json
-```
-
-> **Security note:** environment variables can be exposed by process inspection, CI configuration, logs, or debugging tools. Use your CI platform's secret mechanism for production automation.
-
-## Supported key backup format
-
-The npm CLI currently accepts:
-
-```text
-.json
-```
-
-PNG Majik Key backups are rejected by the CLI because the npm package does not use the desktop application's PNG restore path.
-
----
-
-# `sign`
-
-## Basic syntax
-
-```bash
-mjksig sign <input> --key <path>
-```
-
-Embedded signing is the default when no alternate workflow flag is supplied.
-
-### Example
-
-```bash
 mjksig sign ./contract.pdf --key ./alice.json
 ```
 
----
+**Security:** environment variables can be exposed through process inspection, CI configuration, logs, crash reports, or debugging tools. Use your CI platform's secret store, restrict access to key backups, and avoid printing environment values. Do not commit private-key backups or passphrases to source control.
 
-## `sign` options
+## Protocol selection
 
-| Option                  | Argument      | Description                                                               |
-| ----------------------- | ------------- | ------------------------------------------------------------------------- |
-| `-k, --key <path>`      | Path          | Majik Key JSON backup used for signing. Required.                         |
-| `-o, --output <path>`   | Path          | Custom output file or directory where supported by the selected workflow. |
-| `--detached`            | None          | Use detached `.mjksig` signing instead of embedding the envelope.         |
-| `--map`                 | None          | Use MJKSMAP folder-signing mode.                                          |
-| `--mjksmap`             | None          | Alias for `--map`.                                                        |
-| `--as-map`              | None          | Alias for `--map`.                                                        |
-| `--cosign <path>`       | Path          | Co-sign an existing MJKSMAP.                                              |
-| `--cosign-map <path>`   | Path          | Explicit alias/path form for MJKSMAP co-signing.                          |
-| `--bundle`              | None          | Create a ZIP bundle in supported map/co-sign workflows.                   |
-| `--seal`                | None          | Seal the resulting signed envelope in workflows that support sealing.     |
-| `--content-type <mime>` | MIME type     | Set the signature content type metadata.                                  |
-| `--timestamp <iso>`     | ISO timestamp | Set an explicit signature timestamp.                                      |
-| `--valid-until <iso>`   | ISO timestamp | Add an expiration timestamp to the signature metadata.                    |
-| `--allow-key <path>`    | Path          | Add an additional authorized signer to the signing allowlist. Repeatable. |
-| `--tsa-token <path>`    | Path          | Supply a TSA token in supported detached/co-sign workflows.               |
-| `--continue-on-error`   | None          | Continue folder processing after an individual failure.                   |
-| `--overwrite`           | None          | Replace an existing output where supported.                               |
-| `--json`                | None          | Emit machine-readable JSON instead of human-readable output.              |
-
----
-
-# Supported `sign` Workflows and Combinations
-
-The following table covers the meaningful CLI workflow combinations exposed by the current command parser and exercised by the test suite.
-
-| Workflow                               | Example                                                                                                              | What it does                                                                 |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Embedded signing                       | `mjksig sign report.pdf --key alice.json`                                                                            | Signs the file and embeds the signature envelope into the file.              |
-| Embedded + JSON                        | `mjksig sign report.pdf --key alice.json --json`                                                                     | Same as embedded signing, with JSON result output.                           |
-| Embedded + content type                | `mjksig sign data.bin --key alice.json --content-type application/octet-stream`                                      | Stores the supplied MIME type in signature metadata.                         |
-| Embedded + fixed timestamp             | `mjksig sign report.pdf --key alice.json --timestamp 2026-10-01T12:00:00.000Z`                                       | Uses a deterministic signature timestamp.                                    |
-| Embedded + expiration                  | `mjksig sign report.pdf --key alice.json --valid-until 2027-01-01T00:00:00.000Z`                                     | Adds `validUntil` metadata.                                                  |
-| Embedded + allowlist                   | `mjksig sign contract.pdf --key alice.json --allow-key bob.json`                                                     | Alice signs first and establishes an allowlist that includes Bob.            |
-| Embedded + multiple allowlist keys     | `mjksig sign contract.pdf --key alice.json --allow-key bob.json --allow-key carol.json`                              | Establishes an allowlist containing multiple authorized signers.             |
-| Embedded + seal                        | `mjksig sign final.pdf --key alice.json --seal`                                                                      | Signs and seals the resulting envelope.                                      |
-| Embedded + metadata + JSON             | `mjksig sign report.pdf --key alice.json --content-type application/pdf --timestamp 2026-10-01T12:00:00.000Z --json` | Signs with explicit metadata and machine-readable output.                    |
-| Detached signing                       | `mjksig sign report.pdf --key alice.json --detached`                                                                 | Creates `report.pdf.mjksig` and leaves the source file unchanged.            |
-| Detached + custom output               | `mjksig sign report.pdf --key alice.json --detached --output ./signatures/report.mjksig`                             | Writes the detached envelope to a custom path.                               |
-| Detached + overwrite                   | `mjksig sign report.pdf --key alice.json --detached --output ./report.mjksig --overwrite`                            | Replaces an existing detached output.                                        |
-| Detached + allowlist                   | `mjksig sign contract.pdf --key alice.json --detached --allow-key bob.json`                                          | Creates a detached envelope with an allowlist.                               |
-| Detached + JSON                        | `mjksig sign report.pdf --key alice.json --detached --json`                                                          | Detached signing with JSON result output.                                    |
-| Detached + TSA token                   | `mjksig sign report.pdf --key alice.json --detached --tsa-token ./token.bin`                                         | Supplies a TSA token to a supported detached signing flow.                   |
-| Folder MJKSMAP signing                 | `mjksig sign ./project --key alice.json --map`                                                                       | Signs the folder into `signatures.mjksmap`.                                  |
-| Folder MJKSMAP via alias               | `mjksig sign ./project --key alice.json --mjksmap`                                                                   | Same as `--map`.                                                             |
-| Folder MJKSMAP via alias               | `mjksig sign ./project --key alice.json --as-map`                                                                    | Same as `--map`.                                                             |
-| MJKSMAP + allowlist                    | `mjksig sign ./project --key alice.json --map --allow-key bob.json`                                                  | Creates mapped entries while authorizing Bob to co-sign.                     |
-| MJKSMAP + multiple allowlist keys      | `mjksig sign ./project --key alice.json --map --allow-key bob.json --allow-key carol.json`                           | Establishes a multi-signer allowlist on map entries.                         |
-| MJKSMAP + bundle                       | `mjksig sign ./project --key alice.json --map --bundle`                                                              | Creates the map plus a ZIP bundle.                                           |
-| MJKSMAP + JSON                         | `mjksig sign ./project --key alice.json --map --json`                                                                | Creates the map with machine-readable output.                                |
-| MJKSMAP + allowlist + bundle           | `mjksig sign ./project --key alice.json --map --allow-key bob.json --bundle`                                         | Creates an authorized map and a ZIP bundle.                                  |
-| MJKSMAP co-sign                        | `mjksig sign ./project --key bob.json --cosign ./project/signatures.mjksmap --overwrite`                             | Bob adds a signature to each map entry for which Bob is authorized.          |
-| MJKSMAP co-sign via `--cosign-map`     | `mjksig sign ./project --key bob.json --cosign-map ./project/signatures.mjksmap --overwrite`                         | Same co-signing workflow using the explicit `--cosign-map` option.           |
-| MJKSMAP co-sign + bundle               | `mjksig sign ./project --key bob.json --cosign ./project/signatures.mjksmap --bundle --overwrite`                    | Co-signs the map and produces the supported bundle output.                   |
-| MJKSMAP co-sign + JSON                 | `mjksig sign ./project --key bob.json --cosign ./project/signatures.mjksmap --overwrite --json`                      | Co-signs with machine-readable output.                                       |
-| Folder detached signing                | `mjksig sign ./documents --key alice.json --detached`                                                                | Processes signable files in a directory using detached sidecars.             |
-| Folder detached + continue             | `mjksig sign ./documents --key alice.json --detached --continue-on-error`                                            | Keeps processing when an individual file cannot be signed.                   |
-| Folder detached + overwrite            | `mjksig sign ./documents --key alice.json --detached --overwrite`                                                    | Replaces existing detached outputs where supported.                          |
-| Folder detached + continue + overwrite | `mjksig sign ./documents --key alice.json --detached --continue-on-error --overwrite`                                | Continues through failures and replaces existing sidecars where appropriate. |
-
-### Combining independent metadata options
-
-The following options are independent metadata/output modifiers and can be added to an otherwise valid signing workflow when supported:
-
-```text
---content-type <mime>
---timestamp <iso>
---valid-until <iso>
---json
---overwrite
---seal
-```
-
-For example:
+The default for `sign`, `verify`, and `seal` is V2:
 
 ```bash
-mjksig sign contract.pdf \
-  --key alice.json \
-  --content-type application/pdf \
-  --timestamp 2026-10-01T12:00:00.000Z \
-  --valid-until 2027-01-01T00:00:00.000Z \
-  --json
+# V2 is the default; --v2 is optional.
+mjksig sign ./contract.pdf --key ./alice.json
+mjksig verify ./contract.pdf
+mjksig seal ./contract.pdf --key ./alice.json
+
+# Explicitly request V2.
+mjksig sign ./contract.pdf --key ./alice.json --v2
+
+# Write or select a legacy V1 workflow.
+mjksig sign ./legacy.pdf --key ./alice.json --v1
+mjksig verify ./legacy.pdf --key ./alice.json --v1
+mjksig seal ./legacy.pdf --key ./alice.json --v1
 ```
 
----
+`--v1` and `--v2` cannot be combined. The V2 signing algorithm and content-hash selectors are not available for V1 signing. V1 preserves its historical fixed signing and serialization semantics.
 
-# Invalid `sign` Combinations
+## `sign`
 
-The CLI intentionally rejects certain combinations.
+Sign a file or a directory. Embedded signing is the default mode.
 
-| Combination                                      | Result  | Why                                                                             |
-| ------------------------------------------------ | ------- | ------------------------------------------------------------------------------- |
-| `--map --detached`                               | Invalid | Map mode and detached single-envelope mode are different workflows.             |
-| `--map --cosign`                                 | Invalid | Initial map creation and map co-signing are separate operations.                |
-| `--detached --cosign`                            | Invalid | Detached signing and MJKSMAP co-signing are separate operations.                |
-| `--bundle` without `--map` or `--cosign`         | Invalid | Bundling is tied to map/co-sign workflows.                                      |
-| `--tsa-token` without `--detached` or `--cosign` | Invalid | TSA token input is restricted to supported detached/co-sign workflows.          |
-| `--allow-key` with `--cosign`                    | Invalid | Co-signing uses the allowlist already established by the existing envelope/map. |
+### Syntax
 
-> **Allowlist rule:** the first signer establishes the signing allowlist. A later signer should not try to create a new allowlist after another signer has already signed the file. Use the co-sign workflow for an already-authorized signer.
+```bash
+mjksig sign <input> --key <path> [options]
+```
 
----
+### Options
 
-# `verify`
+| Option | Description |
+| --- | --- |
+| `-k, --key <path>` | **Required.** Majik Key JSON backup used to sign. |
+| `-o, --output <path>` | Output file, folder, or map path, depending on the selected mode. |
+| `--v2` | Explicitly select the default V2 protocol. |
+| `--v1` | Write using the legacy V1 protocol. |
+| `--algorithm <keyId>` | V2 signature algorithm ID. Repeat to select multiple registered algorithms. Defaults to Ed25519 + ML-DSA-87. |
+| `--hash-algorithm <hashId>` | V2 content-hash algorithm ID. Defaults to `hash:sha-256`. |
+| `--detached` | Write a detached `.mjksig` envelope instead of embedding it in the input. |
+| `--map` | Create an MJKSMAP manifest for a directory. |
+| `--mjksmap`, `--as-map` | Aliases for `--map`. |
+| `--cosign <path>` | Co-sign an existing MJKSMAP file. The input must be the corresponding directory. |
+| `--cosign-map <path>` | Alias for the existing-map path accepted by `--cosign`. |
+| `--bundle` | Create a ZIP bundle alongside a map. Available with `--map` or map co-signing. |
+| `--seal` | Seal the envelope(s) produced by the operation. |
+| `--content-type <mime>` | Set the content type recorded in signature metadata. |
+| `--timestamp <iso>` | Supply an explicit ISO 8601 signature timestamp. |
+| `--valid-until <iso>` | Add an expiration timestamp to signature metadata. |
+| `--allow-key <path>` | Add another authorized signer to the initial allowlist. Repeatable. The primary signing key is included automatically. |
+| `--tsa-token <path>` | Read a pre-issued TSA token from a JSON file. V2 supports one detached file per token. |
+| `--continue-on-error` | Continue a folder, map, or co-sign batch after an individual file fails. |
+| `--overwrite` | Permit replacing an existing output where the selected mode writes to a separate path. |
+| `--json` | Print the structured operation result as JSON. |
 
-## Syntax
+### V2 algorithm and hash identifiers
+
+The default V2 signature profile is Ed25519 plus ML-DSA-87. You may select a different registered signature-key set by repeating `--algorithm`:
+
+```bash
+mjksig sign ./document.pdf --key ./alice.json --algorithm classic:ed25519 --algorithm pq:ml-dsa-87
+mjksig sign ./document.pdf --key ./alice.json --algorithm pq:ml-dsa-87
+```
+
+The supplied Majik Key must contain the private-key material needed for every selected signature algorithm. The first example explicitly selects the default hybrid profile; the second selects ML-DSA-87 only.
+
+The registered V2 hash IDs are:
+
+| ID | Digest |
+| --- | --- |
+| `hash:sha-256` | SHA-256 |
+| `hash:sha-384` | SHA-384 |
+| `hash:sha-512` | SHA-512 |
+| `hash:sha3-256` | SHA3-256 |
+| `hash:sha3-512` | SHA3-512 |
+
+Example:
+
+```bash
+mjksig sign ./document.pdf --key ./alice.json --hash-algorithm hash:sha3-512
+```
+
+`--algorithm` and `--hash-algorithm` require the V2 protocol. They cannot be combined with `--v1`.
+
+### Signing modes and output behavior
+
+| Mode | Example | Default output behavior |
+| --- | --- | --- |
+| Embedded file | `mjksig sign ./report.pdf --key ./alice.json` | Embeds the envelope in the input file. With no `--output`, the input file is updated in place. |
+| Detached file | `mjksig sign ./report.pdf --key ./alice.json --detached` | Writes `./report.pdf.mjksig`; the source file remains unchanged. |
+| Embedded folder | `mjksig sign ./project --key ./alice.json` | Signs regular files recursively and writes signed files into the input folder by default. |
+| Detached folder | `mjksig sign ./project --key ./alice.json --detached` | Writes one `.mjksig` sidecar per source file, preserving the source files. |
+| MJKSMAP | `mjksig sign ./project --key ./alice.json --map` | Writes `signatures.mjksmap` in the input folder by default. |
+| MJKSMAP co-sign | `mjksig sign ./project --key ./bob.json --cosign ./project/signatures.mjksmap` | Updates the supplied map in place by default. |
+
+For file and folder embedded signing, `--output` selects a separate destination. For detached folder signing, it selects the sidecar output directory. For MJKSMAP creation, it selects the manifest output path. For map co-signing, it selects the updated map output path; without it, the existing map is updated.
+
+When an output is written to a new path, an existing destination is protected unless `--overwrite` is supplied. The default in-place embedded and map co-sign operations intentionally replace their source artifact. When a separate folder output directory is selected, it must not be inside the source directory.
+
+### Embedded signing
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json
+mjksig sign ./contract.pdf --key ./alice.json --output ./signed/contract.pdf
+mjksig sign ./contract.pdf --key ./alice.json --content-type application/pdf --timestamp 2026-12-01T12:00:00.000Z --valid-until 2027-01-01T00:00:00.000Z
+mjksig sign ./final.pdf --key ./alice.json --seal
+```
+
+### Detached signing
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json --detached
+mjksig verify ./contract.pdf --detached ./contract.pdf.mjksig
+```
+
+Choose a custom sidecar path with `--output`:
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json --detached --output ./signatures/contract.mjksig
+mjksig verify ./contract.pdf --detached ./signatures/contract.mjksig
+```
+
+### Folder signing
+
+Embedded folder signing modifies files in the input folder by default. To preserve the originals, specify an output directory outside the source folder:
+
+```bash
+mjksig sign ./project --key ./alice.json --output ./signed-project
+```
+
+Detached folder signing writes sidecars and leaves originals unchanged:
+
+```bash
+mjksig sign ./project --key ./alice.json --detached --output ./project-signatures
+```
+
+The CLI skips symlinks and existing Majik Signature artifacts while walking a folder. Folder operations process regular files recursively.
+
+### MJKSMAP creation and bundles
+
+Create a manifest for the directory:
+
+```bash
+mjksig sign ./project --key ./alice.json --map
+mjksig verify ./project --map ./project/signatures.mjksmap
+```
+
+Create a manifest and a ZIP bundle:
+
+```bash
+mjksig sign ./project --key ./alice.json --map --bundle
+```
+
+The map records relative paths, content hashes, file sizes, MIME types, and envelopes. Verification reports missing, changed, relocated, or unlisted files. The map is a manifest of the original files; it is not a signature sidecar per file.
+
+### Allowlists and co-signing
+
+The first signer establishes the allowlist. The primary signing key is included automatically, and each `--allow-key` adds another permitted signer:
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json --allow-key ./bob.json --allow-key ./carol.json
+```
+
+For a folder manifest:
+
+```bash
+mjksig sign ./project --key ./alice.json --map --allow-key ./bob.json
+mjksig sign ./project --key ./bob.json --cosign ./project/signatures.mjksmap
+mjksig verify ./project --map ./project/signatures.mjksmap
+```
+
+A co-signer must be present in the existing allowlist and must have the matching public-key material. Do not try to replace the original allowlist during co-signing; the CLI rejects `--allow-key` with `--cosign`.
+
+### Batch failures and overwriting
+
+Folder and map workflows stop on the first per-file failure unless `--continue-on-error` is supplied. When continuation is enabled, the structured result includes per-file failures and the command returns a failing exit code if any file failed.
+
+```bash
+mjksig sign ./documents --key ./alice.json --detached --continue-on-error
+mjksig sign ./documents --key ./alice.json --detached --continue-on-error --overwrite
+```
+
+### TSA token input
+
+The CLI reads `--tsa-token` as a **JSON file containing a pre-issued Majik Timestamp object**; it does not read a raw binary token file.
+
+For V2, the token is bound to one signature digest. Supply it only when signing one detached file:
+
+```bash
+mjksig sign ./report.pdf --key ./alice.json --detached --tsa-token ./timestamp.json
+```
+
+Do not reuse that token for another file. V2 CLI TSA-token input is rejected for folder and map workflows. In the legacy V1 path, a TSA token is accepted for detached signing or MJKSMAP co-signing, but not initial map creation.
+
+## `verify`
+
+Verify an embedded signature, a detached `.mjksig` envelope, or a directory against an `.mjksmap` manifest.
+
+### Syntax
 
 ```bash
 mjksig verify <input> [options]
 ```
 
-`verify` supports the following verification targets:
+### Options
 
-- Embedded signature in the input file
-- Detached `.mjksig` envelope supplied with `--detached`
-- Folder contents verified against an `.mjksmap` supplied with `--map`
+| Option | Description |
+| --- | --- |
+| `-k, --key <path>` | Optional Majik Key JSON backup used to pin a trusted signer identity. |
+| `--detached <path>` | Detached `.mjksig` envelope to verify against the input file. |
+| `--map <path>` | MJKSMAP manifest used to verify the input directory. |
+| `--order <signers>` | Comma-separated signer fingerprints in expected chronological order. |
+| `--strict` | Requires `--order`; the supplied sequence must match the full signer sequence. |
+| `--v2` | Explicitly select the default V2 verifier. |
+| `--v1` | Select the legacy V1-only verifier. |
+| `--json` | Print the structured verification result as JSON. |
 
-## Options
-
-| Option              | Argument | Description                                                        |
-| ------------------- | -------- | ------------------------------------------------------------------ |
-| `-k, --key <path>`  | Path     | Optional Majik Key reference for supported verification workflows. |
-| `--detached <path>` | Path     | Detached `.mjksig` envelope to verify against the input file.      |
-| `--map <path>`      | Path     | `.mjksmap` file used to verify a folder.                           |
-| `--order <signers>` | CSV      | Expected signer fingerprints in order, separated by commas.        |
-| `--strict`          | None     | Enable strict verification behavior.                               |
-| `--json`            | None     | Emit machine-readable JSON.                                        |
-
----
-
-# `verify` Examples
-
-| Workflow                        | Example                                                                                 | What it does                                            |
-| ------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Verify embedded                 | `mjksig verify report.pdf`                                                              | Verifies the signature embedded in `report.pdf`.        |
-| Verify embedded + JSON          | `mjksig verify report.pdf --json`                                                       | Returns the embedded verification result as JSON.       |
-| Verify embedded + strict        | `mjksig verify report.pdf --strict`                                                     | Performs strict verification.                           |
-| Verify with signer order        | `mjksig verify report.pdf --order alice,bob`                                            | Supplies an expected signer sequence.                   |
-| Verify + order + strict         | `mjksig verify report.pdf --order alice,bob --strict`                                   | Combines signer-order and strict verification.          |
-| Verify detached                 | `mjksig verify report.pdf --detached report.pdf.mjksig`                                 | Verifies the source file against its detached envelope. |
-| Verify detached + JSON          | `mjksig verify report.pdf --detached report.pdf.mjksig --json`                          | Detached verification with JSON output.                 |
-| Verify detached + order         | `mjksig verify report.pdf --detached report.pdf.mjksig --order alice,bob`               | Detached verification with expected signer ordering.    |
-| Verify detached + strict        | `mjksig verify report.pdf --detached report.pdf.mjksig --strict`                        | Strict detached verification.                           |
-| Verify MJKSMAP                  | `mjksig verify ./project --map ./project/signatures.mjksmap`                            | Verifies every mapped file against the manifest.        |
-| Verify MJKSMAP + JSON           | `mjksig verify ./project --map ./project/signatures.mjksmap --json`                     | Returns map verification as JSON.                       |
-| Verify MJKSMAP + order          | `mjksig verify ./project --map ./project/signatures.mjksmap --order alice,bob`          | Verifies the map while checking signer order.           |
-| Verify MJKSMAP + strict         | `mjksig verify ./project --map ./project/signatures.mjksmap --strict`                   | Strict map verification.                                |
-| Verify MJKSMAP + order + strict | `mjksig verify ./project --map ./project/signatures.mjksmap --order alice,bob --strict` | Strict map verification with signer-order constraints.  |
-
----
-
-# Verification Outcomes and Exit Codes
-
-The CLI uses exit codes suitable for scripting and CI.
-
-| Exit code | Meaning                                                                                          |
-| --------: | ------------------------------------------------------------------------------------------------ |
-|       `0` | Operation succeeded.                                                                             |
-|       `1` | Operation completed with an unsuccessful result, such as invalid verification or denied signing. |
-|       `2` | CLI usage/parsing failure, such as a missing required option or incompatible flags.              |
-
-Typical verification verdicts include:
-
-| Verdict    | Meaning                                                                      |
-| ---------- | ---------------------------------------------------------------------------- |
-| `valid`    | Signature verification succeeded.                                            |
-| `invalid`  | A signature exists but verification failed, such as after content tampering. |
-| `unsigned` | No recognized signature was found for the selected verification workflow.    |
-
-For MJKSMAP verification, per-file results can additionally identify conditions such as tampering, missing files, and relocated files.
-
----
-
-# `seal`
-
-`seal` applies a seal to an existing embedded signature envelope or detached `.mjksig` envelope.
-
-## Syntax
+### Embedded verification
 
 ```bash
-mjksig seal <input> --key <path>
+mjksig verify ./contract.pdf
+mjksig verify ./contract.pdf --key ./alice.json
 ```
 
-## Options
+Without `--key`, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. Use `--key` when you need to pin a known signer key. The supplied key must identify a signer in the envelope.
 
-| Option                | Argument      | Description                                             |
-| --------------------- | ------------- | ------------------------------------------------------- |
-| `-k, --key <path>`    | Path          | Majik Key JSON backup used to apply the seal. Required. |
-| `-o, --output <path>` | Path          | Optional output destination where supported.            |
-| `--timestamp <iso>`   | ISO timestamp | Explicit seal timestamp.                                |
-| `--overwrite`         | None          | Replace an existing output where supported.             |
-| `--json`              | None          | Emit machine-readable JSON.                             |
-
-## Examples
-
-| Workflow                      | Example                                                                            | What it does                                                    |
-| ----------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Seal embedded file            | `mjksig seal final.pdf --key alice.json`                                           | Applies a seal to the embedded envelope.                        |
-| Seal embedded + timestamp     | `mjksig seal final.pdf --key alice.json --timestamp 2026-10-01T12:00:00.000Z`      | Applies a seal with an explicit timestamp.                      |
-| Seal embedded + JSON          | `mjksig seal final.pdf --key alice.json --json`                                    | Applies the seal and emits JSON.                                |
-| Seal detached envelope        | `mjksig seal final.pdf.mjksig --key alice.json`                                    | Seals an existing `.mjksig` envelope.                           |
-| Seal detached + overwrite     | `mjksig seal final.pdf.mjksig --key alice.json --overwrite`                        | Rewrites the detached envelope after sealing.                   |
-| Seal detached + custom output | `mjksig seal final.pdf.mjksig --key alice.json --output ./sealed/final.pdf.mjksig` | Writes the resulting envelope to a custom path where supported. |
-
-A sealed envelope is intended to reject later signing attempts.
-
----
-
-# `can-sign`
-
-`can-sign` checks whether a specified Majik Key is permitted to sign the target.
-
-## Syntax
+### Detached verification
 
 ```bash
-mjksig can-sign <input> --key <path>
+mjksig verify ./contract.pdf --detached ./contract.pdf.mjksig
 ```
 
-## Options
+The first argument is the original file; `--detached` points to its detached envelope.
 
-| Option             | Argument | Description                              |
-| ------------------ | -------- | ---------------------------------------- |
-| `-k, --key <path>` | Path     | Majik Key JSON backup to test. Required. |
-| `--json`           | None     | Emit machine-readable JSON.              |
-
-## Examples
-
-| Workflow                    | Example                                              | What it does                                                         |
-| --------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
-| Check unsigned file         | `mjksig can-sign report.pdf --key alice.json`        | Determines whether Alice is allowed to sign.                         |
-| Check with JSON             | `mjksig can-sign report.pdf --key alice.json --json` | Same check with machine-readable output.                             |
-| Check a sealed file         | `mjksig can-sign final.pdf --key bob.json`           | Reports that the sealed file is not available for another signature. |
-| Check an allowlisted signer | `mjksig can-sign contract.pdf --key bob.json`        | Determines whether Bob satisfies the signing policy.                 |
-| Check a denied signer       | `mjksig can-sign contract.pdf --key carol.json`      | Reports that Carol is not permitted when the allowlist excludes her. |
-
----
-
-# `inspect`
-
-`inspect` is read-only. It reports whether a recognized Majik Signature envelope is present and returns envelope metadata without modifying the target.
-
-## Syntax
-
-```bash
-mjksig inspect <input>
-```
-
-## Options
-
-| Option   | Argument | Description                            |
-| -------- | -------- | -------------------------------------- |
-| `--json` | None     | Emit machine-readable inspection data. |
-
-## Examples
-
-| Workflow                  | Example                                   | What it does                                        |
-| ------------------------- | ----------------------------------------- | --------------------------------------------------- |
-| Inspect unsigned file     | `mjksig inspect report.pdf`               | Determines whether a signature envelope is present. |
-| Inspect signed file       | `mjksig inspect signed.pdf`               | Displays signature/envelope metadata.               |
-| Inspect detached envelope | `mjksig inspect signed.pdf.mjksig`        | Inspects the `.mjksig` envelope directly.           |
-| Inspect as JSON           | `mjksig inspect signed.pdf --json`        | Returns machine-readable inspection data.           |
-| Inspect detached as JSON  | `mjksig inspect signed.pdf.mjksig --json` | Inspects a detached envelope with JSON output.      |
-
----
-
-# MJKSMAP Workflows
-
-MJKSMAP is intended for folder-level integrity and multi-file signing workflows.
-
-## Create a map
-
-```bash
-mjksig sign ./project --key alice.json --map
-```
-
-Typical result:
-
-```text
-project/
-├── alpha.txt
-├── nested/
-│   └── beta.txt
-└── signatures.mjksmap
-```
-
-## Verify the map
+### MJKSMAP verification
 
 ```bash
 mjksig verify ./project --map ./project/signatures.mjksmap
+mjksig verify ./project --map ./project/signatures.mjksmap --key ./alice.json
 ```
 
-This can detect conditions such as:
+The input must be a directory when `--map` is used. The CLI checks files against the manifest, including content hashes, and reports files that are missing, changed, relocated, or not represented by the map.
 
-- Modified file content
-- Missing mapped files
-- Relocated files identified by content hash
+### Signing-order verification
 
-## Create a map and bundle
+Pass the actual signer fingerprints, not display names such as `alice` or `bob`. A fingerprint is exposed as `signerId` in the signing result and signature metadata.
 
 ```bash
-mjksig sign ./project --key alice.json --map --bundle
+mjksig verify ./contract.pdf --order FINGERPRINT_A,FINGERPRINT_B
+mjksig verify ./contract.pdf --order FINGERPRINT_A,FINGERPRINT_B --strict
 ```
 
-## Establish an allowlist during map creation
+Without `--strict`, the listed fingerprints must appear in the requested relative order; other signers may also be present. With `--strict`, the list must match the complete chronological signer sequence. `--strict` without `--order` is rejected. For MJKSMAP verification, the order is checked for each mapped envelope.
+
+`--map` and `--detached` are different verification targets and cannot be combined in one command.
+
+## `seal`
+
+Seal an existing signed embedded file or detached `.mjksig` envelope. A seal commits to the envelope state and prevents later signatures from being added.
+
+### Syntax
 
 ```bash
-mjksig sign ./project \
-  --key alice.json \
-  --map \
-  --allow-key bob.json
+mjksig seal <input> --key <path> [options]
 ```
 
-Bob can then co-sign the existing map:
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-k, --key <path>` | **Required.** Majik Key JSON backup used to seal. |
+| `-o, --output <path>` | Optional output destination. Without it, the input artifact is updated in place. |
+| `--timestamp <iso>` | Explicit ISO 8601 seal timestamp. |
+| `--hash-algorithm <hashId>` | V2 seal commitment hash ID; defaults to `hash:sha3-512`. |
+| `--v2` | Explicitly select the default V2 seal implementation. |
+| `--v1` | Seal a legacy V1 envelope. |
+| `--overwrite` | Permit replacing an existing separate output. |
+| `--json` | Print the structured seal result as JSON. |
+
+The V2 seal hash can be selected from the registered hash IDs listed under [V2 algorithm and hash identifiers](#v2-algorithm-and-hash-identifiers). `--hash-algorithm` is V2-only and cannot be combined with `--v1`.
 
 ```bash
-mjksig sign ./project \
-  --key bob.json \
-  --cosign ./project/signatures.mjksmap \
-  --overwrite
+# Embedded file
+mjksig seal ./final.pdf --key ./alice.json
+
+# Detached envelope
+mjksig seal ./final.pdf.mjksig --key ./alice.json
+
+# Write a separate sealed artifact
+mjksig seal ./final.pdf.mjksig --key ./alice.json --output ./sealed/final.pdf.mjksig
+
+# Select a different V2 commitment hash
+mjksig seal ./final.pdf --key ./alice.json --hash-algorithm hash:sha-256
 ```
 
----
+The input must already contain a supported signature envelope. An unsigned file cannot be sealed, and an envelope cannot be sealed twice.
 
-# Multi-Signature and Allowlists
+## `can-sign`
 
-An allowlist controls which additional signers may add signatures after the first signer.
+Check whether the supplied Majik Key is permitted to add a signature to an embedded file.
 
-## Establish an allowlist
-
-The first signer establishes the policy:
+### Syntax
 
 ```bash
-mjksig sign contract.pdf \
-  --key alice.json \
-  --allow-key bob.json
+mjksig can-sign <input> --key <path> [--json]
 ```
 
-For multiple authorized signers:
+The key is required and must be signing-capable. An unsigned file can be signed by a valid key. For a signed file, the command checks whether the envelope is sealed and whether the key matches the existing signer policy or allowlist.
 
 ```bash
-mjksig sign contract.pdf \
-  --key alice.json \
-  --allow-key bob.json \
-  --allow-key carol.json
+mjksig can-sign ./contract.pdf --key ./bob.json
+mjksig can-sign ./contract.pdf --key ./bob.json --json
 ```
 
-## Check permission
+This command evaluates the embedded signing policy; it does not create a signature.
+
+## `inspect`
+
+Inspect signature metadata without modifying or cryptographically verifying the file.
+
+### Syntax
 
 ```bash
-mjksig can-sign contract.pdf --key bob.json
+mjksig inspect <input> [--json]
 ```
 
-## Co-sign an MJKSMAP
+The input may be a file with an embedded envelope or a detached `.mjksig` file:
 
 ```bash
-mjksig sign ./project \
-  --key bob.json \
-  --cosign ./project/signatures.mjksmap \
-  --overwrite
+mjksig inspect ./contract.pdf
+mjksig inspect ./contract.pdf.mjksig --json
 ```
 
-> **Important:** an allowlist is established by the first signer. A later signer should use the existing allowlist rather than attempting to replace it.
+Inspection reports envelope presence, protocol version, algorithms, and seal metadata when available. A successful inspection means the envelope could be parsed; it does **not** mean the signature has been verified or that the signer is trusted.
 
----
+## JSON output and automation
 
-# Batch Detached Signing
-
-Detached mode can process folder contents.
-
-## Basic batch signing
+Pass `--json` to any operation command to emit its structured result to standard output:
 
 ```bash
-mjksig sign ./documents --key alice.json --detached
+mjksig sign ./contract.pdf --key ./alice.json --json
+mjksig verify ./contract.pdf --json
+mjksig seal ./contract.pdf --key ./alice.json --json
+mjksig can-sign ./contract.pdf --key ./alice.json --json
+mjksig inspect ./contract.pdf --json
 ```
 
-## Continue after individual failures
+Each result includes common fields such as `ok`, `command`, and `message`, plus command- and mode-specific fields. The exact result fields vary by operation; consumers should branch on the command, `ok`, and operation-specific fields rather than relying on human-readable terminal formatting. Batch results include per-file details and failures. Progress and diagnostic messages may be written to standard error.
 
-```bash
-mjksig sign ./documents \
-  --key alice.json \
-  --detached \
-  --continue-on-error
-```
-
-This is useful when one output already exists or one file cannot be signed but the remaining files should continue processing.
-
-## Continue and overwrite
-
-```bash
-mjksig sign ./documents \
-  --key alice.json \
-  --detached \
-  --continue-on-error \
-  --overwrite
-```
-
----
-
-# JSON Output
-
-Use `--json` when `mjksig` is being consumed by another program.
-
-Examples:
-
-```bash
-mjksig sign report.pdf --key alice.json --json
-```
-
-```bash
-mjksig verify report.pdf --json
-```
-
-```bash
-mjksig can-sign report.pdf --key alice.json --json
-```
-
-```bash
-mjksig inspect report.pdf --json
-```
-
-Typical automation pattern:
+Example PowerShell automation:
 
 ```powershell
-mjksig verify release.zip --json
-
+mjksig verify .\release.pdf --json
 if ($LASTEXITCODE -ne 0) {
     throw "Majik Signature verification failed"
 }
 ```
 
----
-
-# Common End-to-End Recipes
-
-## 1. Sign a document for self-contained verification
+Example Bash automation:
 
 ```bash
-mjksig sign contract.pdf --key alice.json
+if mjksig verify ./release.pdf --json; then
+  echo "Verification passed"
+else
+  echo "Verification failed" >&2
+  exit 1
+fi
 ```
 
-Then verify:
+## Exit codes
+
+| Exit code | Meaning |
+| ---: | --- |
+| `0` | The operation completed successfully. |
+| `1` | Operational failure or unsuccessful verification. Commander parsing errors, such as missing required options, also return a non-zero error status. |
+| `2` | Explicit CLI validation failure for incompatible or unsupported option combinations, or a startup failure. |
+
+A parseable but unsigned file is an unsuccessful verification result and therefore returns a non-zero exit code. A successful `inspect` of an unsigned file is not a cryptographic verification.
+
+## Common end-to-end recipes
+
+### Sign and verify an embedded document
 
 ```bash
-mjksig verify contract.pdf
+mjksig sign ./contract.pdf --key ./alice.json
+mjksig verify ./contract.pdf --key ./alice.json
 ```
 
----
-
-## 2. Create and verify a detached signature
-
-Create:
+### Create and verify a detached signature
 
 ```bash
-mjksig sign contract.pdf --key alice.json --detached
+mjksig sign ./contract.pdf --key ./alice.json --detached
+mjksig verify ./contract.pdf --detached ./contract.pdf.mjksig --key ./alice.json
 ```
 
-Verify:
+### Create an allowlisted, multi-signer document
 
 ```bash
-mjksig verify contract.pdf --detached contract.pdf.mjksig
+mjksig sign ./contract.pdf --key ./alice.json --allow-key ./bob.json
+mjksig sign ./contract.pdf --key ./bob.json
+mjksig verify ./contract.pdf --key ./alice.json
 ```
 
----
-
-## 3. Sign and expire a document
+### Create and verify a portable folder manifest
 
 ```bash
-mjksig sign contract.pdf \
-  --key alice.json \
-  --timestamp 2026-10-01T12:00:00.000Z \
-  --valid-until 2027-01-01T00:00:00.000Z
-```
-
----
-
-## 4. Sign and seal a final document
-
-```bash
-mjksig sign final-contract.pdf --key alice.json --seal
-```
-
-Then check whether another signer can add a signature:
-
-```bash
-mjksig can-sign final-contract.pdf --key bob.json
-```
-
----
-
-## 5. Sign an entire project folder
-
-```bash
-mjksig sign ./project --key alice.json --map
-```
-
-Verify later:
-
-```bash
-mjksig verify ./project --map ./project/signatures.mjksmap
-```
-
----
-
-## 6. Create a portable map bundle
-
-```bash
-mjksig sign ./project --key alice.json --map --bundle
-```
-
----
-
-## 7. Authorize a second signer and co-sign a map
-
-Alice establishes the policy:
-
-```bash
-mjksig sign ./project \
-  --key alice.json \
-  --map \
-  --allow-key bob.json
-```
-
-Bob co-signs:
-
-```bash
-mjksig sign ./project \
-  --key bob.json \
-  --cosign ./project/signatures.mjksmap \
-  --overwrite
-```
-
-Verify:
-
-```bash
-mjksig verify ./project --map ./project/signatures.mjksmap
-```
-
----
-
-## 8. Run in CI without an interactive terminal
-
-```bash
-export MAJIK_KEY_PASSPHRASE="$MAJIK_KEY_SECRET"
-```
-
-Then:
-
-```bash
-mjksig sign ./release \
-  --key ./keys/release.json \
-  --map \
-  --bundle \
-  --json
-```
-
----
-
-# `npx` Usage
-
-The npm package is scoped, so the most explicit `npx` invocation is:
-
-```bash
-npx @majikah/majik-signature <command> [options]
-```
-
-Examples:
-
-```bash
-npx @majikah/majik-signature --help
-```
-
-```bash
-npx @majikah/majik-signature sign report.pdf --key alice.json
-```
-
-```bash
-npx @majikah/majik-signature verify report.pdf
-```
-
-Pin a version:
-
-```bash
-npx @majikah/majik-signature verify report.pdf
-```
-
-After a global npm install, the executable is simply:
-
-```bash
-mjksig verify report.pdf
-```
-
-> If another application also installs an executable named `mjksig`, a direct `mjksig` invocation uses whichever executable appears first on the system `PATH`. Using `npx @majikah/majik-signature ...` explicitly targets the npm package.
-
----
-
-# Complete Command Cheat Sheet
-
-| Goal                         | Command                                                                            |
-| ---------------------------- | ---------------------------------------------------------------------------------- |
-| Show help                    | `mjksig --help`                                                                    |
-| Show version                 | `mjksig --version`                                                                 |
-| Embedded sign                | `mjksig sign FILE --key KEY.json`                                                  |
-| Embedded sign with allowlist | `mjksig sign FILE --key ALICE.json --allow-key BOB.json`                           |
-| Embedded sign + seal         | `mjksig sign FILE --key KEY.json --seal`                                           |
-| Embedded sign + JSON         | `mjksig sign FILE --key KEY.json --json`                                           |
-| Detached sign                | `mjksig sign FILE --key KEY.json --detached`                                       |
-| Detached sign to custom path | `mjksig sign FILE --key KEY.json --detached --output OUT.mjksig`                   |
-| Verify embedded              | `mjksig verify FILE`                                                               |
-| Verify detached              | `mjksig verify FILE --detached FILE.mjksig`                                        |
-| Verify map                   | `mjksig verify FOLDER --map FOLDER/signatures.mjksmap`                             |
-| Create map                   | `mjksig sign FOLDER --key KEY.json --map`                                          |
-| Create map + bundle          | `mjksig sign FOLDER --key KEY.json --map --bundle`                                 |
-| Co-sign map                  | `mjksig sign FOLDER --key KEY.json --cosign FOLDER/signatures.mjksmap --overwrite` |
-| Check signing permission     | `mjksig can-sign FILE --key KEY.json`                                              |
-| Seal embedded                | `mjksig seal FILE --key KEY.json`                                                  |
-| Seal detached                | `mjksig seal FILE.mjksig --key KEY.json --overwrite`                               |
-| Inspect                      | `mjksig inspect FILE`                                                              |
-| JSON output                  | Add `--json`                                                                       |
-| Non-interactive passphrase   | Set `MAJIK_KEY_PASSPHRASE`                                                         |
-
----
-
-# Operational Notes
-
-### Use JSON output for automation
-
-Human-readable output is best for interactive use. `--json` is intended for scripts, CI/CD, agents, and other software.
-
-### Use `--overwrite` deliberately
-
-It permits replacement of an existing output. Use it only when replacement is intentional.
-
-### Protect private key backups
-
-Majik Key JSON backups can contain encrypted private-key material. Keep them out of public repositories and use appropriate filesystem/secret-storage protections.
-
-### Prefer pinned versions in reproducible automation
-
-For CI/release systems:
-
-```bash
-npx @majikah/majik-signature verify release.zip
-```
-
-### Verify before distribution
-
-A useful release workflow is:
-
-```bash
-mjksig sign ./release --key ./keys/release.json --map --bundle
+mjksig sign ./release --key ./release-key.json --map --bundle
 mjksig verify ./release --map ./release/signatures.mjksmap
 ```
 
----
-
-# Summary
-
-The most common commands are:
+### Co-sign a folder manifest
 
 ```bash
-# Embedded signing
-mjksig sign report.pdf --key alice.json
-
-# Detached signing
-mjksig sign report.pdf --key alice.json --detached
-
-# Verify embedded
-mjksig verify report.pdf
-
-# Verify detached
-mjksig verify report.pdf --detached report.pdf.mjksig
-
-# Folder map
-mjksig sign ./project --key alice.json --map
-
-# Verify map
-mjksig verify ./project --map ./project/signatures.mjksmap
-
-# Check signing permission
-mjksig can-sign report.pdf --key alice.json
-
-# Seal
-mjksig seal report.pdf --key alice.json
-
-# Inspect
-mjksig inspect report.pdf
-
-# Machine-readable output
-mjksig verify report.pdf --json
+mjksig sign ./release --key ./alice.json --map --allow-key ./bob.json
+mjksig sign ./release --key ./bob.json --cosign ./release/signatures.mjksmap
+mjksig verify ./release --map ./release/signatures.mjksmap
 ```
+
+### Run a V2 detached TSA workflow
+
+```bash
+mjksig sign ./release.pdf --key ./alice.json --detached --tsa-token ./release-timestamp.json
+mjksig verify ./release.pdf --detached ./release.pdf.mjksig --key ./alice.json
+```
+
+### Run non-interactively in CI
+
+Store the passphrase in your CI provider's secret manager, expose it to the process as `MAJIK_KEY_PASSPHRASE`, then run a pinned CLI version:
+
+```bash
+export MAJIK_KEY_PASSPHRASE="value-from-ci-secret-store"
+npx --yes @majikah/majik-signature@2.0.1 sign ./release --key ./keys/release.json --map --bundle --json
+npx --yes @majikah/majik-signature@2.0.1 verify ./release --map ./release/signatures.mjksmap --json
+```
+
+## Operational guidance
+
+- Prefer an exact package version in CI and release automation.
+- Keep Majik Key JSON backups private; they may contain encrypted private-key material.
+- Use a CI secret store for `MAJIK_KEY_PASSPHRASE`; never echo it.
+- Use `--overwrite` only when replacing a destination is intentional.
+- Use `verify` before distributing files or bundles. Use `--key` when signer identity must be pinned to a separately trusted key.
+- Use `inspect` for metadata discovery, not as a replacement for verification.
+- Use `--json` for automation and parse operation-specific results rather than terminal prose.
+
+For the SDK API and wire-format specifications, see [README.md](./README.md), [MJKSIG_SPEC.md](./MJKSIG_SPEC.md), and [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md).
 
 **Sign. Anchor. Verify. Trust the Chain. Just like Majik.**

@@ -591,6 +591,45 @@ describe("Majik Signature CLI", () => {
       expect(process.exitCode).toBe(2);
     });
 
+    it("rejects conflicting --map and --detached verification targets", async () => {
+      const program = createProgram();
+      program.exitOverride();
+
+      await expect(
+        program.parseAsync([
+          "node",
+          "mjksig",
+          "verify",
+          "source.txt",
+          "--map",
+          "project.mjksmap",
+          "--detached",
+          "source.txt.mjksig",
+        ]),
+      ).rejects.toThrow(/--map and --detached cannot be combined/i);
+
+      expect(process.exitCode).toBe(2);
+      resetExitCode();
+    });
+
+    it("requires --order when --strict is used for verification", async () => {
+      const program = createProgram();
+      program.exitOverride();
+
+      await expect(
+        program.parseAsync([
+          "node",
+          "mjksig",
+          "verify",
+          "source.txt",
+          "--strict",
+        ]),
+      ).rejects.toThrow(/--strict requires --order/i);
+
+      expect(process.exitCode).toBe(2);
+      resetExitCode();
+    });
+
     it("rejects --bundle without --map or --cosign", async () => {
       const program = createProgram();
 
@@ -611,6 +650,30 @@ describe("Majik Signature CLI", () => {
       ).rejects.toThrow(/--bundle requires/i);
 
       expect(process.exitCode).toBe(2);
+    });
+
+    it("rejects --hash-algorithm when sealing a legacy V1 envelope", async () => {
+      const program = createProgram();
+      program.exitOverride();
+      const keyPath = await writeKeyFile(keyA, "parser/seal-v1-alice.json");
+      const file = await createFixtureFile("parser/seal-v1.txt", "seal v1");
+
+      await expect(
+        program.parseAsync([
+          "node",
+          "mjksig",
+          "seal",
+          file,
+          "--key",
+          keyPath,
+          "--v1",
+          "--hash-algorithm",
+          HASH_ALGORITHM_ID.SHA3_512,
+        ]),
+      ).rejects.toThrow(/--hash-algorithm requires the v2 protocol/i);
+
+      expect(process.exitCode).toBe(2);
+      resetExitCode();
     });
 
     it("accepts --json as a boolean flag", () => {
