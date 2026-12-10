@@ -26,7 +26,7 @@ import {
   slh_dsa_shake_256s,
   slh_dsa_shake_256f,
 } from "@noble/post-quantum/slh-dsa.js";
-import { falcon512, falcon1024 } from "@noble/post-quantum/falcon.js";
+import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
 import { MAX_ALGORITHM_ID_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD } from "../constants.js";
 import { isDenseDataArray } from "../security/untrusted-input.js";
 import {
@@ -144,8 +144,8 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.SLH_DSA_SHAKE_192F, "SLH-DSA-SHAKE-192f", slh_dsa_shake_192f),
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256S, "SLH-DSA-SHAKE-256s", slh_dsa_shake_256s),
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256F, "SLH-DSA-SHAKE-256f", slh_dsa_shake_256f),
-  nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3)", falcon512),
-  nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3)", falcon1024),
+  nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3, padded)", falcon512padded),
+  nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3, padded)", falcon1024padded),
 ]);
 
 /**
