@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
 import { KeyId, KEY_ALGORITHMS } from "@majikah/majik-key";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
@@ -100,6 +101,27 @@ describe("Majik Signature algorithm registry", () => {
       slh.sizes.privateKey,
       slh.sizes.signature,
     ]).toEqual([32, 64, 7856]);
+  });
+
+  it.each([
+    [KeyId.FALCON_512, falcon512padded, new Uint8Array(48).fill(0x51)],
+    [KeyId.FALCON_1024, falcon1024padded, new Uint8Array(48).fill(0xA2)],
+  ] as const)("uses the fixed-length padded Round 3 wire format for %s", async (keyId, primitive, seed) => {
+    const { publicKey, secretKey } = primitive.keygen(seed);
+    const handler = getSignatureAlgorithm(keyId)!;
+    const message = new TextEncoder().encode("Majik Signature Falcon Round 3 padded compatibility");
+    const signature = await handler.sign({ message, privateKey: secretKey });
+
+    expect(handler.sizes.publicKey).toBe(publicKey.length);
+    expect(handler.sizes.privateKey).toBe(secretKey.length);
+    expect(handler.sizes.signature).toBe(primitive.lengths.signature);
+    expect(signature).toHaveLength(primitive.lengths.signature);
+    expect(primitive.verify(signature, message, publicKey)).toBe(true);
+    expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+
+    const tampered = Uint8Array.from(signature);
+    tampered[tampered.length - 1] ^= 0x01;
+    expect(await handler.verify({ message, signature: tampered, publicKey })).toBe(false);
   });
 
   it("enforces a uniform contract and rejects malformed key/signature lengths", async () => {
