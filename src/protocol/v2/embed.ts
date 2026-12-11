@@ -261,6 +261,9 @@ async function verifyRevisionSetV2(
   options: VerifyFileRevisionsV2Options,
   detached: boolean,
 ): Promise<RevisionSetVerificationV2> {
+  if (!Array.isArray(revisions)) {
+    throw new TypeError("revisions must be an array of historical file inputs");
+  }
   const chain = envelope.fileVersions;
   if (chain.length === 0) {
     throw new MajikSignatureValidationError(
@@ -270,8 +273,8 @@ async function verifyRevisionSetV2(
   }
   if (
     chain.length > MAX_REVISION_FILES_V2 ||
-    revisions.length > MAX_REVISION_FILES_V2 ||
-    revisions.length > chain.length
+    revisions.length > MAX_REVISION_FILES_V2 - 1 ||
+    revisions.length > chain.length - 1
   ) {
     throw new MajikSignatureValidationError(
       `Revision input exceeds the ${MAX_REVISION_FILES_V2}-file safety limit or contains more files than the recorded chain`,
