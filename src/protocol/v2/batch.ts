@@ -446,6 +446,9 @@ async function hashSourceAlgorithms(
   if (distinct.length === 0) {
     throw new TypeError("At least one registered hash algorithm is required");
   }
+  if (options.signal?.aborted) {
+    throw new Error("Batch hashing was aborted");
+  }
   const chunkSize = options.chunkSize ?? DEFAULT_HASH_CHUNK_SIZE;
   validateHashChunkSize(chunkSize);
   const maxBytes = options.maxBytes;
