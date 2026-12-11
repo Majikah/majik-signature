@@ -394,8 +394,8 @@ async function verifyRevisionSetV2(
           if ("keys" in resolved) {
             expectedSigner = resolved as ExpectedSignerV2;
           } else {
-            expectedSigner = expectedSignerFromLegacyKeys(signature, resolved);
-            if (!expectedSigner) {
+            const legacySigner = expectedSignerFromLegacyKeys(signature, resolved);
+            if (!legacySigner) {
               resultsByVersion[index] = {
                 version: entry.version,
                 status: "signature_invalid",
@@ -408,6 +408,7 @@ async function verifyRevisionSetV2(
               };
               continue;
             }
+            expectedSigner = legacySigner;
           }
         } catch (error) {
           resultsByVersion[index] = {

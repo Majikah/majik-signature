@@ -43,6 +43,12 @@ export interface SignatureOrderResultV2 extends SignatureOrderResult {
   integrityValid: boolean;
   /** The supplied latest file bytes match and verify against the latest revision. */
   fileContentValid: boolean;
+  /** Trust source used to verify the latest revision signature. */
+  latestKeySource: "caller" | "embedded";
+  /** Every signature record in the envelope passed cryptographic commitment verification. */
+  envelopeSignaturesValid: boolean;
+  /** Envelope signatures that failed commitment verification, including non-expected signers. */
+  invalidEnvelopeSigners: string[];
   /** Signers whose TSA token was not validated against a caller-trusted TSA key. */
   untrustedTsaSigners: string[];
 }
