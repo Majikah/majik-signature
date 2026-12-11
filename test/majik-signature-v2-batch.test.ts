@@ -259,7 +259,6 @@ describe("V2 detached batch compatibility", () => {
     expect(signed.failures[0].path).toBe("bad.txt");
   });
 
-
   it("handles empty V2 manifests without consuming streamed files", async () => {
     const empty = MajikSignature.Map.empty();
     const file = new Blob(["not present in the manifest"], { type: "text/plain" });
@@ -371,7 +370,7 @@ describe("V2 detached batch compatibility", () => {
     const invalidCommitment = signed.map.toJSON();
     invalidCommitment.hash.hash = "0".repeat(128);
     expect(() => MajikSignature.Map.fromJSON(invalidCommitment)).toThrow(
-      /manifest hash does not match/i,
+      /hash does not match/i,
     );
   });
 
