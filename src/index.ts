@@ -21,7 +21,9 @@ export * as Experimental from "./experimental/index.js";
 /** Public signature, envelope, batch, and verification data contracts. */
 export type * from "./protocol/v1/types.js";
 export type * from "./protocol/v2/types.js";
+export type * from "./protocol/v2/batch.js";
 export { MajikSignatureV2 } from "./protocol/v2/handler.js";
+export { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
 export { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
 export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 export { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";

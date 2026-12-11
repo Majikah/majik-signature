@@ -45,6 +45,19 @@ import type {
   VerificationResultV2,
 } from "./protocol/v2/signature.js";
 import type {
+  BatchFileInputV2,
+  BatchSignOptionsV2,
+  BatchStreamingOptionsV2,
+  BatchSignResultV2,
+  StreamingBatchFileInputV2,
+  BatchVerifyInputV2,
+  BatchVerifyOptionsV2,
+  BatchStreamingVerifyOptionsV2,
+  StreamingBatchVerifyInputV2,
+  FileVerifyResultV2,
+  BatchVerifySummaryV2,
+} from "./protocol/v2/batch.js";
+import type {
   SignFileV2Options,
   SignFileV2Result,
   SignFileDetachedV2Result,
@@ -400,6 +413,63 @@ export class MajikSignature {
     options: VerifyFileV2Options = {},
   ): Promise<FileVerificationV2> {
     return MajikSignature.v2.verifyFileDetached(file, envelope, options);
+  }
+
+  /**
+   * Sign a batch into one schema-v2 MJKSMAP manifest or separate MJKSIG sidecars.
+   */
+  static signBatchDetached(
+    files: BatchFileInputV2[],
+    key: MajikKey,
+    options: BatchSignOptionsV2 = {},
+  ): Promise<BatchSignResultV2> {
+    return MajikSignature.v2.signBatchDetached(files, key, options);
+  }
+
+  /** Sign exact one-shot byte sources as a detached V2 batch. */
+  static signBatchDetachedStream(
+    files: StreamingBatchFileInputV2[],
+    key: MajikKey,
+    options: BatchStreamingOptionsV2 = {},
+  ): Promise<BatchSignResultV2> {
+    return MajikSignature.v2.signBatchDetachedStream(files, key, options);
+  }
+
+  /** Verify buffered files against a V2 MJKSMAP with path-first relocation fallback. */
+  static verifyFilesFromMjksMap(
+    map: MajikSignatureMapV2,
+    files: BatchVerifyInputV2[],
+    options: BatchVerifyOptionsV2 = {},
+  ): Promise<FileVerifyResultV2[]> {
+    return MajikSignature.v2.verifyFilesFromMjksMap(map, files, options);
+  }
+
+  /** Verify one-shot byte streams against a V2 MJKSMAP without materializing files. */
+  static verifyFilesFromMjksMapStream(
+    map: MajikSignatureMapV2,
+    files: StreamingBatchVerifyInputV2[],
+    options: BatchStreamingVerifyOptionsV2 = {},
+  ): Promise<FileVerifyResultV2[]> {
+    return MajikSignature.v2.verifyFilesFromMjksMapStream(map, files, options);
+  }
+
+  /** Verify a V2 batch using one MajikKey as the target signer trust source. */
+  static verifyFilesFromMjksMapWithKey(
+    map: MajikSignatureMapV2,
+    files: BatchVerifyInputV2[],
+    key: MajikKey,
+    options: Omit<BatchVerifyOptionsV2, "expectedSigners" | "expectedSignerId"> & {
+      algorithms?: readonly string[];
+    } = {},
+  ): Promise<FileVerifyResultV2[]> {
+    return MajikSignature.v2.verifyFilesFromMjksMapWithKey(map, files, key, options);
+  }
+
+  /** Aggregate V2 batch results into status counts and an overall pass/fail value. */
+  static summarizeBatchVerification(
+    results: readonly FileVerifyResultV2[],
+  ): BatchVerifySummaryV2 {
+    return MajikSignature.v2.summarizeBatchVerification(results);
   }
 
   /** Extract and parse the v2 envelope from a supported file without verifying signer trust. */

@@ -6,6 +6,8 @@ export { MajikSignatureEnvelopeV2 } from "./envelope.js";
 export type { SealVerificationV2 } from "./envelope.js";
 export { MajikSignatureEmbedV2 } from "./embed.js";
 export { MajikSignatureMapV2 } from "./mjksmap.js";
+export { MajikSignatureBatchV2 } from "./batch.js";
+export type * from "./batch.js";
 export { MajikSignatureSessionV2, MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "./session.js";
 export type { MjksMapV2JSON, MjksMapEntryV2, MjksMapV2FindResult } from "./mjksmap.js";
 export type * from "./types.js";
