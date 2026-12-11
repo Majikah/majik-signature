@@ -34,7 +34,11 @@ import {
   type VerifyFileV2Options,
   type FileVerificationV2,
   type EnvelopeInputV2,
+  type VerifyFileOrderV2Options,
+  type VerifyFileRevisionsV2Options,
+  type RevisionSetVerificationV2,
 } from "./embed.js";
+import type { SignatureOrderResultV2 } from "./order.js";
 import { MajikSignatureEnvelopeV2 } from "./envelope.js";
 import { MajikSignatureMapV2 } from "./mjksmap.js";
 import { MajikSignatureSessionV2 } from "./session.js";
@@ -299,6 +303,54 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.verifyFileDetached(inputOrFile, envelope, options);
   }
 
+  /** Verify chronological signer order for an embedded V2 file. */
+  verifyFileOrder(
+    file: FileLike,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignatureEmbedV2.verifyFileOrder(file, expectedOrder, options);
+  }
+
+  /** Verify chronological signer order against clean file bytes and a detached V2 envelope. */
+  verifyFileDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignatureEmbedV2.verifyDetachedOrder(
+      file,
+      envelope,
+      expectedOrder,
+      options,
+    );
+  }
+
+  /** Verify every V2 revision against supplied archived bytes and the embedded envelope. */
+  verifyFileRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignatureEmbedV2.verifyFileRevisions(finalFile, revisions, options);
+  }
+
+  /** Verify every archived V2 revision against clean bytes and a detached envelope. */
+  verifyFileRevisionsDetached(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignatureEmbedV2.verifyDetachedRevisions(
+      finalFile,
+      revisions,
+      envelope,
+      options,
+    );
+  }
+
   /** Extract and parse a V2 envelope without deciding whether its signers are trusted. */
   extractEnvelope(input: ProtocolFileInput<FileLike, { mimeType?: string; forceFallback?: boolean }>): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope>;
   /** @deprecated Use extractEnvelope({ file, options }). */
@@ -411,6 +463,41 @@ export class MajikSignatureV2 implements V2Contract {
   static verifyFileDetached(file: FileLike, envelope: EnvelopeInputV2, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFileDetached(file, envelope, options);
   }
+  /** Direct static convenience for embedded V2 signing-order verification. */
+  static verifyFileOrder(
+    file: FileLike,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyFileOrder(file, expectedOrder, options);
+  }
+  /** Direct static convenience for detached V2 signing-order verification. */
+  static verifyFileDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyDetachedOrder(file, envelope, expectedOrder, options);
+  }
+  /** Direct static convenience for archive-assisted embedded V2 revision verification. */
+  static verifyFileRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    options: VerifyFileRevisionsV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyFileRevisions(finalFile, revisions, options);
+  }
+  /** Direct static convenience for archive-assisted detached V2 revision verification. */
+  static verifyFileRevisionsDetached(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
+  }
+
   /** Direct static convenience for extracting a V2 envelope from a file. */
   static extractEnvelope(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.extractEnvelope(file, options);

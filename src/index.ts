@@ -22,6 +22,8 @@ export * as Experimental from "./experimental/index.js";
 export type * from "./protocol/v1/types.js";
 export type * from "./protocol/v2/types.js";
 export type * from "./protocol/v2/batch.js";
+export type * from "./protocol/v2/order.js";
+
 export { MajikSignatureV2 } from "./protocol/v2/handler.js";
 export { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
 export { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
@@ -55,12 +57,18 @@ export { MajikSignatureEmbedV2 } from "./protocol/v2/embed.js";
 export type {
   SignFileV2Options,
   VerifyFileV2Options,
+  VerifyFileOrderV2Options,
+  VerifyFileRevisionsV2Options,
+  ResolveExpectedSignerV2,
+  RevisionCheckResultV2,
+  RevisionSetVerificationV2,
   FileSignatureVerificationV2,
   FileVerificationV2,
   SignFileV2Result,
   SignFileDetachedV2Result,
   EnvelopeInputV2,
 } from "./protocol/v2/embed.js";
+export { verifySignatureOrderV2 } from "./protocol/v2/order.js";
 export * from "./core/embed/utils.js";
 export * from "./core/embed/fallback.js";
 export * from "./core/embed/canonical.js";

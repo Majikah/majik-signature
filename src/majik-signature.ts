@@ -64,7 +64,11 @@ import type {
   VerifyFileV2Options,
   FileVerificationV2,
   EnvelopeInputV2,
+  VerifyFileOrderV2Options,
+  VerifyFileRevisionsV2Options,
+  RevisionSetVerificationV2,
 } from "./protocol/v2/embed.js";
+import type { SignatureOrderResultV2 } from "./protocol/v2/order.js";
 import type {
   StreamingByteSource,
   StreamingHashOptions,
@@ -127,6 +131,54 @@ export class MajikSignature {
   static readonly Envelope = MajikSignatureEnvelopeV2;
   static readonly Map = MajikSignatureMapV2;
   static readonly Session = MajikSignatureSessionV2;
+
+  /** Verify chronological signer order in an embedded V2 file. */
+  static verifyFileOrder(
+    file: FileLike,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignature.v2.verifyFileOrder(file, expectedOrder, options);
+  }
+
+  /** Verify chronological signer order against clean bytes and a detached V2 envelope. */
+  static verifyFileDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignature.v2.verifyFileDetachedOrder(
+      file,
+      envelope,
+      expectedOrder,
+      options,
+    );
+  }
+
+  /** Verify all supplied historical revision bytes against an embedded V2 envelope. */
+  static verifyFileRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignature.v2.verifyFileRevisions(finalFile, revisions, options);
+  }
+
+  /** Verify all supplied historical revision bytes against a detached V2 envelope. */
+  static verifyFileRevisionsDetached(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignature.v2.verifyFileRevisionsDetached(
+      finalFile,
+      revisions,
+      envelope,
+      options,
+    );
+  }
 
   /** The facade is static-only; use its class methods and handler properties. */
   private constructor() {}

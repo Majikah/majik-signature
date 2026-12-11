@@ -506,6 +506,77 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 The root `verify()` and `verifyStream()` methods dispatch from the record's explicit schema version. Their v2 overloads accept `ExpectedSignerV2`; their legacy v1 overloads accept `MajikSignerPublicKeys`. The v1 overload of `verify()` retains its synchronous result, while v2 verification is asynchronous. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1.
 
+### Signing order and archive-assisted revision verification
+
+V2 exposes first-class embedded and detached signing-order checks. Expected signers
+must be supplied as algorithm-aware `ExpectedSignerV2` descriptors, generated from
+trusted keys or resolved by the application; public keys copied only from an
+untrusted envelope are not an identity trust source.
+
+```ts
+const order = await MajikSignature.verifyFileOrder(
+  signedFile,
+  [
+    MajikSignature.expectedSignerFromKey(issuerKey),
+    MajikSignature.expectedSignerFromKey(approverKey),
+  ],
+  {
+    strict: true,
+    // A TSA timestamp is treated as attested only when this trusted key is supplied.
+    trustedTsaSigners: [MajikSignature.expectedSignerFromKey(tsaKey)],
+  },
+);
+
+if (!order.valid) {
+  console.warn(order.reason, order.violations, order.pendingSigners);
+}
+```
+
+`verifyFileOrder()` and `verifyFileDetachedOrder()` verify V2 signature commitments,
+revision-chain integrity, policy/seal integrity, and the latest file bytes. When
+signers signed different historical revisions, older signatures are verified
+against their signed revision commitments; this does **not** establish that the
+archived bytes of those earlier revisions were supplied. An embedded TSA token
+is not treated as a trusted clock unless its signer is present in
+`trustedTsaSigners`; otherwise the signer timestamp is used and the signer is
+listed in `untrustedTsaSigners`. The result also exposes `latestKeySource`,
+`envelopeSignaturesValid`, and `invalidEnvelopeSigners` so the trust source
+for the latest signature and any invalid extra signature records remain visible.
+
+For archive-assisted verification, supply every retained historical file. The
+current/final file is included automatically:
+
+```ts
+const revisions = await MajikSignature.verifyFileRevisions(
+  finalSignedFile,
+  [revisionOne, revisionTwo],
+  {
+    expectedSigners: [
+      MajikSignature.expectedSignerFromKey(issuerKey),
+      MajikSignature.expectedSignerFromKey(approverKey),
+    ],
+    allowEmbeddedSigners: false,
+  },
+);
+
+// For a detached envelope, the file inputs must be clean (no embedded envelope).
+const detachedRevisions = await MajikSignature.verifyFileRevisionsDetached(
+  finalCleanFile,
+  [revisionOneClean, revisionTwoClean],
+  detachedEnvelope,
+  { expectedSigners: trustedSigners },
+);
+```
+
+Each result is reported in chain order as `verified`, `unmatched`,
+`chain_broken`, or `signature_invalid`. The verifier hashes supplied bytes
+using the algorithm registered on each revision's `contentHash`, verifies the
+corresponding V2 signature and chain commitment, and reports both
+`allValid` (all revisions matched and verified) and `isCompleteSet` (no
+recorded revision is missing). Historical files may be supplied in any order.
+Embedded revision inputs may themselves contain an embedded envelope; detached
+revision inputs must remain clean. At most 10,000 revisions are accepted.
+
 ### Detached batch workflows
 
 V2 provides the same core batch workflow capabilities as the previous V1 API while writing V2 envelopes and schema-v2 MJKSMAP manifests.

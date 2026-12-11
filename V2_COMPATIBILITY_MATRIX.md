@@ -13,8 +13,9 @@ protocol when an application needs legacy V1 output.
 
 V2 is not required to write V1 wire data to preserve the old capabilities.
 Where a V2-native equivalent exists, use the V2-default root facade. This
-release adds the missing V2-native detached batch workflows so applications
-do not need to fall back to V1 just to sign or verify a batch.
+release adds V2-native signing-order and archive-assisted revision verification
+alongside the detached batch workflows, so applications do not need to fall
+back to V1 for these file-verification capabilities.
 
 The package-root API changed in 2.0.0: callers that previously relied on
 unsuffixed methods to produce V1 records must now use the explicit
@@ -36,8 +37,8 @@ implementation.
 | Buffered MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMap()` | V1 batch verifier remains available |
 | Streaming MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMapStream()` | V1 streaming verifier remains available |
 | Batch verification with a key and aggregate summary | V2-native: `verifyFilesFromMjksMapWithKey()`, `summarizeBatchVerification()` | V1 convenience methods remain available |
-| File signing order and detached signing order | No V2 high-level parity method yet | V1 methods remain available |
-| Revision-chain and archive-assisted revision verification | V2 records/envelopes carry version-chain commitments, but V2 does not yet expose every V1 high-level archive/revision helper | V1 chain/revision methods remain available |
+| File signing order and detached signing order | V2-native: `verifyFileOrder()` and `verifyFileDetachedOrder()`; historical signers use their signed revision commitments and latest bytes are verified directly | V1 methods remain available |
+| Revision-chain and archive-assisted revision verification | V2-native: `verifyFileRevisions()` and `verifyFileRevisionsDetached()` hash every supplied historical byte sequence using its tagged algorithm and verify its corresponding signature | V1 chain/revision methods remain available |
 | Envelope inspection helpers (signatories, issuer, allowlist, state, and extraction helpers) | V2 exposes envelope/map models and V2 extraction; not every V1 convenience helper has a same-named V2 wrapper | V1 inspection methods remain available |
 | Chain-anchor helper workflow | V2 envelopes carry typed chain-anchor records; not every V1 convenience workflow has a same-named V2 wrapper | V1 anchor helpers remain available |
 | Image stamping | Remains experimental and outside the stable V2 protocol | Existing experimental stamp API and wire format remain available |
@@ -90,7 +91,9 @@ prefer versioned imports.
 - [x] Add V2 buffered and streaming MJKSMAP verification.
 - [x] Preserve path-first tamper detection and content-hash relocation.
 - [x] Add V2 key convenience and batch summary methods.
-- [ ] Migrate the remaining V1-only high-level order/revision/inspection/anchor helpers to V2-native wrappers where their V2 semantics are defined.
+- [x] Add V2 embedded and detached signing-order verification with explicit trusted-TSA handling.
+- [x] Add V2 archive-assisted revision verification for embedded and detached envelopes, including actual-byte hashing and per-revision signature verification.
+- [ ] Migrate remaining V1-only inspection and chain-anchor convenience helpers to V2-native wrappers where their V2 semantics are defined.
 - [x] Keep image stamping outside the stable V2 protocol and available under the experimental entry point.
 
 This checklist distinguishes **preserved compatibility** from **V2-native
