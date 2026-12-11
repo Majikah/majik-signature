@@ -572,8 +572,14 @@ Each result is reported in chain order as `verified`, `unmatched`,
 `chain_broken`, or `signature_invalid`. The verifier hashes supplied bytes
 using the algorithm registered on each revision's `contentHash`, verifies the
 corresponding V2 signature and chain commitment, and reports both
-`allValid` (all revisions matched and verified) and `isCompleteSet` (no
-recorded revision is missing). Historical files may be supplied in any order.
+`allValid` (all revisions matched and verified and the envelope's policy,
+chain, and optional seal are valid) and `isCompleteSet` (no recorded revision
+is missing). Historical files may be supplied in any order. When
+`expectedSigners` is supplied, every revision signer must be included in that
+trusted set unless `allowEmbeddedSigners: true` is explicitly enabled. The
+deprecated `resolvePublicKeys` callback accepts the legacy Ed25519 +
+ML-DSA-87 key-pair shape; crypto-agile signers should use
+`resolveExpectedSigner` and return a complete `ExpectedSignerV2` descriptor.
 Embedded revision inputs may themselves contain an embedded envelope; detached
 revision inputs must remain clean. At most 10,000 revisions are accepted.
 
