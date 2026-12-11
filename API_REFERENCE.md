@@ -138,7 +138,7 @@ const key = await MajikKey.create(mnemonic, 'my-passphrase', 'My Signing Key');
 
 // Step 2 — sign content
 const document = 'This is the original content of my document.';
-const signature = await MajikSignature.v1.sign(document, key, {
+const signature = await MajikSignature.v1.Signature.sign(document, key, {
   contentType: CONTENT_TYPES.TEXT,
 });
 
@@ -150,12 +150,12 @@ console.log('Timestamp:', signature.timestamp);
 const serialized = signature.serialize(); // base64 string
 
 // Step 4 — verify (no private key needed)
-const publicKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
-const result = MajikSignature.v1.verify(document, signature, publicKeys);
+const publicKeys = MajikSignature.v1.Signature.publicKeysFromMajikKey(key);
+const result = MajikSignature.v1.Signature.verify(document, signature, publicKeys);
 console.log('Valid:', result.valid);
 
 // Shorthand — verify directly against a MajikKey (works even if locked)
-const result2 = MajikSignature.v1.verifyWithKey(document, signature, key);
+const result2 = MajikSignature.v1.Signature.verifyWithKey(document, signature, key);
 ```
 
 ---
@@ -166,26 +166,26 @@ const result2 = MajikSignature.v1.verifyWithKey(document, signature, key);
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Sign a file and embed the signature into it
-const { blob: signedBlob } = await MajikSignature.v1.signFile(file, key);
+const { blob: signedBlob } = await MajikSignature.v1.Signature.signFile(file, key);
 // signedBlob is the same format as file — PDF stays PDF, WAV stays WAV, etc.
 
 // Verify — returns one VerificationResult PER SIGNER
-const results = await MajikSignature.v1.verifyFile(signedBlob, key);
+const results = await MajikSignature.v1.Signature.verifyFile(signedBlob, key);
 const allValid = results.every((r) => r.valid);
 console.log('All signatures valid:', allValid);
 console.log('Signed by:', results.map((r) => r.signerId));
 
 // Check if a file is signed, without verifying
-const signed = await MajikSignature.v1.isSigned(file);
+const signed = await MajikSignature.v1.Signature.isSigned(file);
 
 // Extract embedded signatures as typed instances — always an array
-const sigs = await MajikSignature.v1.extractFrom(signedBlob);
+const sigs = await MajikSignature.v1.Signature.extractFrom(signedBlob);
 for (const sig of sigs) {
   console.log(sig.signerId, sig.timestamp, sig.contentHash);
 }
 
 // Get the original clean file back (signature removed)
-const originalBlob = await MajikSignature.v1.stripFrom(signedBlob);
+const originalBlob = await MajikSignature.v1.Signature.stripFrom(signedBlob);
 ```
 
 > **Note:** `verifyFile()` and `extractFrom()` return **arrays**, not single values — a file may carry more than one signature. Legacy single-signature files still return a one-item array, so existing call sites that only read `results[0]` continue to work.
@@ -200,7 +200,7 @@ Use detached signing when the signature envelope needs to travel independently o
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Sign — returns the clean file bytes AND the envelope, separately
-const { blob, envelope, signature } = await MajikSignature.v1.signFileDetached(file, aliceKey);
+const { blob, envelope, signature } = await MajikSignature.v1.Signature.signFileDetached(file, aliceKey);
 
 // The envelope can be stored/transported however you like:
 const envelopeJson = envelope.toJSON();
@@ -208,11 +208,11 @@ const envelopeB64 = envelope.serialize();
 const envelopeBinary = envelope.toMJKSIG(); // a portable .mjksig Blob
 
 // Verify later, against the same clean file bytes + the detached envelope
-const results = await MajikSignature.v1.verifyFileDetached(blob, envelope, aliceKey);
+const results = await MajikSignature.v1.Signature.verifyFileDetached(blob, envelope, aliceKey);
 console.log('Valid:', results.every((r) => r.valid));
 
 // Multiple signers can be added to the same detached envelope before it's ever embedded
-const { envelope: envelope2 } = await MajikSignature.v1.signFileDetached(blob, bobKey, {
+const { envelope: envelope2 } = await MajikSignature.v1.Signature.signFileDetached(blob, bobKey, {
   existingEnvelope: envelope, // continue from Alice's envelope
 });
 ```
@@ -220,7 +220,7 @@ const { envelope: envelope2 } = await MajikSignature.v1.signFileDetached(blob, b
 You can attach a Trusted Timestamp to a detached signature in the same call:
 
 ```typescript
-const { envelope, signature } = await MajikSignature.v1.signFileDetached(file, aliceKey, {
+const { envelope, signature } = await MajikSignature.v1.Signature.signFileDetached(file, aliceKey, {
   tsa: myTsaTimestamp,
 });
 console.log(signature.hasTSA); // true
@@ -234,28 +234,28 @@ console.log(signature.hasTSA); // true
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Alice signs first and restricts who else may sign
-const { blob: step1 } = await MajikSignature.v1.signFile(file, aliceKey, {
+const { blob: step1 } = await MajikSignature.v1.Signature.signFile(file, aliceKey, {
   expectedSigners: [
-    MajikSignature.v1.expectedSignerFromKey(aliceKey),
-    MajikSignature.v1.expectedSignerFromKey(bobKey),
+    MajikSignature.v1.Signature.expectedSignerFromKey(aliceKey),
+    MajikSignature.v1.Signature.expectedSignerFromKey(bobKey),
   ],
 });
 
 // Bob signs — allowed, he's on the allowlist
-const { blob: step2 } = await MajikSignature.v1.signFile(step1, bobKey);
+const { blob: step2 } = await MajikSignature.v1.Signature.signFile(step1, bobKey);
 
 // Someone not on the allowlist — rejected before any crypto runs
 try {
-  await MajikSignature.v1.signFile(step2, eveKey);
+  await MajikSignature.v1.Signature.signFile(step2, eveKey);
 } catch (err) {
   // MajikSignatureAllowlistError
 }
 
 // Check status without signing
-const { permitted, reason } = await MajikSignature.v1.canSign(step2, eveKey);
+const { permitted, reason } = await MajikSignature.v1.Signature.canSign(step2, eveKey);
 
 // Inspect who has signed and who is still pending
-const { signed, pending } = await MajikSignature.v1.getSignatories(step2);
+const { signed, pending } = await MajikSignature.v1.Signature.getSignatories(step2);
 console.log('Pending:', pending.map((s) => s.signerId));
 ```
 
@@ -269,15 +269,15 @@ Only the issuer (the signer who established the allowlist) can seal a file, and 
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Alice (the issuer) seals the file — no further signatures accepted after this
-const { blob: sealed, sealInfo } = await MajikSignature.v1.seal(step2, aliceKey);
+const { blob: sealed, sealInfo } = await MajikSignature.v1.Signature.seal(step2, aliceKey);
 console.log('Sealed at:', sealInfo.sealTimestamp);
 
 // Anyone can verify the seal itself (structural — not the individual signatures)
-const sealResult = await MajikSignature.v1.verifySeal(sealed);
+const sealResult = await MajikSignature.v1.Signature.verifySeal(sealed);
 console.log('Seal valid:', sealResult.valid, 'sealed by:', sealResult.sealedBy);
 
 // Still verify the underlying cryptographic signatures separately
-const sigResults = await MajikSignature.v1.verifyFile(sealed, aliceKey);
+const sigResults = await MajikSignature.v1.Signature.verifyFile(sealed, aliceKey);
 ```
 
 ---
@@ -290,20 +290,20 @@ TSA support works at the signature-object level, independent of file embedding. 
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Client side — build the request payload from an existing signature
-const signature = await MajikSignature.v1.sign(document, key);
+const signature = await MajikSignature.v1.Signature.sign(document, key);
 // Choose "signature" to bind this TSA token to the complete signer record.
 const tsaRequest = signature.buildTSARequestPayload("signature");
 
 // Send tsaRequest to your TSA server, receive back a MajikTimestamp...
 // (server side, using a TSA-controlled MajikKey)
-const timestamp = await MajikSignature.v1.signTSA(
+const timestamp = await MajikSignature.v1.Signature.signTSA(
   tsaRequest,
   tsaKey,
   { id: 'tsa.majikah.solutions', signerFingerprint: tsaKey.fingerprint },
 );
 
 // Client pins the TSA to an independently trusted key before attaching it
-const trustedTsaPublicKeys = MajikSignature.v1.publicKeysFromMajikKey(tsaKey);
+const trustedTsaPublicKeys = MajikSignature.v1.Signature.publicKeysFromMajikKey(tsaKey);
 signature.addTSA(timestamp, trustedTsaPublicKeys); // checks token/digest and expected TSA fingerprint
 
 console.log('Has TSA:', signature.hasTSA);
@@ -333,7 +333,7 @@ Sign every file in a folder, project export, or zip's contents in one call, pack
 ```typescript
 import { MajikSignature, MajikSignatureMap } from '@majikah/majik-signature';
 
-const result = await MajikSignature.v1.signBatchDetached(
+const result = await MajikSignature.v1.Signature.signBatchDetached(
   [
     { path: 'docs/report.pdf', blob: reportBlob },
     { path: 'docs/appendix.pdf', blob: appendixBlob },
@@ -351,13 +351,13 @@ if (result.mode === 'map') {
 const map = await MajikSignatureMap.fromMJKSMAP(mapBlob);
 
 
-const results = await MajikSignature.v1.verifyFilesFromMjksMap(
+const results = await MajikSignature.v1.Signature.verifyFilesFromMjksMap(
   map,
   extractedFiles, // { path, blob }[]
   publicKeys,
 );
 
-const summary = MajikSignature.v1.summarizeBatchVerification(results);
+const summary = MajikSignature.v1.Signature.summarizeBatchVerification(results);
 console.log(`${summary.verified}/${summary.total} verified`);
 
 if (!summary.allValid) {
@@ -379,7 +379,7 @@ Beyond confirming *who* signed a file, you can confirm they signed in a required
 import { MajikSignature } from '@majikah/majik-signature';
 
 // expectedOrder accepts MajikKey instances and/or ExpectedSigner objects, mixed freely
-const result = await MajikSignature.v1.verifyFileOrder(signedBlob, [bobKey, daveKey]);
+const result = await MajikSignature.v1.Signature.verifyFileOrder(signedBlob, [bobKey, daveKey]);
 
 if (!result.allExpectedSigned) {
   console.log('Still pending:', result.pendingSigners);
@@ -398,7 +398,7 @@ if (result.usesUnattestedTimestamp) {
 }
 
 // Strict mode — fail if anyone outside expectedOrder signed at all
-const strictResult = await MajikSignature.v1.verifyFileOrder(
+const strictResult = await MajikSignature.v1.Signature.verifyFileOrder(
   signedBlob,
   [bobKey, daveKey],
   { strict: true },
@@ -417,16 +417,16 @@ Chain anchoring is a two-step handoff: this SDK prepares and reads anchor data; 
 import { MajikSignature } from '@majikah/majik-signature';
 
 // 1. File must be sealed first
-const { permitted, reason } = await MajikSignature.v1.canAnchor(sealedBlob);
+const { permitted, reason } = await MajikSignature.v1.Signature.canAnchor(sealedBlob);
 
 // 2. Build the canonical memo to submit on-chain (elsewhere, e.g. via majik-notary)
-const memo = MajikSignature.v1.buildChainAnchorMemo(sealInfo.sealHash);
+const memo = MajikSignature.v1.Signature.buildChainAnchorMemo(sealInfo.sealHash);
 
 // 3. Once the external chain integration confirms the transaction, register the anchor
-const blob = await MajikSignature.v1.registerChainAnchor(sealedBlob, confirmedAnchor);
+const blob = await MajikSignature.v1.Signature.registerChainAnchor(sealedBlob, confirmedAnchor);
 
 // 4. Read anchors back later
-const anchors = await MajikSignature.v1.getChainAnchors(blob);
+const anchors = await MajikSignature.v1.Signature.getChainAnchors(blob);
 ```
 
 ---
@@ -439,17 +439,17 @@ Use this when signing also means visually stamping the file (drawn signatures, w
 import { MajikSignature } from '@majikah/majik-signature';
 
 // Issuer signs first — same as a normal first signature.
-const { blob: signedV1 } = await MajikSignature.v1.signFile(originalFile, aliceKey, {
+const { blob: signedV1 } = await MajikSignature.v1.Signature.signFile(originalFile, aliceKey, {
   expectedSigners: [
-    MajikSignature.v1.expectedSignerFromKey(aliceKey),
-    MajikSignature.v1.expectedSignerFromKey(bobKey),
+    MajikSignature.v1.Signature.expectedSignerFromKey(aliceKey),
+    MajikSignature.v1.Signature.expectedSignerFromKey(bobKey),
   ],
 });
 
 // Bob visually stamps the file (application-specific), THEN signs — passing
 // priorSignedFile so the new revision correctly chains onto Alice's.
 const stampedByBob = await applyVisualStamp(signedV1, bobKey);
-const { blob: signedV2 } = await MajikSignature.v1.signFile(stampedByBob, bobKey, {
+const { blob: signedV2 } = await MajikSignature.v1.Signature.signFile(stampedByBob, bobKey, {
   priorSignedFile: signedV1,
   message: 'Approved pending final review',
 });
@@ -457,13 +457,13 @@ const { blob: signedV2 } = await MajikSignature.v1.signFile(stampedByBob, bobKey
 // Tier 1 — self-contained verification, no archived revisions needed.
 // Proves every signer's commitment is genuine and the chain hasn't been
 // rewritten, using only the final file.
-const chainResult = await MajikSignature.v1.verifyFileChain(signedV2);
+const chainResult = await MajikSignature.v1.Signature.verifyFileChain(signedV2);
 console.log('Chain valid:', chainResult.chainValid);
 console.log('Latest signer valid:', chainResult.latest.valid);
 
 // Tier 2 — archive-assisted, full proof against retained revision bytes.
 // Accepts Blob, File, Uint8Array, or ArrayBuffer for each prior revision.
-const revisionResult = await MajikSignature.v1.verifyFileRevisions(
+const revisionResult = await MajikSignature.v1.Signature.verifyFileRevisions(
   signedV2,
   [originalFile, signedV1],
 );
@@ -537,13 +537,13 @@ The package declares Node.js **22.12.0 or later** in its `engines` field. The ro
 ## Legacy v1 API reference
 
 The detailed API section below describes the legacy v1 class surface retained
-for migration. Access these methods through `MajikSignature.v1.v1` or the explicit `/v1` entry point. For new integrations, use the root v2-default facade shown above, or explicitly import the `/v2` entry point. For exact
+for migration. Access these methods through `MajikSignature.v1.Signature.v1` or the explicit `/v1` entry point. For new integrations, use the root v2-default facade shown above, or explicitly import the `/v2` entry point. For exact
 method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
 
 
 ### Content Signing (bytes/strings)
 
-#### `MajikSignature.v1.sign(content, key, options?)`
+#### `MajikSignature.v1.Signature.sign(content, key, options?)`
 
 Sign raw bytes or a string with an unlocked `MajikKey`.
 
@@ -559,7 +559,7 @@ Sign raw bytes or a string with an unlocked `MajikKey`.
 
 ---
 
-#### `MajikSignature.v1.verify(content, signature, publicKeys)`
+#### `MajikSignature.v1.Signature.verify(content, signature, publicKeys)`
 
 Verify a signature against content and the signer's public keys. Both Ed25519 and ML-DSA-87 must pass.
 
@@ -579,10 +579,10 @@ Verify a signature against content and the signer's public keys. Both Ed25519 an
 
 ---
 
-#### `MajikSignature.v1.verifyWithKey(content, signature, key)`
+#### `MajikSignature.v1.Signature.verifyWithKey(content, signature, key)`
 Convenience wrapper — verifies directly against a `MajikKey` instance. Works even if the key is locked, since only public keys are needed.
 
-#### `MajikSignature.v1.publicKeysFromMajikKey(key)`
+#### `MajikSignature.v1.Signature.publicKeysFromMajikKey(key)`
 Extracts `{ signerId, edPublicKey, mlDsaPublicKey }` from a `MajikKey` for use with `verify()`. Works on locked keys.
 
 #### `signature.extractPublicKeys()` *(instance method)*
@@ -593,7 +593,7 @@ Extracts `{ signerId, edPublicKey, mlDsaPublicKey }` **from the signature envelo
 #### `signature.validate()` / `signature.isValid()`
 `validate()` re-runs structural validation on the signature's own JSON shape and throws on failure; `isValid()` is the non-throwing boolean wrapper. Useful as a cheap sanity check after deserializing from untrusted storage, before running full cryptographic verification.
 
-#### `MajikSignature.v1.fromJSON(json)` / `MajikSignature.v1.deserialize(base64)`
+#### `MajikSignature.v1.Signature.fromJSON(json)` / `MajikSignature.v1.Signature.deserialize(base64)`
 Reconstruct a `MajikSignature` instance from stored JSON or a base64 string.
 
 ---
@@ -602,7 +602,7 @@ Reconstruct a `MajikSignature` instance from stored JSON or a base64 string.
 
 These methods sign or verify files with the signature envelope embedded directly in the file. Format is auto-detected from magic bytes and MIME type.
 
-#### `MajikSignature.v1.signFile(file, key, options?)`
+#### `MajikSignature.v1.Signature.signFile(file, key, options?)`
 
 Sign a file and embed the signature in one call. Strips any existing envelope first, so re-signing is always safe.
 
@@ -618,7 +618,7 @@ Sign a file and embed the signature in one call. Strips any existing envelope fi
 
 ---
 
-#### `MajikSignature.v1.verifyFile(file, keyOrPublicKeys, options?)`
+#### `MajikSignature.v1.Signature.verifyFile(file, keyOrPublicKeys, options?)`
 
 Verify every signature embedded in a file. Accepts a `MajikKey` or raw `MajikSignerPublicKeys`.
 
@@ -634,17 +634,17 @@ Embed an already-computed `MajikSignature` into a file. The signature must have 
 
 **Returns:** `Promise<Blob>`
 
-#### `MajikSignature.v1.extractFrom(file, options?)`
+#### `MajikSignature.v1.Signature.extractFrom(file, options?)`
 Extract every embedded signature as typed `MajikSignature` instances.
 
 **Returns:** `Promise<MajikSignature[]>` — empty array if the file has no envelope.
 
-#### `MajikSignature.v1.stripFrom(file, options?)`
+#### `MajikSignature.v1.Signature.stripFrom(file, options?)`
 Return a clean copy of the file with the embedded envelope removed — exactly the bytes that were originally signed.
 
 **Returns:** `Promise<Blob>`
 
-#### `MajikSignature.v1.isSigned(file, options?)`
+#### `MajikSignature.v1.Signature.isSigned(file, options?)`
 Structural presence check — does the file contain an envelope at all? Does not verify. Use as a fast guard before calling `verifyFile()`.
 
 **Returns:** `Promise<boolean>`
@@ -653,7 +653,7 @@ Structural presence check — does the file contain an envelope at all? Does not
 
 ### Detached Signing & MajikSignatureEnvelope API
 
-#### `MajikSignature.v1.signFileDetached(file, key, options?)`
+#### `MajikSignature.v1.Signature.signFileDetached(file, key, options?)`
 
 Sign a file and return the resulting envelope **detached** — the returned `blob` is the clean, stripped file; the envelope travels separately.
 
@@ -663,7 +663,7 @@ Sign a file and return the resulting envelope **detached** — the returned `blo
 
 **Returns:** `Promise<{ blob: Blob; envelope: MajikSignatureEnvelope; signature: MajikSignature; handler: string; mimeType: string }>`
 
-#### `MajikSignature.v1.verifyFileDetached(file, envelope, keyOrPublicKeys, options?)`
+#### `MajikSignature.v1.Signature.verifyFileDetached(file, envelope, keyOrPublicKeys, options?)`
 Verify a file against a detached envelope (instance, JSON, `.mjksig` bytes, or Blob — accepted via the same flexible shape as `existingEnvelope` above). Strips the file first, in case it also happens to carry an embedded envelope.
 
 **Returns:** `Promise<VerificationResult[]>`
@@ -698,18 +698,18 @@ See [Binary Container Formats](#binary-container-formats-mjksig--mjksmap) for de
 
 ### Multi-Signature & Allowlist API
 
-#### `MajikSignature.v1.expectedSignerFromKey(key)`
+#### `MajikSignature.v1.Signature.expectedSignerFromKey(key)`
 Builds an `ExpectedSigner` entry (`{ signerId, edPublicKey, mlDsaPublicKey }`) from a `MajikKey`, for use in `signFile()`'s / `signFileDetached()`'s `expectedSigners` option. The key does not need to be unlocked.
 
-#### `MajikSignature.v1.getAllowlist(file, options?)`
+#### `MajikSignature.v1.Signature.getAllowlist(file, options?)`
 **Returns:** `Promise<ExpectedSigner[] | null>` — `null` for open-signing or unsigned files.
 
-#### `MajikSignature.v1.canSign(file, key, options?)`
+#### `MajikSignature.v1.Signature.canSign(file, key, options?)`
 Checks whether a key is permitted to add a signature — accounts for seal status and full three-field allowlist membership (`signerId` + both public keys).
 
 **Returns:** `Promise<{ permitted: boolean; reason?: string }>`
 
-#### `MajikSignature.v1.getSignatories(file, options?, filter?)`
+#### `MajikSignature.v1.Signature.getSignatories(file, options?, filter?)`
 Returns the full signing-status breakdown of a file. `filter` narrows which slice of the result is populated, but the full `SignatoriesResult` shape is always returned.
 
 **Returns:** `Promise<SignatoriesResult | null>`
@@ -724,35 +724,35 @@ Returns the full signing-status breakdown of a file. `filter` narrows which slic
 
 Convenience aliases: `getSignedSignatories()`, `getPendingSignatories()`, `getAllSignatories()`.
 
-#### `MajikSignature.v1.getIssuer(file, options?)`
+#### `MajikSignature.v1.Signature.getIssuer(file, options?)`
 Returns the signatory who established the allowlist (or, for open-signing files, the first signer). **Returns:** `Promise<SignatoryInfo | null>`
 
-#### `MajikSignature.v1.getEnvelopeInfo(file, options?)`
+#### `MajikSignature.v1.Signature.getEnvelopeInfo(file, options?)`
 One call, full picture — `isMultiSig`, `isSealed`, `issuer`, `signatories`, `allowlist`, `signatureCount`, and `sealInfo` when sealed. Built for rendering a signing-status UI without multiple round trips.
 
 **Returns:** `Promise<EnvelopeInfo | null>`
 
-#### `MajikSignature.v1.isMultiSig(file, options?)`
+#### `MajikSignature.v1.Signature.isMultiSig(file, options?)`
 `true` only when the file has a **restricted** multi-sig envelope (an allowlist with more than one expected signer). `false` for unsigned, open-signing, or single-signer files.
 
 ---
 
 ### Sealing API
 
-#### `MajikSignature.v1.seal(file, key, options?)`
+#### `MajikSignature.v1.Signature.seal(file, key, options?)`
 Only the issuer may seal, and only once. Computes a SHA3-512 hash over all current signatories plus a seal timestamp — this is a hash-based integrity lock, not a new cryptographic signature.
 
 **Returns:** `Promise<{ blob: Blob; sealInfo: SealInfo; handler: string; mimeType: string }>`
 
-#### `MajikSignature.v1.verifySeal(file, options?)`
+#### `MajikSignature.v1.Signature.verifySeal(file, options?)`
 Recomputes and compares the seal hash. Does **not** verify individual signer signatures — call `verifyFile()` for that.
 
 **Returns:** `Promise<SealVerificationResult>`
 
-#### `MajikSignature.v1.getSealInfo(file, options?)`
+#### `MajikSignature.v1.Signature.getSealInfo(file, options?)`
 **Returns:** `Promise<SealInfo | null>` — `{ sealHash, sealTimestamp, sealedBy }`, without performing verification.
 
-#### `MajikSignature.v1.isSealed(file, options?)`
+#### `MajikSignature.v1.Signature.isSealed(file, options?)`
 Structural check only. **Returns:** `Promise<boolean>`
 
 ---
@@ -762,14 +762,14 @@ Structural check only. **Returns:** `Promise<boolean>`
 #### `signature.buildTSARequestPayload()`
 Builds a `MajikTSARequest` from an existing signature. The default `content` scope retains legacy behavior; the `signature` scope hashes the canonical unsigned signer record, including both hybrid signatures and signed metadata, while excluding the TSA property itself.
 
-#### `MajikSignature.v1.signTSA(request, key, tsa, options?)`
+#### `MajikSignature.v1.Signature.signTSA(request, key, tsa, options?)`
 **Server-side.** Signs a TSA payload and returns a complete `MajikTimestamp`, including a server-generated nonce and timestamp.
 
 #### `signature.addTSA(timestamp)`
 Attaches and validates a `MajikTimestamp` on an existing signature instance. Signature-scoped timestamps are checked against the canonical unsigned signature record. When supplied, `trustedTsaPublicKeys` validates the attestation against the authoritative TSA signer identity and both public keys. A TSA, once attached, cannot be replaced.
 
 #### `signature.verifyTSA()`
-Re-verifies the attached TSA's digest and hybrid signature. Supply `MajikSignature.v1.publicKeysFromMajikKey(trustedTsaKey)` to pin verification to the authoritative TSA public keys.
+Re-verifies the attached TSA's digest and hybrid signature. Supply `MajikSignature.v1.Signature.publicKeysFromMajikKey(trustedTsaKey)` to pin verification to the authoritative TSA public keys.
 
 #### `signature.hasTSA`
 `boolean` getter.
@@ -780,7 +780,7 @@ Re-verifies the attached TSA's digest and hybrid signature. Supply `MajikSignatu
 
 SignRoom can bind each participant to a session ID, a server-issued one-time challenge ID, and an immutable policy hash. For detached document workflows, prefer the session-aware file APIs below: they build the context commitment internally and preserve the normal detached envelope and revision-chain behavior.
 
-#### `MajikSignature.v1.signSessionFile(file, key, options)`
+#### `MajikSignature.v1.Signature.signSessionFile(file, key, options)`
 
 Sign one detached document for a SignRoom participant. A session context is required; the method computes its canonical commitment and includes it in both the Ed25519 and ML-DSA-87 signing payloads.
 
@@ -791,7 +791,7 @@ const sessionContext = {
   policyHash, // base64 SHA-256 digest of the immutable session policy
 };
 
-const signed = await MajikSignature.v1.signSessionFile(
+const signed = await MajikSignature.v1.Signature.signSessionFile(
   documentBlob,
   unlockedMajikKey,
   {
@@ -810,7 +810,7 @@ const sidecar = signed.mjksig; // binary .mjksig Blob
 For subsequent participants, pass the existing envelope. When a participant adds a visual stamp, pass the exact next `fileVersion` entry. The SDK validates that it follows the existing envelope, matches the signer and signed content, appends it to the returned envelope, and commits its chain hash. A signer who does not add a new revision is automatically bound to the current chain:
 
 ```ts
-const next = await MajikSignature.v1.signSessionFile(stampedDocument, participantKey, {
+const next = await MajikSignature.v1.Signature.signSessionFile(stampedDocument, participantKey, {
   sessionContext: participantSessionContext, // that participant's own challenge
   existingEnvelope: previous.envelope,
   fileVersion: {
@@ -829,12 +829,12 @@ const next = await MajikSignature.v1.signSessionFile(stampedDocument, participan
 
 The returned `mjksig` contains the envelope as it exists when this call returns. If a server later attaches an official TSA token, serialize the updated envelope again with `updatedEnvelope.toMJKSIG()` so the sidecar includes that attestation.
 
-#### `MajikSignature.v1.verifySessionFile(file, envelope, options)`
+#### `MajikSignature.v1.Signature.verifySessionFile(file, envelope, options)`
 
 Verify the detached document and every participant's session-bound signature. Verification fails closed unless callers supply both the authoritative session context and trusted signing public keys for every signer. The maps are keyed by signer fingerprint because each participant has a distinct one-time challenge.
 
 ```ts
-const verification = await MajikSignature.v1.verifySessionFile(
+const verification = await MajikSignature.v1.Signature.verifySessionFile(
   documentBlob,
   sidecar, // .mjksig Blob, envelope JSON, or MajikSignatureEnvelope
   {
@@ -843,8 +843,8 @@ const verification = await MajikSignature.v1.verifySessionFile(
       [participantKey.fingerprint]: participantSessionContext,
     },
     expectedSignerPublicKeys: {
-      [issuerKey.fingerprint]: MajikSignature.v1.publicKeysFromMajikKey(issuerKey),
-      [participantKey.fingerprint]: MajikSignature.v1.publicKeysFromMajikKey(participantKey),
+      [issuerKey.fingerprint]: MajikSignature.v1.Signature.publicKeysFromMajikKey(issuerKey),
+      [participantKey.fingerprint]: MajikSignature.v1.Signature.publicKeysFromMajikKey(participantKey),
     },
     trustedTsaPublicKeys, // optional: pins TSA verification to this key
     requireTSA: true,
@@ -880,7 +880,7 @@ const sessionContextHash = buildSessionContextHash({
 });
 ```
 
-#### `MajikSignature.v1.verifyDigest(hash, signature, publicKeys, options?)`
+#### `MajikSignature.v1.Signature.verifyDigest(hash, signature, publicKeys, options?)`
 
 For digest-only workflows where the application has independently established the trusted document hash, `verifyDigest()` remains available. For detached file verification, prefer `verifySessionFile()` because it can recompute the digest from the supplied document bytes and verify all participants in the envelope.
 
@@ -888,7 +888,7 @@ Signature-scoped TSA digests are domain-separated and exclude the TSA field to a
 
 ### Batch Signing & MajikSignatureMap API
 
-#### `MajikSignature.v1.signBatchDetached(files, key, options?)`
+#### `MajikSignature.v1.Signature.signBatchDetached(files, key, options?)`
 
 Sign a batch of files (e.g. a folder or zip's contents) as detached envelopes.
 
@@ -902,7 +902,7 @@ Sign a batch of files (e.g. a folder or zip's contents) as detached envelopes.
 | { mode: "separate"; signatures: { path: string; blob: Blob }[]; failures: BatchSignFailure[] }
 ```
 
-#### `MajikSignature.v1.signBatchDetachedStream(files, key, options?)`
+#### `MajikSignature.v1.Signature.signBatchDetachedStream(files, key, options?)`
 
 Sign a batch of exact byte streams as detached envelopes without materializing each source file. Files are consumed sequentially, so memory use remains bounded by the configured hashing chunk size.
 
@@ -933,7 +933,7 @@ npx vitest run test/streaming-stress.test.ts test/mjksmap-hardening.test.ts test
 MAJIK_RUN_LARGE_STRESS=1 MAJIK_STRESS_BYTES=10737418240 npx vitest run test/streaming-stress.test.ts
 ```
 
-#### `MajikSignature.v1.verifyFilesFromMjksMap(map, files, publicKeys, options?)`
+#### `MajikSignature.v1.Signature.verifyFilesFromMjksMap(map, files, publicKeys, options?)`
 Verify a batch of extracted files against a `MajikSignatureMap`. Never throws per-file by default — every outcome (missing, tampered, relocated-but-valid, invalid, verified) is reported so you can render a full status table in one pass.
 
 - `options?.expectedSignerId?: string`
@@ -951,7 +951,7 @@ Verify a batch of extracted files against a `MajikSignatureMap`. Never throws pe
 }
 ```
 
-#### `MajikSignature.v1.verifyFilesFromMjksMapStream(map, files, publicKeys, options?)`
+#### `MajikSignature.v1.Signature.verifyFilesFromMjksMapStream(map, files, publicKeys, options?)`
 
 Verify files against a MJKSMAP manifest using one streaming pass per file.
 
@@ -963,10 +963,10 @@ Verify files against a MJKSMAP manifest using one streaming pass per file.
 
 **Returns:** `Promise<FileVerifyResult[]>`.
 
-#### `MajikSignature.v1.verifyFilesFromMjksMapWithKey(map, files, key, options?)`
+#### `MajikSignature.v1.Signature.verifyFilesFromMjksMapWithKey(map, files, key, options?)`
 Convenience overload — resolves public keys from a `MajikKey` instead of requiring `MajikSignerPublicKeys` directly.
 
-#### `MajikSignature.v1.summarizeBatchVerification(results)`
+#### `MajikSignature.v1.Signature.summarizeBatchVerification(results)`
 One-glance pass/fail summary over a `FileVerifyResult[]`.
 
 **Returns:** `{ total, verified, invalid, tampered, notInMap, allValid }`
@@ -997,7 +997,7 @@ See [Binary Container Formats](#binary-container-formats-mjksig--mjksmap) for de
 
 Verifies that a set of expected signers signed in a required chronological sequence. TSA-attested timestamps (`tsa.payload.timestamp`) are preferred automatically over self-reported ones (`timestamp`); every result flags whether any comparison relied on a self-reported, non-attested clock.
 
-#### `MajikSignature.v1.verifyFileOrder(file, expectedOrder, options?)`
+#### `MajikSignature.v1.Signature.verifyFileOrder(file, expectedOrder, options?)`
 
 - `expectedOrder: (MajikKey | ExpectedSigner)[]` — array position is the expected chronological position; `MajikKey` instances and `ExpectedSigner` objects can be mixed freely and are normalized internally
 - `options?.strict?: boolean` — default `false`. When `true`, any signer present in the envelope but absent from `expectedOrder` fails the overall result
@@ -1022,10 +1022,10 @@ Verifies that a set of expected signers signed in a required chronological seque
 }
 ```
 
-#### `MajikSignature.v1.verifyFileDetachedOrder(file, envelope, expectedOrder, options?)`
+#### `MajikSignature.v1.Signature.verifyFileDetachedOrder(file, envelope, expectedOrder, options?)`
 Same semantics as `verifyFileOrder()`, against a detached envelope (instance, JSON, `.mjksig` bytes, or Blob).
 
-#### `MajikSignature.v1.normalizeExpectedOrder(expectedOrder)`
+#### `MajikSignature.v1.Signature.normalizeExpectedOrder(expectedOrder)`
 Normalizes a mixed array of `MajikKey` instances and/or `ExpectedSigner` objects into a plain `ExpectedSigner[]`. Exposed standalone in case you want to build and cache the normalized order ahead of time, without immediately verifying.
 
 > Order comparisons only run between signers who **both** signed and **both** produced a valid signature — an invalid signature's timestamp isn't trustworthy, so it's excluded from the ordering check but still reported via `invalidSigners`. Order verification checks the relative sequence of your `expectedOrder` list; in non-strict mode it does not detect an unlisted signer signing *between* two expected signers — use `strict: true` if the presence of any signer outside your expected set must itself be treated as a failure.
@@ -1036,33 +1036,33 @@ Normalizes a mixed array of `MajikKey` instances and/or `ExpectedSigner` objects
 
 > ⚠️ **These APIs are explicitly marked experimental in source and are not yet API-stable.** Expect breaking changes across minor versions.
 
-#### `MajikSignature.v1.canAnchor(file, options?)`
+#### `MajikSignature.v1.Signature.canAnchor(file, options?)`
 Checks whether a file is eligible for chain anchoring (requires the envelope to be sealed).
 
 **Returns:** `Promise<{ permitted: boolean; reason?: string }>`
 
-#### `MajikSignature.v1.buildChainAnchorMemo(sealHash)`
+#### `MajikSignature.v1.Signature.buildChainAnchorMemo(sealHash)`
 Builds the canonical, domain-separated memo string (`"majik-notary-v-1:" + sealHash`) intended to be submitted on-chain by an external integration layer. Does not talk to any chain itself.
 
-#### `MajikSignature.v1.registerChainAnchor(file, anchor, options?)`
+#### `MajikSignature.v1.Signature.registerChainAnchor(file, anchor, options?)`
 Embeds an **already-confirmed** `MajikChainAnchor` into the file's envelope. The caller is responsible for submitting and confirming the transaction beforehand (e.g. via a separate chain-integration product). Upserts by `anchor.id`, so retried registration doesn't produce duplicates.
 
 **Returns:** `Promise<Blob>`
 
-#### `MajikSignature.v1.getChainAnchors(file, options?)`
+#### `MajikSignature.v1.Signature.getChainAnchors(file, options?)`
 **Returns:** `Promise<MajikChainAnchor[]>` — empty array if none, or if the file has no envelope.
 
 ---
 
 ### File Versioning API
 
-#### `MajikSignature.v1.signFile(file, key, options?)` — versioning-relevant options
+#### `MajikSignature.v1.Signature.signFile(file, key, options?)` — versioning-relevant options
 - `options?.priorSignedFile?: Blob` — the file as received, before this signer's own visual change. Presence of this option is what makes the call a **revision** (2nd signer+) rather than a fresh signature: the prior file's embedded envelope is fully self-verified (commitment check, per §2.4 of the MJKSIG spec) before being extended.
 - `options?.message?: string` — optional human-readable note stored on this revision's `FileVersion` entry.
 
 Throws `MajikSignatureError` if `priorSignedFile` has no embedded envelope, or if any existing signature in it fails verification.
 
-#### `MajikSignature.v1.verifyFileChain(file, options?)`
+#### `MajikSignature.v1.Signature.verifyFileChain(file, options?)`
 Self-contained (Tier 1) verification — no archived revisions required. Verifies the most recent signer fully against the file's current bytes, and every earlier signer via commitment-only verification (`verifyCommitment()`, recomputed from stored fields) plus a recomputed `versionChainHash` check against the current `fileVersions`.
 
 **Returns:** `Promise<FileChainVerification>`
@@ -1074,7 +1074,7 @@ Self-contained (Tier 1) verification — no archived revisions required. Verifie
 }
 ```
 
-#### `MajikSignature.v1.verifyFileRevisions(finalFile, revisions, options?)`
+#### `MajikSignature.v1.Signature.verifyFileRevisions(finalFile, revisions, options?)`
 Archive-assisted (Tier 2) verification — full proof against retained revision bytes. `revisions` accepts any mix of `Blob`, `File`, `Uint8Array`, or `ArrayBuffer`; the final file is included automatically, no need to pass it twice.
 
 - `options?.resolvePublicKeys?: (signerId: string) => MajikSignerPublicKeys | Promise<MajikSignerPublicKeys>` — defaults to trusting the envelope's embedded keys, same as `verify()`; pass a resolver to cross-check against an external registry instead.
@@ -1089,7 +1089,7 @@ Archive-assisted (Tier 2) verification — full proof against retained revision 
 }
 ```
 
-#### `MajikSignature.v1.verifyCommitment(signature, publicKeys, now?)`
+#### `MajikSignature.v1.Signature.verifyCommitment(signature, publicKeys, now?)`
 Verifies a signature's cryptographic commitment (Ed25519 + ML-DSA-87 over the recomputed canonical payload, plus expiry) **without requiring the original content bytes**. Used internally by `verifyFileChain()` for every signer but the latest; exposed directly for callers building their own chain-inspection tooling.
 
 **Returns:** `RevisionCommitmentResult` — a `VerificationResult` with `commitmentOnly: true`.
@@ -1100,16 +1100,16 @@ Verifies a signature's cryptographic commitment (Ed25519 + ML-DSA-87 over the re
 
 > ⚠️ **These APIs are explicitly marked experimental in source and are not yet API-stable.** Expect breaking changes across minor versions.
 
-`MajikSignature.v1.stampImage()`, `verifyStamp()`, `inspectStamp()`, and `isStamped()` implement compression-resistant signature embedding directly into image pixel/frequency data (as opposed to metadata), intended for cases where metadata may be stripped by re-compression. Consult the source directly before depending on this surface in production.
+`MajikSignature.v1.Signature.stampImage()`, `verifyStamp()`, `inspectStamp()`, and `isStamped()` implement compression-resistant signature embedding directly into image pixel/frequency data (as opposed to metadata), intended for cases where metadata may be stripped by re-compression. Consult the source directly before depending on this surface in production.
 
 ---
 
 ### Serialization
 
-#### `signature.toJSON()` / `MajikSignature.v1.fromJSON(json)`
+#### `signature.toJSON()` / `MajikSignature.v1.Signature.fromJSON(json)`
 Full round-trip to/from the `MajikSignatureJSON` shape.
 
-#### `signature.serialize()` / `MajikSignature.v1.deserialize(base64)`
+#### `signature.serialize()` / `MajikSignature.v1.Signature.deserialize(base64)`
 Compact base64 transport format — useful for HTTP headers or database columns.
 
 #### `envelope.toJSON()` / `MajikSignatureEnvelope.fromJSON(json)`
@@ -1124,7 +1124,7 @@ Self-describing binary container for a detached envelope — see [Binary Contain
 
 
 ```typescript
-const signature = await MajikSignature.v1.sign(content, key);
+const signature = await MajikSignature.v1.Signature.sign(content, key);
 
 const json = signature.toJSON();
 await db.signatures.insert({ id: docId, sig: json });
@@ -1132,12 +1132,12 @@ await db.signatures.insert({ id: docId, sig: json });
 const b64 = signature.serialize();
 res.setHeader('X-Majik-Signature', b64);
 
-const restored = MajikSignature.v1.fromJSON(json);
-const restoredFromB64 = MajikSignature.v1.deserialize(b64);
+const restored = MajikSignature.v1.Signature.fromJSON(json);
+const restoredFromB64 = MajikSignature.v1.Signature.deserialize(b64);
 ```
 
 
-#### `signature.toCBOR()` / `MajikSignature.v1.fromCBOR(bytes)`
+#### `signature.toCBOR()` / `MajikSignature.v1.Signature.fromCBOR(bytes)`
 
 Serialize a `MajikSignature` to CBOR bytes and restore a typed signature instance from CBOR. Use this when you want the CBOR representation directly, rather than JSON or the existing Base64 serialization format.
 
@@ -1155,14 +1155,14 @@ import {
 } from '@majikah/majik-signature';
 
 // Direct signature serialization
-const signature = await MajikSignature.v1.sign(content, key);
+const signature = await MajikSignature.v1.Signature.sign(content, key);
 const signatureCbor = signature.toCBOR();
 
 const restoredSignature =
-  MajikSignature.v1.fromCBOR(signatureCbor);
+  MajikSignature.v1.Signature.fromCBOR(signatureCbor);
 
 // Envelope serialization
-const { envelope } = await MajikSignature.v1.signFileDetached(file, key);
+const { envelope } = await MajikSignature.v1.Signature.signFileDetached(file, key);
 const envelopeCbor = envelope.toCBOR();
 
 const restoredEnvelope =
