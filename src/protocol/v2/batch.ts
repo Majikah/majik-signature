@@ -124,7 +124,7 @@ export interface StreamingBatchVerifyInputV2 {
 
 /** Controls for buffered V2 batch verification. */
 export interface BatchVerifyOptionsV2 extends VerifyFileV2Options {
-  /** Throw when any supplied file cannot be matched to a manifest entry. */
+  /** Throw when a supplied file matches neither its manifest path nor any entry's content hash; same-content relocation counts as present. */
   requireAllPresent?: boolean;
   /** Restrict verification to one signer record in each matched envelope. */
   expectedSignerId?: string;

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
+import { MajikSignature as MajikSignaturePublic } from "../src/index.js";
 import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
 
 describe("V2 detached batch compatibility", () => {
@@ -69,6 +70,57 @@ describe("V2 detached batch compatibility", () => {
     expect(verification.valid).toBe(true);
   });
 
+  it("exposes detached file and buffered/streaming batch operations through the package root facade", async () => {
+    expect(MajikSignaturePublic.currentProtocolVersion).toBe(2);
+    expect(MajikSignaturePublic.v2.version).toBe(2);
+
+    const original = new Blob(["package-root detached signing"], { type: "text/plain" });
+    const detached = await MajikSignaturePublic.signFileDetached(original, key);
+    expect(detached.mjksig.type).toBe("application/vnd.majikah.mjksig");
+    const detachedVerification = await MajikSignaturePublic.verifyFileDetached(
+      detached.blob,
+      detached.mjksig,
+      { expectedSigners: [MajikSignaturePublic.expectedSignerFromKey(key)] },
+    );
+    expect(detachedVerification.valid).toBe(true);
+
+    const files = [
+      { path: "root/buffered.txt", blob: new Blob(["root facade buffered batch"]) },
+    ];
+    const signed = await MajikSignaturePublic.signBatchDetached(files, key);
+    expect(signed.mode).toBe("map");
+    if (signed.mode !== "map") throw new Error("Expected map mode");
+    const verified = await MajikSignaturePublic.verifyFilesFromMjksMap(signed.map, files, {
+      expectedSigners: [MajikSignaturePublic.expectedSignerFromKey(key)],
+    });
+    expect(verified.map((entry) => entry.status)).toEqual(["verified"]);
+
+    const streamBytes = new TextEncoder().encode("root facade streaming batch");
+    const makeSource = () => (async function* () {
+      yield streamBytes;
+    })();
+    const streamed = await MajikSignaturePublic.signBatchDetachedStream(
+      [{
+        path: "root/streamed.txt",
+        source: makeSource(),
+        totalBytes: streamBytes.byteLength,
+      }],
+      key,
+    );
+    expect(streamed.mode).toBe("map");
+    if (streamed.mode !== "map") throw new Error("Expected map mode");
+    const streamVerified = await MajikSignaturePublic.verifyFilesFromMjksMapStream(
+      streamed.map,
+      [{
+        path: "root/streamed.txt",
+        source: makeSource(),
+        totalBytes: streamBytes.byteLength,
+      }],
+      { expectedSigners: [MajikSignaturePublic.expectedSignerFromKey(key)] },
+    );
+    expect(streamVerified.map((entry) => entry.status)).toEqual(["verified"]);
+  });
+
   it("preserves path-first tamper detection and content-hash relocation", async () => {
     const original = new Blob(["unchanged content"], { type: "text/plain" });
     const signed = await MajikSignature.signBatchDetached(
@@ -80,7 +132,10 @@ describe("V2 detached batch compatibility", () => {
     const relocated = await MajikSignature.verifyFilesFromMjksMap(
       signed.map,
       [{ path: "moved/renamed.txt", blob: original }],
-      { expectedSigners: [MajikSignature.expectedSignerFromKey(key)] },
+      {
+        expectedSigners: [MajikSignature.expectedSignerFromKey(key)],
+        requireAllPresent: true,
+      },
     );
     expect(relocated[0].status).toBe("verified");
     expect(relocated[0].relocatedFrom).toBe("original/name.txt");
@@ -94,7 +149,12 @@ describe("V2 detached batch compatibility", () => {
     await expect(
       MajikSignature.verifyFilesFromMjksMap(
         signed.map,
-        [{ path: "missing.txt", blob: original }],
+        [
+          {
+            path: "missing.txt",
+            blob: new Blob(["content absent from the manifest"], { type: "text/plain" }),
+          },
+        ],
         { requireAllPresent: true },
       ),
     ).rejects.toThrow(/not found/i);
