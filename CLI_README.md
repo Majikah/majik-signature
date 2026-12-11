@@ -2,6 +2,8 @@
 
 The `mjksig` executable is the Node.js command-line interface for `@majikah/majik-signature`. It signs and verifies files and folders, creates and co-signs MJKSMAP manifests, seals existing envelopes, checks signing permission, and inspects signature metadata.
 
+> For the SDK overview and V2 quick start, see [README.md](./README.md). For TypeScript methods, types, workflow examples, and file-format details, see [API_REFERENCE.md](./API_REFERENCE.md).
+
 ## Compatibility and requirements
 
 - **Package version in this repository:** `2.0.2`.
