@@ -2,7 +2,7 @@
   "name": "@majikah/majik-signature",
   "type": "module",
   "description": "Algorithm-agile content signing and verification with versioned v1 compatibility, post-quantum signature handlers, file envelopes, detached signatures, and batch manifests.",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
