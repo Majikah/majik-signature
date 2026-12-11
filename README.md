@@ -3,7 +3,7 @@
 [![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
 
 
-![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature/2.0.1)](https://badge.socket.dev/npm/package/@majikah/majik-signature/2.0.1) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature)](https://badge.socket.dev/npm/package/@majikah/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
 
 [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![Static Badge](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
@@ -451,12 +451,12 @@ The `mjksig` CLI supports:
 
 ### Run with `npx`
 
-No global installation is required. Pin the package version for reproducible use (the repository package version is `2.0.1`):
+No global installation is required. Pin the package version for reproducible use:
 
 ```bash
-npx --yes @majikah/majik-signature@2.0.1 --help
-npx --yes @majikah/majik-signature@2.0.1 sign report.pdf --key alice.json
-npx --yes @majikah/majik-signature@2.0.1 verify report.pdf --key alice.json
+npx --yes @majikah/majik-signature@latest --help
+npx --yes @majikah/majik-signature@latest sign report.pdf --key alice.json
+npx --yes @majikah/majik-signature@latest verify report.pdf --key alice.json
 ```
 
 Or install globally and use the `mjksig` command directly:

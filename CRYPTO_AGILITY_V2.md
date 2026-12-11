@@ -290,7 +290,7 @@ separate classes named `MajikSignatureRecordV1` and
 
 ## Remaining migration boundaries
 
-The stable 2.0.1 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
+The stable 2.0.2 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
 into `protocol/v1` and `protocol/v2`; the root `MajikSignature` facade routes
 new writes to v2, and readers dispatch only from an explicit schema marker.
 An unsupported version or failed v2 verification is never retried as v1.
