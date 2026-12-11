@@ -652,6 +652,24 @@ export class MajikSignatureEmbedV2 {
     };
   }
 
+  /**
+   * Return the canonical unsigned bytes used by detached signing and batch-map
+   * verification. The selected format handler removes only the embedded V2
+   * envelope while preserving the original content bytes.
+   */
+  static async getUnsignedFileBytes(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<{ bytes: Uint8Array; mimeType: string; handler: string }> {
+    const prepared = await prepare(file, options);
+    const bytes = await prepared.handler.strip(prepared.bytes);
+    return {
+      bytes,
+      mimeType: prepared.mimeType,
+      handler: prepared.handler.name,
+    };
+  }
+
   /** Extract the v2 runtime envelope from a signed file. */
   static async extractEnvelope(
     file: FileLike,

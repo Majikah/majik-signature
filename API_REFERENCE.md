@@ -492,12 +492,86 @@ The package-root `MajikSignature` facade is the recommended entry point for new 
 | `MajikSignature.verifyFileDetached(file, envelope, options?)` | Verify file bytes against a separately supplied v2 envelope. |
 | `MajikSignature.sealFile(file, sealedBy, options?)` | Add a v2 envelope integrity seal; this is not a replacement for verifying signer signatures. |
 | `MajikSignature.signTSA(request, key, tsa, options?)` | Create a v2 timestamp token for a TSA service using its signing key. |
+
+| `MajikSignature.signBatchDetached(files, key, options?)` | Sign a buffered batch into one schema-v2 MJKSMAP manifest or separate MJKSIG sidecars. |
+| `MajikSignature.signBatchDetachedStream(files, key, options?)` | Sign exact one-shot byte sources sequentially with bounded-memory hashing and per-file progress. |
+| `MajikSignature.verifyFilesFromMjksMap(map, files, options?)` | Verify buffered files against a V2 manifest, with path-first tamper detection and content-hash relocation. |
+| `MajikSignature.verifyFilesFromMjksMapStream(map, files, options?)` | Verify streams against a V2 manifest in one pass per file, including records that use different registered hash algorithms. |
+| `MajikSignature.verifyFilesFromMjksMapWithKey(map, files, key, options?)` | Convenience verification targeting one signer from a MajikKey. |
+| `MajikSignature.summarizeBatchVerification(results)` | Aggregate verified, invalid, tampered, and missing-file outcomes. |
 | `MajikSignature.signSessionFile(file, key, options)` | Create a detached, session-context-bound participant signature. |
 | `MajikSignature.verifySessionFile(file, envelope, options)` | Verify session context, signer keys, policy, revision-chain, seal, and configured TSA requirements. |
 
 A `MajikKey` must be unlocked for signing. Verification does not require private-key material. For v2, pass the complete expected signer key set as `ExpectedSignerV2`; do not treat public keys copied from an untrusted envelope as a trust source.
 
 The root `verify()` and `verifyStream()` methods dispatch from the record's explicit schema version. Their v2 overloads accept `ExpectedSignerV2`; their legacy v1 overloads accept `MajikSignerPublicKeys`. The v1 overload of `verify()` retains its synchronous result, while v2 verification is asynchronous. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1.
+
+### Detached batch workflows
+
+V2 provides the same core batch workflow capabilities as the previous V1 API while writing V2 envelopes and schema-v2 MJKSMAP manifests.
+
+```ts
+const batch = await MajikSignature.signBatchDetached(
+  [
+    { path: "docs/report.pdf", blob: reportBlob },
+    { path: "assets/cover.png", blob: coverBlob },
+  ],
+  key,
+  {
+    mode: "map", // default; "separate" returns one MJKSIG Blob per file
+    hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+    continueOnError: true,
+  },
+);
+
+if (batch.mode === "map") {
+  // Store this alongside the files or at the batch root.
+  const manifest = batch.mapBlob;
+  const results = await MajikSignature.verifyFilesFromMjksMap(
+    batch.map,
+    [
+      { path: "docs/report.pdf", blob: reportBlob },
+      { path: "assets/cover.png", blob: coverBlob },
+    ],
+    {
+      expectedSigners: [MajikSignature.expectedSignerFromKey(key)],
+      allowEmbeddedSigners: false,
+    },
+  );
+  const summary = MajikSignature.summarizeBatchVerification(results);
+}
+```
+
+The V2 API also supports streaming batches:
+
+```ts
+const signed = await MajikSignature.signBatchDetachedStream(
+  [
+    {
+      path: "archive/large-video.mp4",
+      source: videoStream,
+      totalBytes: videoByteLength,
+      mimeType: "video/mp4",
+    },
+  ],
+  key,
+  {
+    hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+    onProgress: ({ path, bytesProcessed, totalFiles }) => {
+      console.log(path, bytesProcessed, totalFiles);
+    },
+  },
+);
+```
+
+- Buffered signing accepts `{ path, blob }` entries. The normal V2 format handler strips an existing embedded envelope before detached signing.
+- Streaming signing accepts exact canonical unsigned sources (`Uint8Array`, `ArrayBuffer`, `Blob`, `ReadableStream`, or `AsyncIterable`); it does not parse or strip an embedded envelope.
+- Both signing modes support `mode: "map" | "separate"` and `continueOnError`. The default is one MJKSMAP. Separate mode returns `.mjksig` sidecars.
+- V2 manifests store algorithm-tagged content hashes and V2 envelopes. New map output uses the V2 CBOR MJKSMAP container and carries its canonical root hash.
+- Verification resolves exact paths first. A digest mismatch at an existing path is `tampered`; only a missing path is eligible for content-hash relocation lookup.
+- Verification accepts trusted `ExpectedSignerV2` entries. When `expectedSigners` is supplied, embedded keys are not trusted unless `allowEmbeddedSigners: true` is explicitly selected.
+- Streaming verification hashes every hash algorithm represented in the manifest/envelopes during a single source pass. `totalBytes`, `maxBytes`, cancellation, chunk sizing, and progress are supported.
+- `verifyFilesFromMjksMapWithKey()` verifies the selected key's signer record. `requireAllPresent: true` promotes missing entries from per-file results to a thrown error.
 
 ### Streaming inputs
 

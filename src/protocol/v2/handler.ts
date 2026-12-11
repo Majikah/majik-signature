@@ -38,6 +38,20 @@ import {
 import { MajikSignatureEnvelopeV2 } from "./envelope.js";
 import { MajikSignatureMapV2 } from "./mjksmap.js";
 import { MajikSignatureSessionV2 } from "./session.js";
+import { MajikSignatureBatchV2 } from "./batch.js";
+import type {
+  BatchFileInputV2,
+  BatchSignOptionsV2,
+  BatchStreamingOptionsV2,
+  BatchSignResultV2,
+  StreamingBatchFileInputV2,
+  BatchVerifyInputV2,
+  BatchVerifyOptionsV2,
+  BatchStreamingVerifyOptionsV2,
+  StreamingBatchVerifyInputV2,
+  FileVerifyResultV2,
+  BatchVerifySummaryV2,
+} from "./batch.js";
 import type {
   ExpectedSignerV2,
   MajikSignatureV2JSON,
@@ -130,6 +144,41 @@ export class MajikSignatureV2 implements V2Contract {
   readonly Embed = MajikSignatureEmbedV2;
   readonly Map = MajikSignatureMapV2;
   readonly Session = MajikSignatureSessionV2;
+
+  /** Sign a batch as one schema-v2 MJKSMAP or as separate MJKSIG sidecars. */
+  signBatchDetached(files: BatchFileInputV2[], key: MajikKey, options: BatchSignOptionsV2 = {}): Promise<BatchSignResultV2> {
+    return MajikSignatureBatchV2.signBatchDetached(files, key, options);
+  }
+
+  /** Sign exact one-shot streams as a detached V2 batch using bounded-memory hashing. */
+  signBatchDetachedStream(files: StreamingBatchFileInputV2[], key: MajikKey, options: BatchStreamingOptionsV2 = {}): Promise<BatchSignResultV2> {
+    return MajikSignatureBatchV2.signBatchDetachedStream(files, key, options);
+  }
+
+  /** Verify extracted files against a schema-v2 MJKSMAP, including relocation lookup. */
+  verifyFilesFromMjksMap(map: MajikSignatureMapV2, files: BatchVerifyInputV2[], options: BatchVerifyOptionsV2 = {}): Promise<FileVerifyResultV2[]> {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMap(map, files, options);
+  }
+
+  /** Verify exact one-shot streams against a schema-v2 MJKSMAP in one pass per file. */
+  verifyFilesFromMjksMapStream(map: MajikSignatureMapV2, files: StreamingBatchVerifyInputV2[], options: BatchStreamingVerifyOptionsV2 = {}): Promise<FileVerifyResultV2[]> {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMapStream(map, files, options);
+  }
+
+  /** Verify a V2 batch using the supplied MajikKey as the target signer. */
+  verifyFilesFromMjksMapWithKey(
+    map: MajikSignatureMapV2,
+    files: BatchVerifyInputV2[],
+    key: MajikKey,
+    options: Omit<BatchVerifyOptionsV2, "expectedSigners" | "expectedSignerId"> & { algorithms?: readonly string[] } = {},
+  ): Promise<FileVerifyResultV2[]> {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMapWithKey(map, files, key, options);
+  }
+
+  /** Summarize V2 batch verification outcomes. */
+  summarizeBatchVerification(results: readonly FileVerifyResultV2[]): BatchVerifySummaryV2 {
+    return MajikSignatureBatchV2.summarizeBatchVerification(results);
+  }
 
   /** Create a V2 signature record for content bytes or UTF-8 text. */
   sign(input: ProtocolSignInput<SignOptionsV2>): Promise<MajikSignatureRecordV2>;
@@ -370,6 +419,31 @@ export class MajikSignatureV2 implements V2Contract {
   static sealFile(file: FileLike, sealer: string, options: V2SealOptions = {}) {
     return MajikSignatureEmbedV2.sealFile(file, sealer, options);
   }
+  /** Direct static convenience for V2 detached batch signing. */
+  static signBatchDetached(files: BatchFileInputV2[], key: MajikKey, options: BatchSignOptionsV2 = {}) {
+    return MajikSignatureBatchV2.signBatchDetached(files, key, options);
+  }
+  /** Direct static convenience for V2 streaming batch signing. */
+  static signBatchDetachedStream(files: StreamingBatchFileInputV2[], key: MajikKey, options: BatchStreamingOptionsV2 = {}) {
+    return MajikSignatureBatchV2.signBatchDetachedStream(files, key, options);
+  }
+  /** Direct static convenience for buffered V2 MJKSMAP verification. */
+  static verifyFilesFromMjksMap(map: MajikSignatureMapV2, files: BatchVerifyInputV2[], options: BatchVerifyOptionsV2 = {}) {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMap(map, files, options);
+  }
+  /** Direct static convenience for streaming V2 MJKSMAP verification. */
+  static verifyFilesFromMjksMapStream(map: MajikSignatureMapV2, files: StreamingBatchVerifyInputV2[], options: BatchStreamingVerifyOptionsV2 = {}) {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMapStream(map, files, options);
+  }
+  /** Direct static convenience for V2 MJKSMAP verification with a MajikKey. */
+  static verifyFilesFromMjksMapWithKey(map: MajikSignatureMapV2, files: BatchVerifyInputV2[], key: MajikKey, options: Omit<BatchVerifyOptionsV2, "expectedSigners" | "expectedSignerId"> & { algorithms?: readonly string[] } = {}) {
+    return MajikSignatureBatchV2.verifyFilesFromMjksMapWithKey(map, files, key, options);
+  }
+  /** Direct static convenience for a V2 batch verification summary. */
+  static summarizeBatchVerification(results: readonly FileVerifyResultV2[]) {
+    return MajikSignatureBatchV2.summarizeBatchVerification(results);
+  }
+
   /** Direct static convenience for V2 TSA token issuance. */
   static signTSA(request: MajikTSARequestV2, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options: SignTSAOptionsV2 = {}) {
     return MajikSignatureRecordV2.signTSA(request, key, tsa, options);

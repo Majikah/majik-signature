@@ -21,9 +21,34 @@ const fileResult = await MajikSignature.verifyFile(signedFile.blob, {
 
 The root methods are `sign`, `signStream`, `verify`, `verifyStream`,
 `fromJSON`, `expectedSignerFromKey`, `signFile`, `signFileDetached`,
-`verifyFile`, `verifyFileDetached`, `extractEnvelope`, `sealFile`,
+`verifyFile`, `verifyFileDetached`, `signBatchDetached`,
+`signBatchDetachedStream`, `verifyFilesFromMjksMap`,
+`verifyFilesFromMjksMapStream`, `verifyFilesFromMjksMapWithKey`,
+`summarizeBatchVerification`, `extractEnvelope`, `sealFile`,
 `signSessionFile`, `verifySessionFile`, and `signTSA`. There are no
 root-level `*V2` method suffixes.
+
+## Batch workflow parity
+
+The V2-default root facade now includes detached batch workflows equivalent
+to the established V1 batch operations:
+
+- `signBatchDetached(files, key, options?)` creates one V2 MJKSMAP or
+  separate MJKSIG sidecars.
+- `signBatchDetachedStream(files, key, options?)` signs exact one-shot byte
+  sources sequentially with bounded-memory hashing.
+- `verifyFilesFromMjksMap(map, files, options?)` and
+  `verifyFilesFromMjksMapStream(map, files, options?)` report per-file
+  verified, invalid, tampered, and not-in-map outcomes, including
+  content-hash relocation.
+- `verifyFilesFromMjksMapWithKey()` and
+  `summarizeBatchVerification()` provide the key convenience and aggregate
+  result helpers.
+
+The V2 methods write and verify V2 envelopes and schema-v2 MJKSMAP manifests;
+they do not create V1 wire records. Streaming signing inputs must be the exact
+canonical unsigned bytes because a one-shot source cannot be inspected and
+stripped after it has been consumed.
 
 ## Explicit V1 compatibility
 

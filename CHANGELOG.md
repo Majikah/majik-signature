@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Restore the V2-default detached batch API: buffered and streaming signing, MJKSMAP and separate MJKSIG output modes, buffered and streaming verification, relocation lookup, per-file failures/progress, key convenience, and aggregate summaries.
+- Add V2 MJKSMAP verification that computes every required registered digest during one pass over a one-shot stream, including manifests whose signatures use different hash algorithms.
+- Expose the V2 batch types and `MajikSignatureBatchV2` through the root and `/v2` public exports.
+- Add a pre-2.0.0 compatibility matrix distinguishing preserved V1 functionality from V2-native parity and tracking remaining V1-only convenience APIs.
+
 ## 2.0.0 - 2026-12-08
 
 - Make the algorithm-agile v2 signature protocol the default for root SDK signing and CLI signing/verification.

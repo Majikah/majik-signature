@@ -20,6 +20,7 @@ const CRITICAL_FILES = [
   "src/protocol/v1/signature.ts",
   "src/protocol/v2/signature.ts",
   "src/protocol/v2/envelope.ts",
+  "src/protocol/v2/batch.ts",
 ];
 
 const errors = [];

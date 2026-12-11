@@ -125,6 +125,7 @@ The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy
 | [API_REFERENCE.md](./API_REFERENCE.md) | V2 and legacy V1 APIs, workflow examples, streaming, serialization, formats, and error semantics. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
 | [MIGRATION_V2.md](./MIGRATION_V2.md) | Moving from the legacy V1 API to the V2-default facade. |
+| [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
 | [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Detached signature envelope and `.mjksig` container specification. |
 | [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |

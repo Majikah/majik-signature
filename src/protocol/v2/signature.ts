@@ -1259,6 +1259,34 @@ export class MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.signDigest(result.hash, key, options);
   }
 
+  /**
+   * Create a V2 signature record from an already-computed, algorithm-tagged digest.
+   *
+   * @remarks
+   * This avoids re-reading one-shot streaming sources after hashing when a
+   * workflow must also commit the digest to an envelope or manifest.
+   *
+   * The caller is responsible for ensuring that the digest was computed from
+   * the exact content being signed. This method signs the supplied digest; it
+   * cannot establish that an external digest corresponds to any given file.
+   */
+  static async signHash(
+    contentHash: MajikHash,
+    key: MajikKey,
+    options: SignOptionsV2 = {},
+  ): Promise<MajikSignatureRecordV2> {
+    if (!(contentHash instanceof MajikHash)) {
+      throw new TypeError("signHash() requires a validated MajikHash instance");
+    }
+    if (
+      options.hashAlgorithm !== undefined &&
+      options.hashAlgorithm !== contentHash.alg
+    ) {
+      throw new TypeError("signHash() hashAlgorithm must match the supplied digest algorithm");
+    }
+    return MajikSignatureRecordV2.signDigest(contentHash, key, options);
+  }
+
   /** Sign a precomputed content digest using the selected V2 algorithm handlers. */
   private static async signDigest(
     contentHash: MajikHash,
