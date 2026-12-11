@@ -537,8 +537,7 @@ The package declares Node.js **22.12.0 or later** in its `engines` field. The ro
 ## Legacy v1 API reference
 
 The detailed API section below describes the legacy v1 class surface retained
-for migration. Access these methods through `MajikSignature.v1.Signature.v1` or the explicit `/v1` entry point. For new integrations, use the root v2-default facade shown above, or explicitly import the `/v2` entry point. For exact
-method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
+for migration. Access these methods through `MajikSignature.v1.Signature`, or through `MajikSignatureV1.Signature` from the explicit `/v1` entry point. For new integrations, use the root V2-default facade shown above, or explicitly import the `/v2` entry point. For exact method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
 
 
 ### Content Signing (bytes/strings)
