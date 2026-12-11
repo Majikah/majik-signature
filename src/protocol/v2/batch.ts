@@ -323,6 +323,9 @@ async function signDigestIntoEnvelope(
         : {}),
       ...(policyHash ? { policyHash } : {}),
       versionChainHash,
+      ...(options.sessionContextHash
+        ? { sessionContextHash: options.sessionContextHash }
+        : {}),
     },
   );
   const nextEnvelope = envelope
