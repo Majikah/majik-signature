@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { MajikKey } from "@majikah/majik-key";
+import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
@@ -148,7 +148,7 @@ describe("V2 detached batch compatibility", () => {
     });
     const second = await MajikSignature.signFileDetached(first.blob, secondKey, {
       existingEnvelope: first.envelope,
-      algorithms: ["pq:ml-dsa-87"],
+      algorithms: [KeyId.ML_DSA_87],
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
     const map = MajikSignature.Map.empty().withEntry({
@@ -169,7 +169,7 @@ describe("V2 detached batch compatibility", () => {
       {
         expectedSigners: [
           MajikSignature.expectedSignerFromKey(key),
-          MajikSignature.expectedSignerFromKey(secondKey, ["pq:ml-dsa-87"]),
+          MajikSignature.expectedSignerFromKey(secondKey, [KeyId.ML_DSA_87]),
         ],
         allowEmbeddedSigners: false,
       },
