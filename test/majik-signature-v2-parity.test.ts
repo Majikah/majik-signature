@@ -205,6 +205,64 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(await MajikSignature.getChainAnchors(anchored.blob)).toEqual([anchor]);
   });
 
+  it("verifies revision-aware envelopes in buffered and streaming MJKSMAP workflows", async () => {
+    const first = await MajikSignature.signFile(
+      new Blob(["batch historical revision one"], { type: "text/plain" }),
+      key,
+      {
+        timestamp: "2026-08-02T16:00:00.000Z",
+        hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
+        contentType: "text/plain",
+      },
+    );
+    const latestContent = new Blob(["batch historical revision two"], {
+      type: "text/plain",
+    });
+    const second = await MajikSignature.signFile(latestContent, secondKey, {
+      existingEnvelope: first.envelope,
+      timestamp: "2026-08-02T16:05:00.000Z",
+      contentType: "text/plain",
+    });
+    const map = MajikSignature.Map.empty().withEntry({
+      path: "revisioned/document.txt",
+      contentHash: second.signature.contentHash.toJSON(),
+      envelope: second.envelope.toJSON(),
+    });
+    const trusted = {
+      expectedSigners: [expectedSigner(), expectedSigner(secondKey)],
+      allowEmbeddedSigners: false,
+    };
+
+    const buffered = await MajikSignature.verifyFilesFromMjksMap(
+      map,
+      [{ path: "revisioned/document.txt", blob: second.blob }],
+      trusted,
+    );
+    expect(buffered[0].status).toBe("verified");
+    expect(buffered[0].verification?.valid).toBe(true);
+    expect(buffered[0].verification?.revisionAware).toBe(true);
+    expect(buffered[0].verification?.fileContentValid).toBe(true);
+    expect(buffered[0].verification?.results[0]).toMatchObject({
+      valid: true,
+      commitmentOnly: true,
+      revisionVersion: 1,
+    });
+    expect(buffered[0].verification?.results[1]).toMatchObject({
+      valid: true,
+      revisionVersion: 2,
+    });
+
+    const streamed = await MajikSignature.verifyFilesFromMjksMapStream(
+      map,
+      [{ path: "revisioned/document.txt", source: latestContent }],
+      trusted,
+    );
+    expect(streamed[0].status).toBe("verified");
+    expect(streamed[0].verification?.valid).toBe(true);
+    expect(streamed[0].verification?.results[0].commitmentOnly).toBe(true);
+    expect(streamed[0].verification?.results[1].commitmentOnly).toBeUndefined();
+  });
+
   it("normalizes mixed keys and supports digest-only and key-based verification", async () => {
     const mixed = MajikSignature.normalizeExpectedOrder([
       key,
