@@ -151,6 +151,12 @@ This repository contains the **TypeScript SDK**, not the standalone desktop/web 
 
 ## Related Projects
 
+### [Majik Signature for Rust](https://github.com/Majikah/majik-signature-rs)
+
+[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![Downloads](https://img.shields.io/crates/dv/majik-signature?label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature/1.6.0)](https://badge.socket.dev/cargo/package/majik-signature/1.6.0) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
+
+A Rust SDK for applications built with Rust. It is designed to stay aligned with the TypeScript SDK's protocol behavior and core signing and verification capabilities, while exposing an idiomatic Rust API. See the [Rust SDK README](https://github.com/Majikah/majik-signature-rs#readme) and [API reference](https://github.com/Majikah/majik-signature-rs/blob/master/API_REFERENCE.md).
+
 ### [Majik Key](https://www.npmjs.com/package/@majikah/majik-key)
 Seed phrase/key-management library — installed automatically as a runtime dependency. Install it directly only when your application imports Majik Key itself.
 
