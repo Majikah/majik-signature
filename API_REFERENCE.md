@@ -12,7 +12,7 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 
 ## Contents
 
-- [Security architecture](#security-architecture)
+- [V1 security architecture and compatibility](#v1-security-architecture-and-compatibility)
 - [Legacy V1 workflow examples](#legacy-v1-workflow-examples)
 - [Current V2 API reference](#current-v2-api-reference)
 - [Legacy V1 API reference](#legacy-v1-api-reference)
@@ -22,7 +22,7 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [Error handling](#error-handling)
 - [Security considerations](#security-considerations)
 
-## Security Architecture
+## V1 security architecture and compatibility
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,7 @@ flowchart TD
 
 ### 1. Hybrid Dual-Algorithm Signing
 
-Every Majik Signature is produced by **two independent signing algorithms** over the same canonical payload:
+In the legacy V1 profile and the default V2 profile, each signature is produced by **two independent signing algorithms** over the same canonical payload. V2 also supports selecting other registered algorithm sets, so custom V2 profiles may differ from this default:
 
 - **Ed25519** — classical elliptic curve signature (128-bit security, 64-byte signature)
 - **ML-DSA-87 (FIPS-204)** — post-quantum lattice-based signature (NIST Category 5, ~4627-byte signature)
@@ -57,7 +57,7 @@ Verification requires **both** to pass. This means:
 
 ### 2. Canonical Payload Binding
 
-Both signatures cover a **domain-separated canonical payload**:
+For V1, both signatures cover a **domain-separated canonical payload**:
 
 ```
 "majik-signature-v1:" + JSON({ v, id, ts, ct, hash[, alh][, vu][, vch][, sch] })
@@ -77,14 +77,14 @@ Both signatures cover a **domain-separated canonical payload**:
 
 `alh` is *omitted entirely* (not set to `null`) on every signature that isn't establishing an allowlist. This is a deliberate backward-compatibility guarantee: every signature produced before multi-sig support existed still verifies today, because its payload bytes are unchanged.
 
-This binding means a valid signature cannot be reused on different content, transferred to a different signer, replayed with a modified timestamp, or forged without both private keys.
+This V1 binding means a valid signature cannot be reused on different content, transferred to a different signer, replayed with a modified timestamp, or forged without both private keys. V2 uses its own versioned canonical-payload model.
 
 **Serialization compatibility note:** CBOR is used for encoding and transporting signature and envelope data; it does **not** replace or redefine the canonical payload used by the signing algorithms. The canonical signing payload remains domain-separated using `majik-signature-v1:` and the established canonical JSON representation. Container versions describe the serialization of the stored envelope, not a change to the underlying signing algorithms or signature schema. This separation allows the SDK to adopt CBOR while retaining verification compatibility with existing signatures.
 
 
 ### 3. Content-Agnostic Hashing
 
-Content is never embedded in the envelope — only its SHA-256 hash is signed. Hashing remains linear in the number of input bytes. Once the SHA-256 digest is available, the hybrid signature operation works on that fixed-size digest, so its cryptographic cost does not grow with the original file size. Use the streaming APIs to bound memory while hashing large inputs.
+Content is never embedded in the envelope — only a digest is signed. V1 uses SHA-256; V2 defaults to SHA-256 and supports registered hash algorithms. Hashing remains linear in the number of input bytes. Once the digest is available, the signature operation works on that fixed-size value, so its cryptographic cost does not grow with the original file size. Use the streaming APIs to bound memory while hashing large inputs.
 
 ### 4. File Embedding & Detachment Integrity
 
@@ -110,15 +110,15 @@ Files don't hold a single signature — they hold a **`MultiSigEnvelope`** (mode
 
 Ordinary multi-sig assumes every signer signs the *same* underlying bytes. That breaks when signing also means visually stamping the document — each signer's stamp changes the file's content, so the next signer is working from different bytes than the one before them.
 
-`signFile()`'s `priorSignedFile` option handles this: pass the file as it was received (carrying the prior signer's envelope), and the library verifies that prior envelope is genuinely valid before extending it with a new `FileVersion` revision entry, cryptographically bound via `versionChainHash` — see [File Versioning & Multi-Sig Revisions](#file-versioning--multi-sig-revisions).
+The V1 `signFile()` workflow's `priorSignedFile` option handles this: pass the file as it was received (carrying the prior signer's envelope), and the library verifies that prior envelope before extending it with a new `FileVersion` revision entry, cryptographically bound via `versionChainHash`. V2 exposes versioned revision inputs through its own file-signing options. See [File Versioning & Multi-Sig Revisions](#file-versioning--multi-sig-revisions).
 
 ### 7. Trusted Timestamps (TSA)
 
-A `MajikSignature` can optionally carry a `MajikTimestamp` signed by a timestamp authority over the `majikah-tsa-v-1:` canonical payload, which binds a digest, nonce, and TSA timestamp. Legacy/content-scoped tokens attest to the document `contentHash`; signature-scoped tokens use `buildTSARequestPayload("signature")` to attest to the specific unsigned signer record, including its keys and signed metadata. The TSA token is itself a hybrid Majik Signature. When TSA provenance matters, pass an independently trusted TSA public-key bundle to `addTSA()` and `verifyTSA()`; verification against the token's embedded key alone proves internal consistency, not authoritative TSA identity. TSA timestamps can support *attested* [signing-order verification](#verifying-signing-order).
+A V1 signature can optionally carry a `MajikTimestamp` signed by a timestamp authority over the `majikah-tsa-v-1:` canonical payload, which binds a digest, nonce, and TSA timestamp. V2 uses its versioned timestamp model and canonical payload. Legacy/content-scoped tokens attest to the document `contentHash`; signature-scoped tokens use `buildTSARequestPayload("signature")` to attest to the specific unsigned signer record, including its keys and signed metadata. The TSA token is itself a hybrid Majik Signature. When TSA provenance matters, pass an independently trusted TSA public-key bundle to `addTSA()` and `verifyTSA()`; verification against the token's embedded key alone proves internal consistency, not authoritative TSA identity. TSA timestamps can support *attested* [signing-order verification](#verifying-signing-order).
 
 ### 8. Chain Anchoring
 
-A sealed envelope's seal hash can be committed to an external blockchain (handled by a companion product, e.g. `majik-notary`) and the resulting confirmed anchor registered back into the envelope via `MajikChainAnchor` records. The SDK does not talk to any chain itself — it only builds the canonical memo to anchor (`buildChainAnchorMemo()`) and embeds/reads already-confirmed anchors. Anchoring requires the envelope to already be sealed.
+A V1 sealed envelope's seal hash can be committed to an external blockchain (handled by a companion product, e.g. `majik-notary`) and the resulting confirmed anchor registered back into the envelope via `MajikChainAnchor` records. The SDK does not talk to any chain itself — it only builds the canonical memo to anchor (`buildChainAnchorMemo()`) and embeds/reads already-confirmed anchors. Anchoring requires the envelope to already be sealed.
 
 ---
 
@@ -1200,7 +1200,9 @@ The MP4/MOV handler additionally preserves box order and byte-for-byte trailing/
 
 ## Signature & Envelope Structure
 
-A single signer's envelope (`MajikSignatureJSON`):
+The following JSON examples describe the legacy V1 wire model. V2 uses algorithm-indexed key and signature entries and its own versioned envelope contracts; see the [Current V2 API reference](#current-v2-api-reference).
+
+A single V1 signer's record (`MajikSignatureJSON`):
 
 ```json
 {
