@@ -123,16 +123,45 @@ function validateExpectedOrder(
   validateSignerList(expectedOrder, "expectedOrder", false);
 }
 
-function signatureMatchesVersion(
+function findSignatureVersionIndex(
   signature: MajikSignatureRecordV2,
-  version: MajikSignatureEnvelopeV2["fileVersions"][number],
-): boolean {
-  return (
-    signature.timestamp === version.timestamp &&
-    (!version.createdBy || signature.signerId === version.createdBy) &&
-    signature.contentHash.equals(version.contentHash)
+  versions: readonly MajikSignatureEnvelopeV2["fileVersions"][number][],
+): number {
+  const candidates = versions
+    .map((version, index) => ({ version, index }))
+    .filter(({ version }) => version.contentHash.equals(signature.contentHash));
+  if (candidates.length === 0) return -1;
+
+  if (signature.versionChainHash) {
+    return candidates.find(({ index }) => {
+      const prefix = versions.slice(0, index + 1).map((version) => ({
+        hashVersion: version.hashVersion,
+        version: version.version,
+        timestamp: version.timestamp,
+        contentHash: version.contentHash.toJSON(),
+        ...(version.previousVersionHash
+          ? { previousVersionHash: version.previousVersionHash.toJSON() }
+          : {}),
+        ...(version.createdBy !== undefined ? { createdBy: version.createdBy } : {}),
+        ...(version.message !== undefined ? { message: version.message } : {}),
+      }));
+      const expected = MajikSignatureEnvelopeV2.hashFileVersionChain(
+        prefix,
+        signature.versionChainHash!.alg,
+      );
+      return expected.equals(signature.versionChainHash!);
+    })?.index ?? -1;
+  }
+
+  if (signature.payloadVersion === 2) return -1;
+  const exactTimestamp = candidates.find(
+    ({ version }) =>
+      version.timestamp === signature.timestamp &&
+      (version.createdBy === undefined || version.createdBy === signature.signerId),
   );
+  return exactTimestamp?.index ?? candidates[0].index;
 }
+
 
 function embeddedSigner(
   signature: MajikSignatureRecordV2,
@@ -256,6 +285,10 @@ export async function verifySignatureOrderV2(
       invalidEnvelopeSigners.push(signature.signerId);
       continue;
     }
+    const requiresCallerTrust =
+      !trustedSigner &&
+      options.expectedSigners !== undefined &&
+      !options.allowEmbeddedSigners;
     const verification =
       versions.length === 0
         ? await MajikSignatureRecordV2.verify(
@@ -269,7 +302,9 @@ export async function verifySignatureOrderV2(
             trustedSigner ?? embeddedSigner(signature),
             verifyOptions,
           );
-    if (!verification.valid) invalidEnvelopeSigners.push(signature.signerId);
+    if (!verification.valid || requiresCallerTrust) {
+      invalidEnvelopeSigners.push(signature.signerId);
+    }
   }
   const envelopeSignaturesValid = invalidEnvelopeSigners.length === 0;
 
@@ -284,9 +319,11 @@ export async function verifySignatureOrderV2(
       fileContentReason = "Latest file bytes do not match the final fileVersions content hash";
     }
 
-    const latestSignature = envelope.signatures.find((signature) =>
-      signatureMatchesVersion(signature, latestVersion),
-    );
+    const latestSignature = [...envelope.signatures]
+      .reverse()
+      .find((signature) =>
+        findSignatureVersionIndex(signature, versions) === versions.length - 1,
+      );
     if (!latestSignature) {
       fileContentValid = false;
       fileContentReason ??= "No signature matches the latest file revision";
@@ -350,9 +387,7 @@ export async function verifySignatureOrderV2(
 
     let verification;
     if (versions.length > 0) {
-      const versionIndex = versions.findIndex((version) =>
-        signatureMatchesVersion(signature, version),
-      );
+      const versionIndex = findSignatureVersionIndex(signature, versions);
       if (versionIndex < 0) {
         verification = {
           valid: false,

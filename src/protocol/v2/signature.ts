@@ -1863,6 +1863,36 @@ export class MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
   }
 
+  /**
+   * Verify a signature commitment against an independently supplied, algorithm-tagged digest.
+   * This validates the signature payload without claiming to possess the original content bytes.
+   */
+  static async verifyDigest(
+    expectedContentHash: MajikHash | MajikHashJSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }> {
+    const record = signature instanceof MajikSignatureRecordV2
+      ? signature
+      : MajikSignatureRecordV2.fromJSON(signature);
+    const expectedHash = expectedContentHash instanceof MajikHash
+      ? expectedContentHash
+      : MajikHash.fromJSON(expectedContentHash);
+    if (!expectedHash.equals(record.#contentHash)) {
+      return {
+        ...record.#invalid("Signature contentHash does not match the expected digest"),
+        commitmentOnly: true,
+      };
+    }
+    const verification = await MajikSignatureRecordV2.verifyCommitment(
+      record,
+      expectedSigner,
+      options,
+    );
+    return { ...verification, commitmentOnly: true };
+  }
+
   /** Verify a V2 record's canonical payload and algorithm-tagged signatures against trusted keys. */
   private static async verifyRecord(
     record: MajikSignatureRecordV2,

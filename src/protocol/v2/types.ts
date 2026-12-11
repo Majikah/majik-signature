@@ -261,6 +261,74 @@ export interface EnvelopeSealV2 {
  * alg is a derived, sorted union of the algorithms in signatures. Writers
  * calculate it; parsers must reject a supplied value that does not match.
  */
+/** Stored v2 chain-anchor record associated with the current envelope seal. */
+export interface ChainAnchorV2 {
+  version: 2;
+  id: string;
+  chain: string;
+  network: string;
+  digest: HashEntry;
+  memo: string;
+  txSignature: string;
+  slot: number | null;
+  blockTime: number | null;
+  confirmedAt: string | null;
+  status: "pending" | "confirmed" | "finalized" | "failed";
+}
+
+/** Expected signer metadata combined with observed V2 signing state. */
+export interface SignatoryInfoV2 extends ExpectedSignerV2 {
+  hasSigned: boolean;
+  signedAt?: string;
+}
+
+/** Complete expected/signed/pending breakdown for a V2 envelope. */
+export interface SignatoriesResultV2 {
+  all: SignatoryInfoV2[];
+  signed: SignatoryInfoV2[];
+  pending: SignatoryInfoV2[];
+}
+
+export type SignatoriesFilterV2 = "all" | "signed" | "pending";
+
+/** Structural V2 seal metadata. This is not a verification result. */
+export interface SealInfoV2 {
+  hash: HashEntry;
+  timestamp: string;
+  sealedBy: MajikKeyFingerprint;
+}
+
+/** One-call V2 envelope summary for signing-status and inspection UIs. */
+export interface EnvelopeInfoV2 {
+  isMultiSig: boolean;
+  hasMultipleSignatories: boolean;
+  isSealed: boolean;
+  sealInfo: SealInfoV2 | null;
+  issuer: SignatoryInfoV2 | null;
+  signatories: SignatoriesResultV2 | null;
+  allowlist: ExpectedSignerV2[] | null;
+  signatureCount: number;
+  policyIntegrity: PolicyIntegrityV2;
+  versionChainIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; reason?: string };
+}
+
+/** Historical V2 signature result when only its signed commitment is checked. */
+export interface RevisionCommitmentResultV2 extends VerificationResultV2 {
+  commitmentOnly: true;
+  revisionVersion?: number;
+}
+
+/** Tier-1 verification of the latest V2 file revision and historical commitments. */
+export interface FileChainVerificationV2 {
+  latest: VerificationResultV2;
+  history: RevisionCommitmentResultV2[];
+  chainValid: boolean;
+  policyIntegrity: PolicyIntegrityV2;
+  versionChainIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; reason?: string };
+}
+
 export interface MultiSigEnvelopeV2JSON {
   version: 2;
   alg: KeyId[];
@@ -268,18 +336,6 @@ export interface MultiSigEnvelopeV2JSON {
   policy?: EnvelopePolicyDataV2;
   signatures: MajikSignatureV2JSON[];
   seal?: EnvelopeSealV2;
-  chainAnchors?: Array<{
-    version: 2;
-    id: string;
-    chain: string;
-    network: string;
-    digest: HashEntry;
-    memo: string;
-    txSignature: string;
-    slot: number | null;
-    blockTime: number | null;
-    confirmedAt: string | null;
-    status: "pending" | "confirmed" | "finalized" | "failed";
-  }>;
+  chainAnchors?: ChainAnchorV2[];
   fileVersions?: FileVersionV2[];
 }

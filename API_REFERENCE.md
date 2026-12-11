@@ -583,6 +583,71 @@ ML-DSA-87 key-pair shape; crypto-agile signers should use
 Embedded revision inputs may themselves contain an embedded envelope; detached
 revision inputs must remain clean. At most 10,000 revisions are accepted.
 
+### V1-parity file verification and inspection helpers
+
+The standard V2 file-verification methods are revision-aware. When an envelope
+contains `fileVersions`, the verifier checks the latest revision against the
+actual supplied bytes and verifies earlier signatures against their signed
+revision commitments. Historical results carry `commitmentOnly: true` and
+`revisionVersion`; they must not be presented as proof that archived historical
+bytes were supplied. Use the Tier-2 archive-assisted methods above for that
+stronger guarantee.
+
+```ts
+// Tier-1: embedded or detached revision-chain integrity.
+const embeddedChain = await MajikSignature.verifyFileChain(signedFile, {
+  expectedSigners: trustedSigners,
+});
+const detachedChain = await MajikSignature.verifyDetachedChain(
+  cleanFile,
+  detachedEnvelope,
+  { expectedSigners: trustedSigners },
+);
+
+// V1-compatible file inspection and signing-state helpers.
+const info = await MajikSignature.getEnvelopeInfo(signedFile);
+const signatories = await MajikSignature.getSignatories(signedFile);
+const allowlist = await MajikSignature.getAllowlist(signedFile);
+const canAppend = await MajikSignature.canSign(signedFile, nextSigner);
+const handlerNames = MajikSignature.listHandlers();
+```
+
+The file helper surface includes `extractFrom()`, `stripFrom()`,
+`isSigned()` / `hasSignature()`, `getAllowlist()`, `getSignatories()`,
+`getSignedSignatories()`, `getPendingSignatories()`,
+`getAllSignatories()`, `getIssuer()`, `getEnvelopeInfo()`,
+`isMultiSig()`, `canSign()`, and `listHandlers()`. Signatory records retain
+the full algorithm-indexed `ExpectedSignerV2` key set rather than projecting
+contacts into fixed Ed25519/ML-DSA-87 fields.
+
+Sealing and anchoring helpers are also available: `seal(file, key)`,
+`sealFile(file, sealedBy)`, `verifySeal(file)`, `getSealInfo(file)`,
+`isSealed(file)`, `canAnchor(file)`, `registerChainAnchor(file, anchor)`,
+and `getChainAnchors(file)`. Seal metadata returned by `getSealInfo()` is
+descriptive only; call `verifySeal()` to recompute and verify it. Anchor
+registration only embeds a supplied chain-anchor record after confirming that
+its digest matches the current seal. It does not submit a transaction or claim
+external chain confirmation.
+
+`buildChainAnchorMemo(sealHash)` retains compatibility with the existing
+Majik Notary v1 memo format and therefore accepts only SHA3-512 seal hashes.
+Do not use that memo format for a V2 seal using another digest algorithm; that
+requires a matching Notary memo protocol.
+
+The V2 surface also supplies `normalizeExpectedOrder()` for a mixture of
+`MajikKey` instances and trusted `ExpectedSignerV2` descriptors,
+`verifyWithKey()` as a one-call key-based content verifier, and
+`verifyDigest()` for algorithm-tagged digest/commitment checks. The latter
+returns `commitmentOnly: true`; it does not verify possession of the original
+content bytes.
+
+Experimental image stamping remains V1-format-only for now and stays outside the stable V2 API; porting it requires a separately versioned V2-compatible stamp format rather than silently rewriting existing image-stamp payloads.
+
+V2 intentionally uses immutable TSA attachment (`withTSA()`) rather than
+V1's mutating `addTSA()`. File embedding is performed through
+`signFile()` / `signFileDetached()`, which bind the file bytes, revision
+history, signer policy, and envelope in one operation.
+
 ### Detached batch workflows
 
 V2 provides the same core batch workflow capabilities as the previous V1 API while writing V2 envelopes and schema-v2 MJKSMAP manifests.

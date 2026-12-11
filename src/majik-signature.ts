@@ -30,6 +30,13 @@ import type {
 } from "./protocol/v1/types.js";
 import type {
   ExpectedSignerV2,
+  ChainAnchorV2,
+  FileChainVerificationV2,
+  SignatoryInfoV2,
+  SignatoriesResultV2,
+  SignatoriesFilterV2,
+  EnvelopeInfoV2,
+  SealInfoV2,
   MajikSignatureCompactV2JSON,
   MajikSignatureV2JSON,
   MajikTimestampV2,
@@ -178,6 +185,152 @@ export class MajikSignature {
       envelope,
       options,
     );
+  }
+
+  /** V2 Tier-1 verification of the embedded file's latest revision and historical commitments. */
+  static verifyFileChain(file: FileLike, options: VerifyFileV2Options = {}): Promise<FileChainVerificationV2> {
+    return MajikSignature.v2.verifyFileChain(file, options);
+  }
+
+  /** V2 Tier-1 verification using a detached envelope and clean file bytes. */
+  static verifyDetachedChain(file: FileLike, envelope: EnvelopeInputV2, options: VerifyFileV2Options = {}): Promise<FileChainVerificationV2> {
+    return MajikSignature.v2.verifyDetachedChain(file, envelope, options);
+  }
+
+  /** V1-named root alias for detached V2 Tier-1 chain verification. */
+  static verifyFileDetachedChain(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    options: VerifyFileV2Options = {},
+  ): Promise<FileChainVerificationV2> {
+    return MajikSignature.v2.verifyFileDetachedChain(file, envelope, options);
+  }
+
+  static normalizeExpectedOrder(
+    expectedOrder: readonly (MajikKey | ExpectedSignerV2)[],
+  ): ExpectedSignerV2[] {
+    return MajikSignature.v2.normalizeExpectedOrder(expectedOrder);
+  }
+
+  static verifyDigest(
+    expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 = {},
+  ) {
+    return MajikSignature.v2.verifyDigest(
+      expectedContentHash,
+      signature,
+      expectedSigner,
+      options,
+    );
+  }
+
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    key: MajikKey,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> {
+    return MajikSignature.v2.verifyWithKey(content, signature, key, options);
+  }
+
+  static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.extractFrom(file, options);
+  }
+
+  static stripFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.stripFrom(file, options);
+  }
+
+  static isSigned(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.isSigned(file, options);
+  }
+
+  static hasSignature(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.hasSignature(file, options);
+  }
+
+  static getAllowlist(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.getAllowlist(file, options);
+  }
+
+  static getSignatories(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+    filter?: SignatoriesFilterV2,
+  ): Promise<SignatoriesResultV2 | null> {
+    return MajikSignature.v2.getSignatories(file, options, filter);
+  }
+
+  static getSignedSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.getSignedSignatories(file, options);
+  }
+
+  static getPendingSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.getPendingSignatories(file, options);
+  }
+
+  static getAllSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.getAllSignatories(file, options);
+  }
+
+  static getIssuer(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<SignatoryInfoV2 | null> {
+    return MajikSignature.v2.getIssuer(file, options);
+  }
+
+  static getEnvelopeInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<EnvelopeInfoV2 | null> {
+    return MajikSignature.v2.getEnvelopeInfo(file, options);
+  }
+
+  static isMultiSig(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.isMultiSig(file, options);
+  }
+
+  static canSign(
+    file: FileLike,
+    signer: MajikKey | ExpectedSignerV2,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ) {
+    return MajikSignature.v2.canSign(file, signer, options);
+  }
+
+  static seal(file: FileLike, key: MajikKey, options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: SignOptionsV2["hashAlgorithm"] } = {}) {
+    return MajikSignature.v2.seal(file, key, options);
+  }
+
+  static verifySeal(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.verifySeal(file, options);
+  }
+
+  static getSealInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<SealInfoV2 | null> {
+    return MajikSignature.v2.getSealInfo(file, options);
+  }
+
+  static isSealed(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.isSealed(file, options);
+  }
+
+  static buildChainAnchorMemo(
+    sealHash: string | import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
+  ): string {
+    return MajikSignature.v2.buildChainAnchorMemo(sealHash);
+  }
+
+  static canAnchor(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.canAnchor(file, options);
+  }
+
+  static registerChainAnchor(file: FileLike, anchor: ChainAnchorV2, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignature.v2.registerChainAnchor(file, anchor, options);
+  }
+
+  static getChainAnchors(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<ChainAnchorV2[]> {
+    return MajikSignature.v2.getChainAnchors(file, options);
+  }
+
+  static listHandlers(): string[] {
+    return MajikSignature.v2.listHandlers();
   }
 
   /** The facade is static-only; use its class methods and handler properties. */
