@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+## 2.2.0 - 2026-12-13
+
+- Complete V2-native parity for the stable V1 API families, including file-operation aliases, signer and issuer inspection, allowlist checks, envelope metadata, handler discovery, sealing, and chain-anchor helpers. The original V1 reader/writer and explicit `MajikSignature.v1` route remain available for legacy wire compatibility.
+- Add embedded and detached signing-order verification using algorithm-aware trusted signer descriptors, with explicit trusted-TSA handling and visibility into untrusted timestamps and invalid extra signer records.
+- Add Tier-1 embedded/detached revision-chain verification and Tier-2 archive-assisted revision verification that hashes supplied historical file bytes, matches them to revision records, and verifies the corresponding V2 signatures.
+- Make ordinary V2 file verification revision-aware, and extend revision verification to buffered and streaming MJKSMAP batch workflows.
+- Align detached file verification with V1 behavior by validating and stripping accidental embedded envelopes before hashing against the detached envelope.
+- Complete V2 MJKSMAP path, envelope, relocation, validation, and hash-lookup helpers using algorithm-tagged content digests.
+- Add algorithm-agile MajikKey verification, expected-signer construction, digest verification, and mixed-key expected-order normalization helpers.
+- Strengthen V2 issuer policy enforcement: allowlist policies require the issuer to be listed, and the issuer's exact algorithm-indexed public keys and algorithm restrictions are checked consistently.
 - Restore the V2-default detached batch API: buffered and streaming signing, MJKSMAP and separate MJKSIG output modes, buffered and streaming verification, relocation lookup, per-file failures/progress, key convenience, and aggregate summaries.
 - Add V2 MJKSMAP verification that computes every required registered digest during one pass over a one-shot stream, including manifests whose signatures use different hash algorithms.
 - Expose the V2 batch types and `MajikSignatureBatchV2` through the root and `/v2` public exports.
-- Add a pre-2.0.0 compatibility matrix distinguishing preserved V1 functionality from V2-native parity and tracking remaining V1-only convenience APIs.
+- Document the V1 compatibility route, V2-native parity, intentional API redesigns, archive-verification trust semantics, and remaining experimental V1-only image-stamping format.
 
 ## 2.0.0 - 2026-12-08
 
@@ -38,4 +48,3 @@
 - Apply the 16 MiB envelope ceiling to object inputs and immutable builders; reject oversized Base64 before decoding and validate builder-supplied signatures, allowlists, seals, anchors, and revision metadata.
 - Deep-freeze envelope and MJKSMAP instances plus nested JSON snapshots; `toJSON()` returns detached mutable copies so post-validation mutation cannot alter stored state.
 - Add virtual 32 MiB multi-chunk stress tests and an opt-in 10 GiB streaming stress test; exercise timer cancellation, stream errors, malformed chunks, and option validation.
-
