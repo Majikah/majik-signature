@@ -506,6 +506,182 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 The root `verify()` and `verifyStream()` methods dispatch from the record's explicit schema version. Their v2 overloads accept `ExpectedSignerV2`; their legacy v1 overloads accept `MajikSignerPublicKeys`. The v1 overload of `verify()` retains its synchronous result, while v2 verification is asynchronous. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1.
 
+### Signing order and archive-assisted revision verification
+
+V2 exposes first-class embedded and detached signing-order checks. Expected signers
+must be supplied as algorithm-aware `ExpectedSignerV2` descriptors, generated from
+trusted keys or resolved by the application; public keys copied only from an
+untrusted envelope are not an identity trust source.
+
+```ts
+const order = await MajikSignature.verifyFileOrder(
+  signedFile,
+  [
+    MajikSignature.expectedSignerFromKey(issuerKey),
+    MajikSignature.expectedSignerFromKey(approverKey),
+  ],
+  {
+    strict: true,
+    // A TSA timestamp is treated as attested only when this trusted key is supplied.
+    trustedTsaSigners: [MajikSignature.expectedSignerFromKey(tsaKey)],
+  },
+);
+
+if (!order.valid) {
+  console.warn(order.reason, order.violations, order.pendingSigners);
+}
+```
+
+`verifyFileOrder()` and `verifyFileDetachedOrder()` verify V2 signature commitments,
+revision-chain integrity, policy/seal integrity, and the latest file bytes. When
+signers signed different historical revisions, older signatures are verified
+against their signed revision commitments; this does **not** establish that the
+archived bytes of those earlier revisions were supplied. An embedded TSA token
+is not treated as a trusted clock unless its signer is present in
+`trustedTsaSigners`; otherwise the signer timestamp is used and the signer is
+listed in `untrustedTsaSigners`. The result also exposes `latestKeySource`,
+`envelopeSignaturesValid`, and `invalidEnvelopeSigners` so the trust source
+for the latest signature and any invalid extra signature records remain visible.
+
+For archive-assisted verification, supply every retained historical file. The
+current/final file is included automatically:
+
+```ts
+const revisions = await MajikSignature.verifyFileRevisions(
+  finalSignedFile,
+  [revisionOne, revisionTwo],
+  {
+    expectedSigners: [
+      MajikSignature.expectedSignerFromKey(issuerKey),
+      MajikSignature.expectedSignerFromKey(approverKey),
+    ],
+    allowEmbeddedSigners: false,
+  },
+);
+
+// V1-compatible detached behavior: any embedded envelope is validated and stripped
+// before hashing; the detached envelope remains the signature source of truth.
+const detachedRevisions = await MajikSignature.verifyFileRevisionsDetached(
+  finalCleanFile,
+  [revisionOneClean, revisionTwoClean],
+  detachedEnvelope,
+  { expectedSigners: trustedSigners },
+);
+```
+
+Each result is reported in chain order as `verified`, `unmatched`,
+`chain_broken`, or `signature_invalid`. The verifier hashes supplied bytes
+using the algorithm registered on each revision's `contentHash`, verifies the
+corresponding V2 signature and chain commitment, and reports both
+`allValid` (all revisions matched and verified and the envelope's policy,
+chain, and optional seal are valid) and `isCompleteSet` (no recorded revision
+is missing). Historical files may be supplied in any order. When
+`expectedSigners` is supplied, every revision signer must be included in that
+trusted set unless `allowEmbeddedSigners: true` is explicitly enabled. The
+deprecated `resolvePublicKeys` callback accepts the legacy Ed25519 +
+ML-DSA-87 key-pair shape; crypto-agile signers should use
+`resolveExpectedSigner` and return a complete `ExpectedSignerV2` descriptor.
+Both embedded and detached revision inputs may contain an embedded envelope.
+V2 validates any such envelope and strips it before hashing, matching V1's
+detached-file behavior. The detached envelope remains the source of signature
+evidence. At most 10,000 revisions are accepted.
+
+### V1-parity file verification and inspection helpers
+
+The standard V2 file-verification methods are revision-aware. When an envelope
+contains `fileVersions`, the verifier checks the latest revision against the
+actual supplied bytes and verifies earlier signatures against their signed
+revision commitments. Historical results carry `commitmentOnly: true` and
+`revisionVersion`; they must not be presented as proof that archived historical
+bytes were supplied. Use the Tier-2 archive-assisted methods above for that
+stronger guarantee.
+
+```ts
+// Tier-1: embedded or detached revision-chain integrity.
+const embeddedChain = await MajikSignature.verifyFileChain(signedFile, {
+  expectedSigners: trustedSigners,
+});
+const detachedChain = await MajikSignature.verifyDetachedChain(
+  cleanFile,
+  detachedEnvelope,
+  { expectedSigners: trustedSigners },
+);
+
+// V1-compatible file inspection and signing-state helpers.
+const info = await MajikSignature.getEnvelopeInfo(signedFile);
+const signatories = await MajikSignature.getSignatories(signedFile);
+const allowlist = await MajikSignature.getAllowlist(signedFile);
+const canAppend = await MajikSignature.canSign(signedFile, nextSigner);
+const handlerNames = MajikSignature.listHandlers();
+```
+
+The file helper surface includes `extractFrom()`, `stripFrom()`,
+`isSigned()` / `hasSignature()`, `getAllowlist()`, `getSignatories()`,
+`getSignedSignatories()`, `getPendingSignatories()`,
+`getAllSignatories()`, `getIssuer()`, `getEnvelopeInfo()`,
+`isMultiSig()`, `canSign()`, and `listHandlers()`. Signatory records retain
+the full algorithm-indexed `ExpectedSignerV2` key set rather than projecting
+contacts into fixed Ed25519/ML-DSA-87 fields.
+
+The V2 signature record also exposes
+`MajikSignatureRecordV2.expectedSignerFromKey()`, the algorithm-agile
+counterpart to V1's record-level helper. V2's
+`MajikSignatureEnvelopeV2.createPolicyHash()` replaces the V1
+`resolveAllowlistHashFor()` flow: its commitment covers the complete issuer
+policy (signer admission, algorithm rules, and issuer identity), not only the
+signer allowlist. Allowlist-mode V2 policies require the issuer to be included
+in the allowlist, and that entry's exact algorithm-indexed public keys are
+checked like every other signer. The deprecated V2 legacy allowlist format
+remains readable.
+
+V1 file-operation names also have V2-native aliases: `embed()`,
+`signAndEmbed()`, `extract()`, `verify()`, `verifyWithKey()`,
+`verifyDetached()`, `verifyDetachedWithKey()`, and `strip()`. The
+root facade and `MajikSignature.v2` handler expose
+`verifyFileWithKey()` / `verifyFileDetachedWithKey()` for file-level
+verification using a caller-held `MajikKey`. The deprecated
+`publicKeysFromMajikKey()` fixed Ed25519 + ML-DSA-87 projection is retained
+for migration only; new V2 integrations should use `ExpectedSignerV2`.
+
+V2 MJKSMAP inspection also mirrors V1's path/content helpers:
+`getEntry()`, `hasEntry()`, `withoutEntry()`, `getEnvelope()`,
+`getAllEnvelopes()`, `findEntry()`, `findEntriesByHash()`,
+`resolveEntry()`, `isMJKSMAP()`, and `isValid()`. The hash lookup and
+resolution helpers compare each entry using its own algorithm-tagged content
+digest. The V2 envelope and record models also retain `validate()` and
+`isValid()` structural checks.
+
+
+Sealing and anchoring helpers are also available: `seal(file, key)`,
+`sealFile(file, sealedBy)`, `verifySeal(file)`, `getSealInfo(file)`,
+`isSealed(file)`, `canAnchor(file)`, `registerChainAnchor(file, anchor)`,
+and `getChainAnchors(file)`. Seal metadata returned by `getSealInfo()` is
+descriptive only; call `verifySeal()` to recompute and verify it. Anchor
+registration only embeds a supplied chain-anchor record after confirming that
+its digest matches the current seal. It does not submit a transaction or claim
+external chain confirmation.
+
+`buildChainAnchorMemo(sealHash)` retains compatibility with the existing
+Majik Notary v1 memo format and therefore accepts only SHA3-512 seal hashes.
+Do not use that memo format for a V2 seal using another digest algorithm; that
+requires a matching Notary memo protocol.
+
+The V2 surface also supplies `normalizeExpectedOrder()` for a mixture of
+`MajikKey` instances and trusted `ExpectedSignerV2` descriptors,
+`verifyWithKey()` as a one-call key-based content verifier, and
+`verifyDigest()` for algorithm-tagged digest/commitment checks. The latter
+returns `commitmentOnly: true`; it does not verify possession of the original
+content bytes.
+
+Experimental image stamping remains V1-format-only for now and stays outside the stable V2 API; porting it requires a separately versioned V2-compatible stamp format rather than silently rewriting existing image-stamp payloads.
+
+V2 intentionally uses immutable TSA attachment (`withTSA()`) rather than
+V1's mutating `addTSA()`. The V2 envelope exposes `isSealed` as a readonly
+boolean getter; the root file helper remains `MajikSignature.isSealed(file)`.
+File embedding is performed through
+`signFile()` / `signFileDetached()`, which bind the file bytes, revision
+history, signer policy, and envelope in one operation.
+
 ### Detached batch workflows
 
 V2 provides the same core batch workflow capabilities as the previous V1 API while writing V2 envelopes and schema-v2 MJKSMAP manifests.

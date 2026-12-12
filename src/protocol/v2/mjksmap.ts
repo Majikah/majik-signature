@@ -17,6 +17,7 @@ import { mjksMapFromCBOR } from "../../core/cbor/cbor-wire.js";
 import type { MjksMapEntry, MjksMapJSON } from "../v1/types.js";
 import  {
   type HashEntry,
+  type HashAlgorithmId,
   type MajikHashJSON,
   HASH_ALGORITHM_ID,
   MajikHash,
@@ -55,6 +56,20 @@ export interface MjksMapV2HashPayload {
   createdAt: string;
   entries: MjksMapEntryV2[];
   count: number;
+}
+
+/** V1-compatible relocation classification for V2 manifests. */
+export type MjksMapResolveStatusV2 =
+  | "path_match"
+  | "path_tampered"
+  | "relocated"
+  | "not_found";
+
+/** V2 path/content resolution result. */
+export interface MjksMapResolveResultV2 {
+  status: MjksMapResolveStatusV2;
+  entry?: MjksMapEntryV2;
+  originalPath?: string;
 }
 
 /** JSON representation of a schema-v2 MJKSMAP manifest. */
@@ -489,6 +504,84 @@ export class MajikSignatureMapV2 {
     return entry ? copyEntry(entry) : undefined;
   }
 
+  /** Raw entry lookup by validated path; returns a detached copy. */
+  getEntry(path: string): MjksMapEntryV2 | undefined {
+    return this.getByPath(path);
+  }
+
+  /** Whether the validated path exists in this manifest. */
+  hasEntry(path: string): boolean {
+    return this.#byPath.has(validatePath(path));
+  }
+
+  /** Immutable V1-compatible removal alias. */
+  withoutEntry(path: string): MajikSignatureMapV2 {
+    return this.withoutPath(path);
+  }
+
+  /** Resolve the V2 envelope model stored for a path. */
+  getEnvelope(path: string): MajikSignatureEnvelopeV2 | null {
+    const entry = this.getByPath(path);
+    return entry ? MajikSignatureEnvelopeV2.fromJSON(entry.envelope) : null;
+  }
+
+  /** Resolve every map entry as a rich V2 envelope model. */
+  getAllEnvelopes(): Array<{ path: string; envelope: MajikSignatureEnvelopeV2 }> {
+    return this.#entries.map((entry) => ({
+      path: entry.path,
+      envelope: MajikSignatureEnvelopeV2.fromJSON(entry.envelope),
+    }));
+  }
+
+  /** Compare file bytes with the entry at an exact path using its digest algorithm. */
+  async findEntry(path: string, file: Blob): Promise<MjksMapV2FindResult> {
+    const entry = this.getEntry(path);
+    if (!entry) return { found: false };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const actual = MajikHash.digest(bytes, entry.contentHash.alg);
+    return {
+      found: true,
+      entry,
+      hashMatches: actual.equals(MajikHash.fromJSON(entry.contentHash)),
+    };
+  }
+
+  /** Find all entries whose algorithm-tagged content hash matches this file. */
+  async findEntriesByHash(file: Blob): Promise<MjksMapEntryV2[]> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const byAlgorithm = new Map<HashAlgorithmId, MajikHash>();
+    const matches: MjksMapEntryV2[] = [];
+    for (const entry of this.#entries) {
+      let digest = byAlgorithm.get(entry.contentHash.alg);
+      if (!digest) {
+        digest = MajikHash.digest(bytes, entry.contentHash.alg);
+        byAlgorithm.set(entry.contentHash.alg, digest);
+      }
+      if (digest.equals(MajikHash.fromJSON(entry.contentHash))) {
+        matches.push(copyEntry(entry));
+      }
+    }
+    return matches;
+  }
+
+  /** Resolve by path first, then content digest for relocated files. */
+  async resolveEntry(path: string, file: Blob): Promise<MjksMapResolveResultV2> {
+    const direct = await this.findEntry(path, file);
+    if (direct.found && direct.entry) {
+      return direct.hashMatches
+        ? { status: "path_match", entry: direct.entry }
+        : { status: "path_tampered", entry: direct.entry };
+    }
+    const matches = await this.findEntriesByHash(file);
+    return matches.length > 0
+      ? {
+          status: "relocated",
+          entry: matches[0],
+          originalPath: matches[0].path,
+        }
+      : { status: "not_found" };
+  }
+
   /** Return every entry whose algorithm-tagged content digest equals the supplied hash. */
   findByHash(hash: MajikHash | MajikHashJSON): readonly MjksMapEntryV2[] {
     const normalized =
@@ -516,6 +609,16 @@ export class MajikSignatureMapV2 {
   validate(): void {
     // Re-run every boundary check against detached JSON copies.
     MajikSignatureMapV2.fromJSON(this.toJSON());
+  }
+
+  /** Return whether this manifest passes structural and root-hash validation. */
+  isValid(): boolean {
+    try {
+      this.validate();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Return a detached JSON snapshot of the V2 manifest. */
@@ -559,6 +662,19 @@ export class MajikSignatureMapV2 {
     const bytes = this.toMJKSMAPBytes();
     const owned = Uint8Array.from(bytes).buffer as ArrayBuffer;
     return new Blob([owned], { type: MJKSMAP_MEDIA_TYPE });
+  }
+
+  /** Check only the MJKSMAP magic prefix; this does not validate its header or payload. */
+  static async isMJKSMAP(input: Blob | Uint8Array): Promise<boolean> {
+    const header =
+      input instanceof Blob
+        ? new Uint8Array(await input.slice(0, MJKSMAP_MAGIC_LEN).arrayBuffer())
+        : input;
+    if (header.length < MJKSMAP_MAGIC_LEN) return false;
+    for (let index = 0; index < MJKSMAP_MAGIC_LEN; index++) {
+      if (header[index] !== MJKSMAP_MAGIC[index]) return false;
+    }
+    return true;
   }
 
   /** Parse a JSON-V1 or CBOR-V2 MJKSMAP container and normalize it to a V2 manifest. */

@@ -47,6 +47,7 @@ import {
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
   MajikSignatureJSON,
+  MajikSignerPublicKeys,
   MajikTimestamp,
   MajikTSAPayload,
   TSADigestScope,
@@ -1225,6 +1226,74 @@ export class MajikSignatureRecordV2 {
     );
   }
 
+  /**
+   * @deprecated Fixed Ed25519 + ML-DSA-87 compatibility projection.
+   * Prefer ExpectedSignerV2 and expectedSignerFromKey() for new code.
+   */
+  static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
+    if (!key || !key.hasSigningKeys) {
+      throw new TypeError(
+        "MajikKey has no signing public keys. Re-import the key if its public keys are missing.",
+      );
+    }
+    const edPublicKey = key.edPublicKey;
+    const mlDsaPublicKey = key.mlDsaPublicKey;
+    if (
+      !(edPublicKey instanceof Uint8Array) ||
+      edPublicKey.byteLength !== 32 ||
+      !(mlDsaPublicKey instanceof Uint8Array) ||
+      mlDsaPublicKey.byteLength !== 2592
+    ) {
+      throw new TypeError("MajikKey does not contain the legacy Ed25519 + ML-DSA-87 public-key pair");
+    }
+    return {
+      signerId: key.fingerprint,
+      edPublicKey,
+      mlDsaPublicKey,
+    };
+  }
+
+  /** Verify raw content using the public signing keys carried by a MajikKey. */
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    key: MajikKey,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> {
+    const record = signature instanceof MajikSignatureRecordV2
+      ? signature
+      : MajikSignatureRecordV2.fromJSON(signature);
+    const expectedSigner: ExpectedSignerV2 = {
+      signerId: key.fingerprint,
+      keys: record.keys.map((entry) => ({
+        id: entry.id,
+        publicKey: bytesToBase64(key.getPublicKey(entry.id)),
+      })),
+    };
+    return MajikSignatureRecordV2.verify(content, record, expectedSigner, options);
+  }
+
+  /**
+   * Build an algorithm-agile V2 signer descriptor from a MajikKey's public keys.
+   * The key does not need to be unlocked; no private key material is accessed.
+   */
+  static expectedSignerFromKey(
+    key: MajikKey,
+    algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS,
+  ): ExpectedSignerV2 {
+    if (!key || !key.hasSigningKeys) {
+      throw new TypeError("MajikKey has no signing public keys");
+    }
+    const handlers = resolveSignatureAlgorithms(algorithms);
+    return {
+      signerId: key.fingerprint,
+      keys: handlers.map((handler) => ({
+        id: handler.keyId,
+        publicKey: bytesToBase64(key.getPublicKey(handler.keyId)),
+      })),
+    };
+  }
+
   /** Create a signature using selected registered handlers and MajikKey keypairs. */
   static async sign(
     content: Uint8Array | string,
@@ -1861,6 +1930,36 @@ export class MajikSignatureRecordV2 {
         ? signature
         : MajikSignatureRecordV2.fromJSON(signature);
     return MajikSignatureRecordV2.verifyRecord(record, expectedSigner, options);
+  }
+
+  /**
+   * Verify a signature commitment against an independently supplied, algorithm-tagged digest.
+   * This validates the signature payload without claiming to possess the original content bytes.
+   */
+  static async verifyDigest(
+    expectedContentHash: MajikHash | MajikHashJSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }> {
+    const record = signature instanceof MajikSignatureRecordV2
+      ? signature
+      : MajikSignatureRecordV2.fromJSON(signature);
+    const expectedHash = expectedContentHash instanceof MajikHash
+      ? expectedContentHash
+      : MajikHash.fromJSON(expectedContentHash);
+    if (!expectedHash.equals(record.#contentHash)) {
+      return {
+        ...record.#invalid("Signature contentHash does not match the expected digest"),
+        commitmentOnly: true,
+      };
+    }
+    const verification = await MajikSignatureRecordV2.verifyCommitment(
+      record,
+      expectedSigner,
+      options,
+    );
+    return { ...verification, commitmentOnly: true };
   }
 
   /** Verify a V2 record's canonical payload and algorithm-tagged signatures against trusted keys. */

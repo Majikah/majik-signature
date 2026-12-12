@@ -562,6 +562,47 @@ function invalidRecordResult(
   };
 }
 
+function findEnvelopeVersionIndex(
+  envelope: MajikSignatureEnvelopeV2,
+  record: MajikSignatureRecordV2,
+): number {
+  const versions = envelope.fileVersions;
+  const candidates = versions
+    .map((version, index) => ({ version, index }))
+    .filter(({ version }) => version.contentHash.equals(record.contentHash));
+  if (candidates.length === 0) return -1;
+
+  if (record.versionChainHash) {
+    return candidates.find(({ index }) => {
+      const prefix = versions.slice(0, index + 1).map((version) => ({
+        hashVersion: version.hashVersion,
+        version: version.version,
+        timestamp: version.timestamp,
+        contentHash: version.contentHash.toJSON(),
+        ...(version.previousVersionHash
+          ? { previousVersionHash: version.previousVersionHash.toJSON() }
+          : {}),
+        ...(version.createdBy !== undefined
+          ? { createdBy: version.createdBy }
+          : {}),
+        ...(version.message !== undefined ? { message: version.message } : {}),
+      }));
+      return MajikSignatureEnvelopeV2.hashFileVersionChain(
+        prefix,
+        record.versionChainHash!.alg,
+      ).equals(record.versionChainHash!);
+    })?.index ?? -1;
+  }
+
+  if (record.payloadVersion === 2) return -1;
+  const exactTimestamp = candidates.find(
+    ({ version }) =>
+      version.timestamp === record.timestamp &&
+      (version.createdBy === undefined || version.createdBy === record.signerId),
+  );
+  return exactTimestamp?.index ?? candidates[0].index;
+}
+
 async function verifyEnvelope(
   envelope: MajikSignatureEnvelopeV2,
   hashes: ReadonlyMap<HashAlgorithmId, MajikHash>,
@@ -578,6 +619,21 @@ async function verifyEnvelope(
     throw new TypeError("expectedSigners must not contain duplicate signer IDs");
   }
 
+  const versions = envelope.fileVersions;
+  const latestVersion = versions.at(-1);
+  const revisionAware = versions.length > 0;
+  let fileContentValid = true;
+  let latestRevisionSignatureFound = !revisionAware;
+
+  if (revisionAware && latestVersion) {
+    const latestHash = hashes.get(latestVersion.contentHash.alg);
+    fileContentValid = !!latestHash?.equals(latestVersion.contentHash);
+    latestRevisionSignatureFound = envelope.signatures.some(
+      (record) => findEnvelopeVersionIndex(envelope, record) === versions.length - 1,
+    );
+    if (!latestRevisionSignatureFound) fileContentValid = false;
+  }
+
   const candidates = options.expectedSignerId
     ? envelope.signatures.filter((record) => record.signerId === options.expectedSignerId)
     : [...envelope.signatures];
@@ -590,19 +646,38 @@ async function verifyEnvelope(
 
   if (records.length === 0) {
     results.push({
-      ...invalidRecordResult(
-        envelope.signatures[0]!,
-        options.expectedSignerId
-          ? `No signature from expected signer ${options.expectedSignerId} is present in this envelope`
-          : "Envelope contains no signatures",
-      ),
+      valid: false,
+      timestamp: now.toISOString(),
+      reason: options.expectedSignerId
+        ? `No signature from expected signer ${options.expectedSignerId} is present in this envelope`
+        : "Envelope contains no signatures",
       keySource: "embedded",
       handler: "mjksmap",
     });
   } else {
     for (const record of records) {
-      const actual = hashes.get(record.contentHash.alg);
-      if (!actual?.equals(record.contentHash)) {
+      const versionIndex = revisionAware
+        ? findEnvelopeVersionIndex(envelope, record)
+        : -1;
+      if (revisionAware && versionIndex < 0) {
+        results.push({
+          ...invalidRecordResult(
+            record,
+            "No fileVersions entry matches this signer's signed content/chain commitment",
+          ),
+          keySource: "embedded",
+          handler: "mjksmap",
+        });
+        continue;
+      }
+
+      // For ordinary envelopes, every signer signed the supplied bytes.
+      // For revision-aware envelopes, only the latest signer must match the
+      // supplied file; historical signers are commitment-only.
+      const contentMatches = !revisionAware || versionIndex < versions.length - 1
+        ? true
+        : !!hashes.get(record.contentHash.alg)?.equals(record.contentHash);
+      if (!contentMatches) {
         results.push({
           ...invalidRecordResult(
             record,
@@ -610,9 +685,28 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          ...(versionIndex >= 0 ? { revisionVersion: versions[versionIndex].version } : {}),
         });
+        fileContentValid = false;
         continue;
       }
+
+      if (!revisionAware) {
+        const actual = hashes.get(record.contentHash.alg);
+        if (!actual?.equals(record.contentHash)) {
+          results.push({
+            ...invalidRecordResult(
+              record,
+              "Content hash does not match the bytes supplied for this batch entry",
+            ),
+            keySource: "embedded",
+            handler: "mjksmap",
+          });
+          fileContentValid = false;
+          continue;
+        }
+      }
+
       const callerSigner = trusted.get(record.signerId);
       if (
         !callerSigner &&
@@ -626,9 +720,13 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          ...(revisionAware && versionIndex < versions.length - 1
+            ? { commitmentOnly: true as const, revisionVersion: versions[versionIndex].version }
+            : {}),
         });
         continue;
       }
+
       const signer: ExpectedSignerV2 = callerSigner ?? {
         signerId: record.signerId,
         keys: record.keys.map((key) => ({ ...key })),
@@ -647,12 +745,27 @@ async function verifyEnvelope(
         ...verification,
         keySource: callerSigner ? "caller" : "embedded",
         handler: "mjksmap",
+        ...(revisionAware && versionIndex < versions.length - 1
+          ? { commitmentOnly: true as const, revisionVersion: versions[versionIndex].version }
+          : {}),
+        ...(revisionAware && versionIndex === versions.length - 1
+          ? { revisionVersion: versions[versionIndex].version }
+          : {}),
       });
     }
   }
 
   const policyIntegrity = envelope.verifyPolicyIntegrity();
-  const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
+  const baseVersionChainIntegrity = envelope.verifyVersionChainIntegrity();
+  const signatureRevisionIntegrity = envelope.verifySignatureRevisionIntegrity();
+  const versionChainIntegrity = {
+    valid: baseVersionChainIntegrity.valid && signatureRevisionIntegrity.valid,
+    ...(!baseVersionChainIntegrity.valid
+      ? { reason: baseVersionChainIntegrity.reason }
+      : !signatureRevisionIntegrity.valid
+        ? { reason: signatureRevisionIntegrity.reason }
+        : {}),
+  };
   const sealIntegrity = envelope.isSealed
     ? envelope.verifySeal()
     : { valid: true };
@@ -661,7 +774,9 @@ async function verifyEnvelope(
     signaturesValid &&
     policyIntegrity.valid &&
     versionChainIntegrity.valid &&
-    sealIntegrity.valid;
+    sealIntegrity.valid &&
+    fileContentValid &&
+    latestRevisionSignatureFound;
   return {
     valid,
     results,
@@ -670,10 +785,17 @@ async function verifyEnvelope(
     policyIntegrity,
     versionChainIntegrity,
     sealIntegrity,
+    revisionAware,
+    fileContentValid,
     ...(!valid
       ? {
           reason:
             results.find((result) => !result.valid)?.reason ??
+            (!fileContentValid
+              ? "Batch file bytes do not match the latest recorded revision"
+              : !latestRevisionSignatureFound
+                ? "No signature matches the latest recorded revision"
+                : undefined) ??
             policyIntegrity.reason ??
             versionChainIntegrity.reason ??
             sealIntegrity.reason ??

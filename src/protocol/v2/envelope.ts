@@ -44,6 +44,11 @@ import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrust
 import type {
   EnvelopeSealV2,
   ExpectedSignerV2,
+  SignatoryInfoV2,
+  SignatoriesResultV2,
+  SignatoriesFilterV2,
+  EnvelopeInfoV2,
+  ChainAnchorV2,
   FileVersionV2,
   FileVersionV2Input,
   MajikSignatureV2JSON,
@@ -838,6 +843,223 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   /** Immutable file revision entries associated with this envelope. */
   get fileVersions(): readonly Readonly<InternalFileVersion>[] {
     return this.#fileVersions;
+  }
+
+  /** Whether this envelope restricts signer admission to an explicit allowlist. */
+  hasAllowlist(): boolean {
+    return (
+      this.#policy?.signers.mode === "allowlist" &&
+      this.#policy.signers.allowedSigners.length > 0
+    );
+  }
+
+  /** True only for a restricted multi-signer policy, matching V1 semantics. */
+  isMultiSig(): boolean {
+    return this.#policy?.signers.mode === "allowlist" &&
+      this.#policy.signers.allowedSigners.length > 1;
+  }
+
+  /** Whether multiple expected or observed signatories are represented. */
+  hasMultipleSignatories(): boolean {
+    return this.#signatures.length > 1;
+  }
+
+  /** Find the first signature record belonging to a signer. */
+  findSignature(signerId: MajikKeyFingerprint): MajikSignatureRecordV2 | undefined {
+    return this.#signatures.find((signature) => signature.signerId === signerId);
+  }
+
+  /** Whether a fingerprint or MajikKey-like identity is the recorded policy issuer. */
+  isIssuer(keyOrFingerprint: MajikKeyFingerprint | { fingerprint: MajikKeyFingerprint }): boolean {
+    const signerId =
+      typeof keyOrFingerprint === "string"
+        ? keyOrFingerprint
+        : keyOrFingerprint.fingerprint;
+    return !!this.#policy?.issuerSignerId && this.#policy.issuerSignerId === signerId;
+  }
+
+  /** Whether the envelope has no signatures yet, matching the V1 first-signer predicate. */
+  isFirstSigner(): boolean {
+    return this.#signatures.length === 0;
+  }
+
+  /** Whether this fingerprint is the first signer already recorded in the envelope. */
+  isFirstSignerId(signerId: MajikKeyFingerprint): boolean {
+    return this.#signatures[0]?.signerId === signerId;
+  }
+
+  /**
+   * Check allowlist membership only; no seal check or issuer bypass is applied.
+   * This is intentionally distinct from the complete canSign() policy gate.
+   */
+  checkAllowlist(
+    signer: ExpectedSignerV2,
+  ): { permitted: boolean; entry: ExpectedSignerV2 | null } {
+    if (!this.hasAllowlist()) return { permitted: true, entry: null };
+    const rule = this.#policy!.signers;
+    const found = rule.mode === "allowlist"
+      ? rule.allowedSigners.find((candidate) =>
+          candidate.signerId === signer.signerId &&
+          candidate.keys.length === signer.keys.length &&
+          candidate.keys.every((key) =>
+            signer.keys.some((supplied) =>
+              supplied.id === key.id && supplied.publicKey === key.publicKey,
+            ),
+          ),
+        )
+      : undefined;
+    return found
+      ? {
+          permitted: true,
+          entry: {
+            signerId: found.signerId,
+            keys: found.keys.map((key) => ({ ...key })),
+          },
+        }
+      : { permitted: false, entry: null };
+  }
+
+  /** Throwing counterpart to canSign(); sealed envelopes always reject signers. */
+  assertCanSign(signer: ExpectedSignerV2): void {
+    if (this.isSealed) {
+      throw new Error("Cannot sign a sealed envelope");
+    }
+    this.assertPolicyAllows(
+      signer.signerId,
+      signer.keys,
+      signer.keys.map((key) => key.id),
+    );
+  }
+
+  /** Check whether a V2 signer descriptor is permitted to append a signature. */
+  canSign(signer: ExpectedSignerV2): { permitted: boolean; reason?: string } {
+    try {
+      this.assertCanSign(signer);
+      return { permitted: true };
+    } catch (error) {
+      return {
+        permitted: false,
+        reason: error instanceof Error ? error.message : "Signer is not permitted to sign this envelope",
+      };
+    }
+  }
+
+  /** Resolve all expected and observed signatories without verifying their signatures. */
+  getSignatories(_filter?: SignatoriesFilterV2): SignatoriesResultV2 | null {
+    const signedById = new Map(
+      this.#signatures.map((signature) => [signature.signerId, signature]),
+    );
+    let all: SignatoryInfoV2[];
+
+    if (this.#policy?.signers.mode === "allowlist") {
+      const byId = new Map<string, SignatoryInfoV2>();
+      for (const expected of this.#policy.signers.allowedSigners) {
+        const signature = signedById.get(expected.signerId);
+        byId.set(expected.signerId, {
+          signerId: expected.signerId,
+          keys: expected.keys.map((entry) => ({ ...entry })),
+          hasSigned: signature !== undefined,
+          ...(signature ? { signedAt: signature.timestamp } : {}),
+        });
+      }
+      for (const signature of this.#signatures) {
+        if (!byId.has(signature.signerId)) {
+          byId.set(signature.signerId, {
+            signerId: signature.signerId,
+            keys: signature.keys.map((entry) => ({ ...entry })),
+            hasSigned: true,
+            signedAt: signature.timestamp,
+          });
+        }
+      }
+      all = [...byId.values()];
+    } else {
+      if (this.#signatures.length === 0) return null;
+      all = this.#signatures.map((signature) => ({
+        signerId: signature.signerId,
+        keys: signature.keys.map((entry) => ({ ...entry })),
+        hasSigned: true,
+        signedAt: signature.timestamp,
+      }));
+    }
+
+    const signed = all.filter((entry) => entry.hasSigned);
+    const pending = all.filter((entry) => !entry.hasSigned);
+    return { all, signed, pending };
+  }
+
+  /** Resolve the policy issuer, or the first observed signer for open-signing files. */
+  resolveIssuer(): SignatoryInfoV2 | null {
+    const issuerId = this.#policy?.issuerSignerId ?? this.#signatures[0]?.signerId;
+    if (!issuerId) return null;
+    const found = this.getSignatories()?.all.find((entry) => entry.signerId === issuerId);
+    return found
+      ? { ...found, keys: found.keys.map((entry) => ({ ...entry })) }
+      : null;
+  }
+
+  /** Build a one-call V2 signing-state and integrity summary. */
+  getEnvelopeInfo(): EnvelopeInfoV2 {
+    const policyIntegrity = this.verifyPolicyIntegrity();
+    const versionChainIntegrity = this.verifyVersionChainIntegrity();
+    const sealIntegrity = this.isSealed
+      ? this.verifySeal()
+      : { valid: true };
+    const sealInfo = this.#seal
+      ? {
+          hash: this.#seal.hash.toJSON(),
+          timestamp: this.#seal.timestamp,
+          sealedBy: this.#seal.sealedBy,
+        }
+      : null;
+    const allowlist = this.#policy?.signers.mode === "allowlist"
+      ? this.#policy.signers.allowedSigners.map((entry) => ({
+          signerId: entry.signerId,
+          keys: entry.keys.map((key) => ({ ...key })),
+        }))
+      : null;
+    return {
+      isMultiSig: this.hasAllowlist() || this.hasMultipleSignatories(),
+      hasMultipleSignatories: this.hasMultipleSignatories(),
+      isSealed: this.isSealed,
+      sealInfo,
+      issuer: this.resolveIssuer(),
+      signatories: this.getSignatories(),
+      allowlist,
+      signatureCount: this.#signatures.length,
+      policyIntegrity,
+      versionChainIntegrity,
+      sealIntegrity: {
+        valid: sealIntegrity.valid,
+        ...(sealIntegrity.reason ? { reason: sealIntegrity.reason } : {}),
+      },
+    };
+  }
+
+  /** Check whether the envelope is eligible for external chain anchoring. */
+  canAnchor(): { permitted: boolean; reason?: string } {
+    if (!this.isSealed) {
+      return {
+        permitted: false,
+        reason: "Envelope is not sealed. Anchoring requires a sealed envelope.",
+      };
+    }
+    return { permitted: true };
+  }
+
+  /** Revalidate this detached V2 envelope snapshot with the strict parser. */
+  validate(): void {
+    MajikSignatureEnvelopeV2.fromJSON(this.toJSON());
+  }
+
+  /** Return whether the envelope passes structural validation without throwing. */
+  isValid(): boolean {
+    try {
+      this.validate();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Whether a seal is present; this does not indicate whether it verifies. */
@@ -2249,7 +2471,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return this.verifyPolicyIntegrity();
   }
 
-  /** Verify sequential revision numbers and links. */
+  /** Verify only the structural sequence and hash links between file revisions. */
   verifyVersionChainIntegrity(): { valid: boolean; reason?: string } {
     for (let index = 0; index < this.#fileVersions.length; index++) {
       const entry = this.#fileVersions[index];
@@ -2272,52 +2494,96 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         fileVersionJSON(this.#fileVersions[index - 1]),
         entry.previousVersionHash?.alg,
       );
-      if (
-        !entry.previousVersionHash ||
-        !entry.previousVersionHash.equals(expected)
-      ) {
+      if (!entry.previousVersionHash || !entry.previousVersionHash.equals(expected)) {
         return {
           valid: false,
           reason: `fileVersions[${index}].previousVersionHash mismatch`,
         };
       }
     }
+    if (
+      this.#fileVersions.length === 0 &&
+      this.#signatures.some((signature) => signature.versionChainHash)
+    ) {
+      return {
+        valid: false,
+        reason: "A signature contains versionChainHash but the envelope has no fileVersions chain",
+      };
+    }
+    return { valid: true };
+  }
+
+  /**
+   * Verify that each signature commits to one revision prefix and every
+   * recorded revision has a corresponding signature. This is deliberately
+   * separate from structural validation because signing creates the version
+   * entry before appending its signature.
+   */
+  verifySignatureRevisionIntegrity(): { valid: boolean; reason?: string } {
+    if (this.#fileVersions.length === 0) {
+      return this.#signatures.some((signature) => signature.versionChainHash)
+        ? {
+            valid: false,
+            reason: "A signature contains versionChainHash but the envelope has no fileVersions chain",
+          }
+        : { valid: true };
+    }
+
+    const matchedVersions = new Set<number>();
     for (const signature of this.#signatures) {
-      if (!signature.versionChainHash) continue;
+      const candidates = this.#fileVersions
+        .map((version, index) => ({ version, index }))
+        .filter(({ version }) => version.contentHash.equals(signature.contentHash));
 
-      let matchingVersionIndex = -1;
-      for (let index = 0; index < this.#fileVersions.length; index++) {
-        const revision = this.#fileVersions[index];
-        if (
-          revision.timestamp === signature.timestamp &&
-          revision.createdBy === signature.signerId &&
-          revision.contentHash.equals(signature.contentHash)
-        ) {
-          matchingVersionIndex = index;
-        }
-      }
-
-      if (matchingVersionIndex < 0) {
+      if (candidates.length === 0) {
         return {
           valid: false,
-          reason: `No fileVersions entry matches the version-chain commitment for signer ${signature.signerId}`,
+          reason: `No fileVersions entry matches signer ${signature.signerId}'s contentHash`,
         };
       }
 
-      const expectedCommitment = MajikSignatureEnvelopeV2.hashFileVersionChain(
-        this.#fileVersions
-          .slice(0, matchingVersionIndex + 1)
-          .map(fileVersionJSON),
-        signature.versionChainHash.alg,
-      );
-      if (!expectedCommitment.equals(signature.versionChainHash)) {
+      let matchedIndex = -1;
+      if (signature.versionChainHash) {
+        matchedIndex = candidates.find(({ index }) => {
+          const expected = MajikSignatureEnvelopeV2.hashFileVersionChain(
+            this.#fileVersions
+              .slice(0, index + 1)
+              .map(fileVersionJSON),
+            signature.versionChainHash!.alg,
+          );
+          return expected.equals(signature.versionChainHash!);
+        })?.index ?? -1;
+      } else if (signature.payloadVersion === 1) {
+        const legacyMatch = candidates.find(
+          ({ version }) =>
+            version.timestamp === signature.timestamp &&
+            (version.createdBy === undefined || version.createdBy === signature.signerId),
+        );
+        matchedIndex = legacyMatch?.index ?? candidates[0].index;
+      } else {
+        return {
+          valid: false,
+          reason: `V2 signature is missing versionChainHash for signer ${signature.signerId}`,
+        };
+      }
+
+      if (matchedIndex < 0) {
         return {
           valid: false,
           reason: `versionChainHash mismatch for signer ${signature.signerId}`,
         };
       }
+      matchedVersions.add(matchedIndex);
     }
 
+    for (let index = 0; index < this.#fileVersions.length; index++) {
+      if (!matchedVersions.has(index)) {
+        return {
+          valid: false,
+          reason: `fileVersions[${index}] has no corresponding signer record`,
+        };
+      }
+    }
     return { valid: true };
   }
 
@@ -2367,6 +2633,13 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   ): void {
     const rule = this.#policy?.signers;
     if (!rule || rule.mode === "open") return;
+    // Newly authored policies require the issuer in allowedSigners, so the
+    // issuer's exact public-key set is checked like every other signer. Retain
+    // the bypass only for legacy V2 policy records that predate this invariant.
+    if (
+      this.#policy?.version === 0 &&
+      signerId === this.#policy.issuerSignerId
+    ) return;
 
     const expected = rule.allowedSigners.find(
       (entry) => entry.signerId === signerId,
@@ -2390,7 +2663,11 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   }
 
   #assertCanSign(signature: MajikSignatureRecordV2): void {
-    this.#assertSignerKeysAllowed(signature.signerId, signature.keys);
+    this.assertPolicyAllows(
+      signature.signerId,
+      signature.keys,
+      signature.algorithms,
+    );
   }
 
   #computeV1SealHash(timestamp: string): MajikHash {
