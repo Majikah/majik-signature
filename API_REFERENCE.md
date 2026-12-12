@@ -623,6 +623,14 @@ The file helper surface includes `extractFrom()`, `stripFrom()`,
 the full algorithm-indexed `ExpectedSignerV2` key set rather than projecting
 contacts into fixed Ed25519/ML-DSA-87 fields.
 
+The V2 signature record also exposes
+`MajikSignatureRecordV2.expectedSignerFromKey()`, the algorithm-agile
+counterpart to V1's record-level helper. V2's
+`MajikSignatureEnvelopeV2.createPolicyHash()` replaces the V1
+`resolveAllowlistHashFor()` flow: its commitment covers the complete issuer
+policy (signer admission, algorithm rules, and issuer identity), not only the
+signer allowlist. The deprecated V2 legacy allowlist format remains readable.
+
 V1 file-operation names also have V2-native aliases: `embed()`,
 `signAndEmbed()`, `extract()`, `verify()`, `verifyWithKey()`,
 `verifyDetached()`, `verifyDetachedWithKey()`, and `strip()`. The
@@ -635,8 +643,10 @@ for migration only; new V2 integrations should use `ExpectedSignerV2`.
 V2 MJKSMAP inspection also mirrors V1's path/content helpers:
 `getEntry()`, `hasEntry()`, `withoutEntry()`, `getEnvelope()`,
 `getAllEnvelopes()`, `findEntry()`, `findEntriesByHash()`,
-`resolveEntry()`, and `isMJKSMAP()`. The hash lookup and resolution helpers
-compare each entry using its own algorithm-tagged content digest.
+`resolveEntry()`, `isMJKSMAP()`, and `isValid()`. The hash lookup and
+resolution helpers compare each entry using its own algorithm-tagged content
+digest. The V2 envelope and record models also retain `validate()` and
+`isValid()` structural checks.
 
 
 Sealing and anchoring helpers are also available: `seal(file, key)`,
@@ -663,7 +673,9 @@ content bytes.
 Experimental image stamping remains V1-format-only for now and stays outside the stable V2 API; porting it requires a separately versioned V2-compatible stamp format rather than silently rewriting existing image-stamp payloads.
 
 V2 intentionally uses immutable TSA attachment (`withTSA()`) rather than
-V1's mutating `addTSA()`. File embedding is performed through
+V1's mutating `addTSA()`. The V2 envelope exposes `isSealed` as a readonly
+boolean getter; the root file helper remains `MajikSignature.isSealed(file)`.
+File embedding is performed through
 `signFile()` / `signFileDetached()`, which bind the file bytes, revision
 history, signer policy, and envelope in one operation.
 

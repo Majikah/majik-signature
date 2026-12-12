@@ -611,6 +611,16 @@ export class MajikSignatureMapV2 {
     MajikSignatureMapV2.fromJSON(this.toJSON());
   }
 
+  /** Return whether this manifest passes structural and root-hash validation. */
+  isValid(): boolean {
+    try {
+      this.validate();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Return a detached JSON snapshot of the V2 manifest. */
   toJSON(): MjksMapV2JSON {
     return {

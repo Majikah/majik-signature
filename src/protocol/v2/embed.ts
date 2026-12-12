@@ -1180,12 +1180,10 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileV2Options = {},
   ): Promise<FileVerificationV2> {
     const prepared = await prepare(file, options);
-    if (await prepared.handler.extract(prepared.bytes)) {
-      throw new MajikSignatureValidationError(
-        "Detached file verification requires clean file bytes without an embedded signature envelope",
-        "file",
-      );
-    }
+    const raw = await prepared.handler.extract(prepared.bytes);
+    // V1 parity: validate and strip an accidentally embedded envelope before
+    // hashing detached file bytes. The detached envelope remains the evidence.
+    if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
     const originalBytes = await prepared.handler.strip(prepared.bytes);
     return MajikSignatureEmbedV2.verifyDetachedBytes(

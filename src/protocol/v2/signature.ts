@@ -1273,6 +1273,27 @@ export class MajikSignatureRecordV2 {
     return MajikSignatureRecordV2.verify(content, record, expectedSigner, options);
   }
 
+  /**
+   * Build an algorithm-agile V2 signer descriptor from a MajikKey's public keys.
+   * The key does not need to be unlocked; no private key material is accessed.
+   */
+  static expectedSignerFromKey(
+    key: MajikKey,
+    algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS,
+  ): ExpectedSignerV2 {
+    if (!key || !key.hasSigningKeys) {
+      throw new TypeError("MajikKey has no signing public keys");
+    }
+    const handlers = resolveSignatureAlgorithms(algorithms);
+    return {
+      signerId: key.fingerprint,
+      keys: handlers.map((handler) => ({
+        id: handler.keyId,
+        publicKey: bytesToBase64(key.getPublicKey(handler.keyId)),
+      })),
+    };
+  }
+
   /** Create a signature using selected registered handlers and MajikKey keypairs. */
   static async sign(
     content: Uint8Array | string,

@@ -1047,6 +1047,21 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return { permitted: true };
   }
 
+  /** Revalidate this detached V2 envelope snapshot with the strict parser. */
+  validate(): void {
+    MajikSignatureEnvelopeV2.fromJSON(this.toJSON());
+  }
+
+  /** Return whether the envelope passes structural validation without throwing. */
+  isValid(): boolean {
+    try {
+      this.validate();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Whether a seal is present; this does not indicate whether it verifies. */
   get isSealed(): boolean {
     return this.#seal !== undefined;

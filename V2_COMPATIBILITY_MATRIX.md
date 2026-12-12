@@ -34,7 +34,7 @@ implementation.
 | Multi-signer policy, sealing, and SignRoom | V2-native envelope policy, seal, and session APIs | V1 allowlist, seal, and session APIs remain available |
 | Detached batch signing, map or separate sidecars | V2-native: `signBatchDetached()` | V1 batch writer remains available |
 | Streaming detached batch signing | V2-native: `signBatchDetachedStream()` | V1 streaming batch writer remains available |
-| Buffered MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMap()` | V1 batch verifier remains available |
+| Buffered MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMap()`; the map model also exposes V1-compatible path, envelope, relocation, magic-prefix, and `isValid()` helpers | V1 batch verifier remains available |
 | Streaming MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMapStream()` | V1 streaming verifier remains available |
 | Batch verification with a key and aggregate summary | V2-native: `verifyFilesFromMjksMapWithKey()`, `summarizeBatchVerification()` | V1 convenience methods remain available |
 | File signing order and detached signing order | V2-native: `verifyFileOrder()`, `verifyFileDetachedOrder()` / `verifyDetachedOrder()`, and `normalizeExpectedOrder()`; historical signers use their signed revision commitments and latest bytes are verified directly | V1 methods remain available |
@@ -43,8 +43,22 @@ implementation.
 | Envelope/file inspection helpers | V2-native: V1-compatible embed/extract/verify aliases, file/key verification helpers, allowlist, signatory, issuer, envelope-info, multi-sig, and handler-list helpers; records preserve algorithm-indexed keys | V1 inspection methods remain available |
 | Seal helpers | V2-native: `seal()`, `sealFile()`, `verifySeal()`, `getSealInfo()`, `isSealed()`; structural seal metadata is kept distinct from cryptographic verification | V1 seal methods remain available |
 | Chain-anchor helper workflow | V2-native: `canAnchor()`, `registerChainAnchor()`, `getChainAnchors()`; V2 anchor records bind algorithm-tagged seal digests; registration embeds a supplied record but does not submit an external transaction | V1 experimental anchor helpers remain available |
-| Digest/key convenience helpers | V2-native: `verifyDigest()`, content- and file-level `verifyWithKey()`, `verifyFileWithKey()`, `verifyFileDetachedWithKey()`, and `normalizeExpectedOrder()`; digest-only results are explicitly marked commitment-only | V1 helpers remain available |
+| Digest/key convenience helpers | V2-native: record-level `expectedSignerFromKey()`, `verifyDigest()`, content- and file-level `verifyWithKey()`, `verifyFileWithKey()`, `verifyFileDetachedWithKey()`, and `normalizeExpectedOrder()`; digest-only results are explicitly marked commitment-only | V1 helpers remain available |
 | Image stamping | Remains experimental and outside the stable V2 protocol | Existing experimental stamp API and wire format remain available |
+
+## Intentional V2 API redesigns
+
+- V1's `resolveAllowlistHashFor()` is replaced by
+  `MajikSignatureEnvelopeV2.createPolicyHash()`. The V2 commitment binds the
+  issuer identity, signer-admission rule, and allowed-algorithm rule rather
+  than only the signer list.
+- V1's mutable `addTSA()` is replaced by immutable `withTSA()`; a new
+  envelope is returned instead of changing the existing record.
+- `MajikSignatureEnvelopeV2.isSealed` is a readonly boolean getter. The
+  root file-level convenience remains `MajikSignature.isSealed(file)`.
+- Experimental image stamping remains on the existing V1 experimental format
+  until a separately versioned V2 stamp format is designed. It is intentionally
+  not represented as a completed stable V2 feature.
 
 ## V2 batch API
 

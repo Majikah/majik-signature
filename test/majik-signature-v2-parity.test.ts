@@ -250,6 +250,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       envelope: second.envelope.toJSON(),
     });
     expect(await MajikSignature.Map.isMJKSMAP(map.toMJKSMAPBytes())).toBe(true);
+    expect(map.isValid()).toBe(true);
     expect(map.getEntry("revisioned/document.txt")?.path).toBe("revisioned/document.txt");
     expect(map.hasEntry("revisioned/document.txt")).toBe(true);
     expect(map.getEnvelope("revisioned/document.txt")?.signatures).toHaveLength(2);
@@ -397,6 +398,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(detachedVerification.valid).toBe(true);
     expect(detachedVerification.results).toHaveLength(1);
     expect(detachedVerification.results[0].keySource).toBe("caller");
+
+    const recordExpected = MajikSignatureRecordV2.expectedSignerFromKey(key);
+    expect(recordExpected.signerId).toBe(key.fingerprint);
+    expect(recordExpected.keys.map((entry) => entry.id)).toEqual([
+      KeyId.ED25519,
+      KeyId.ML_DSA_87,
+    ]);
 
     const legacyKeys = MajikSignature.publicKeysFromMajikKey(key);
     expect(legacyKeys.signerId).toBe(key.fingerprint);
