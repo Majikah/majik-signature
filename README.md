@@ -105,9 +105,9 @@ The `mjksig` executable signs and verifies files and folders, creates and verifi
 
 ```bash
 # Run without a global install
-npx --yes @majikah/majik-signature@2.2.0 --help
-npx --yes @majikah/majik-signature@2.2.0 sign ./report.pdf --key ./alice.json
-npx --yes @majikah/majik-signature@2.2.0 verify ./report.pdf
+npx --yes @majikah/majik-signature@latest --help
+npx --yes @majikah/majik-signature@latest sign ./report.pdf --key ./alice.json
+npx --yes @majikah/majik-signature@latest verify ./report.pdf
 
 # Or install globally
 npm install --global @majikah/majik-signature
