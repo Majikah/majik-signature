@@ -2405,8 +2405,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return this.verifyPolicyIntegrity();
   }
 
-  /** Verify sequential revision numbers and links. */
-  /** Verify sequential revision numbers, links, and each signature's signed chain prefix. */
+  /** Verify only the structural sequence and hash links between file revisions. */
   verifyVersionChainIntegrity(): { valid: boolean; reason?: string } {
     for (let index = 0; index < this.#fileVersions.length; index++) {
       const entry = this.#fileVersions[index];
@@ -2436,7 +2435,25 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         };
       }
     }
+    if (
+      this.#fileVersions.length === 0 &&
+      this.#signatures.some((signature) => signature.versionChainHash)
+    ) {
+      return {
+        valid: false,
+        reason: "A signature contains versionChainHash but the envelope has no fileVersions chain",
+      };
+    }
+    return { valid: true };
+  }
 
+  /**
+   * Verify that each signature commits to one revision prefix and every
+   * recorded revision has a corresponding signature. This is deliberately
+   * separate from structural validation because signing creates the version
+   * entry before appending its signature.
+   */
+  verifySignatureRevisionIntegrity(): { valid: boolean; reason?: string } {
     if (this.#fileVersions.length === 0) {
       return this.#signatures.some((signature) => signature.versionChainHash)
         ? {
@@ -2446,13 +2463,12 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         : { valid: true };
     }
 
+    const matchedVersions = new Set<number>();
     for (const signature of this.#signatures) {
-      const candidates: number[] = [];
-      for (let index = 0; index < this.#fileVersions.length; index++) {
-        if (this.#fileVersions[index].contentHash.equals(signature.contentHash)) {
-          candidates.push(index);
-        }
-      }
+      const candidates = this.#fileVersions
+        .map((version, index) => ({ version, index }))
+        .filter(({ version }) => version.contentHash.equals(signature.contentHash));
+
       if (candidates.length === 0) {
         return {
           valid: false,
@@ -2460,51 +2476,48 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         };
       }
 
-      // V1 payloads are retained byte-for-byte. When they have no version
-      // commitment, preserve V1's contentHash-only history association. A
-      // newly-authored V2 record must always identify its exact chain prefix.
-      if (!signature.versionChainHash) {
-        if (signature.payloadVersion === 2) {
-          return {
-            valid: false,
-            reason: `V2 signature is missing versionChainHash for signer ${signature.signerId}`,
-          };
-        }
-        continue;
+      let matchedIndex = -1;
+      if (signature.versionChainHash) {
+        matchedIndex = candidates.find(({ index }) => {
+          const expected = MajikSignatureEnvelopeV2.hashFileVersionChain(
+            this.#fileVersions
+              .slice(0, index + 1)
+              .map(fileVersionJSON),
+            signature.versionChainHash!.alg,
+          );
+          return expected.equals(signature.versionChainHash!);
+        })?.index ?? -1;
+      } else if (signature.payloadVersion === 1) {
+        const legacyMatch = candidates.find(
+          ({ version }) =>
+            version.timestamp === signature.timestamp &&
+            (version.createdBy === undefined || version.createdBy === signature.signerId),
+        );
+        matchedIndex = legacyMatch?.index ?? candidates[0].index;
+      } else {
+        return {
+          valid: false,
+          reason: `V2 signature is missing versionChainHash for signer ${signature.signerId}`,
+        };
       }
 
-      const matchesCommittedPrefix = candidates.some((matchingVersionIndex) => {
-        const expectedCommitment = MajikSignatureEnvelopeV2.hashFileVersionChain(
-          this.#fileVersions
-            .slice(0, matchingVersionIndex + 1)
-            .map(fileVersionJSON),
-          signature.versionChainHash!.alg,
-        );
-        return expectedCommitment.equals(signature.versionChainHash!);
-      });
-      if (!matchesCommittedPrefix) {
+      if (matchedIndex < 0) {
         return {
           valid: false,
           reason: `versionChainHash mismatch for signer ${signature.signerId}`,
         };
       }
+      matchedVersions.add(matchedIndex);
     }
+
     for (let index = 0; index < this.#fileVersions.length; index++) {
-      const revision = this.#fileVersions[index];
-      const hasSigner = this.#signatures.some(
-        (signature) =>
-          signature.contentHash.equals(revision.contentHash) &&
-          (revision.createdBy === undefined || revision.createdBy === signature.signerId),
-      );
-      if (!hasSigner) {
+      if (!matchedVersions.has(index)) {
         return {
           valid: false,
           reason: `fileVersions[${index}] has no corresponding signer record`,
         };
       }
     }
-
-
     return { valid: true };
   }
 

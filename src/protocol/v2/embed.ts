@@ -1245,7 +1245,16 @@ export class MajikSignatureEmbedV2 {
     }
 
     const policyIntegrity = envelope.verifyPolicyIntegrity();
-    const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
+    const baseVersionChainIntegrity = envelope.verifyVersionChainIntegrity();
+    const signatureRevisionIntegrity = envelope.verifySignatureRevisionIntegrity();
+    const versionChainIntegrity = {
+      valid: baseVersionChainIntegrity.valid && signatureRevisionIntegrity.valid,
+      ...(!baseVersionChainIntegrity.valid
+        ? { reason: baseVersionChainIntegrity.reason }
+        : !signatureRevisionIntegrity.valid
+          ? { reason: signatureRevisionIntegrity.reason }
+          : {}),
+    };
     const sealIntegrity: SealVerificationV2 = envelope.isSealed
       ? envelope.verifySeal()
       : { valid: true };
