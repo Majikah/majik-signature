@@ -6,7 +6,7 @@ The `mjksig` executable is the Node.js command-line interface for `@majikah/maji
 
 ## Compatibility and requirements
 
-- **Package version in this repository:** `2.0.2`.
+- **Package version in this repository:** `2.2.0`.
 - **Runtime:** Node.js `>=22.12.0`.
 - **Default protocol:** V2 for signing, verification, and sealing.
 - **Legacy support:** use `--v1` when you intentionally need V1 writes or the V1-only verification path.
@@ -23,9 +23,9 @@ The V2 reader also understands supported legacy representations. Selecting `--v1
 Use the package executable through npm's `npx`:
 
 ```bash
-npx --yes @majikah/majik-signature@2.0.2 --help
-npx --yes @majikah/majik-signature@2.0.2 sign ./contract.pdf --key ./alice.json
-npx --yes @majikah/majik-signature@2.0.2 verify ./contract.pdf
+npx --yes @majikah/majik-signature@latest --help
+npx --yes @majikah/majik-signature@latestsign ./contract.pdf --key ./alice.json
+npx --yes @majikah/majik-signature@latest verify ./contract.pdf
 ```
 
 The version suffix pins the CLI to the package version shown in this repository. For reproducible automation, pin the exact version you have tested rather than relying on an unqualified `npx @majikah/majik-signature` invocation.
@@ -536,8 +536,8 @@ Store the passphrase in your CI provider's secret manager, expose it to the proc
 
 ```bash
 export MAJIK_KEY_PASSPHRASE="value-from-ci-secret-store"
-npx --yes @majikah/majik-signature@2.0.2 sign ./release --key ./keys/release.json --map --bundle --json
-npx --yes @majikah/majik-signature@2.0.2 verify ./release --map ./release/signatures.mjksmap --json
+npx --yes @majikah/majik-signature@latest sign ./release --key ./keys/release.json --map --bundle --json
+npx --yes @majikah/majik-signature@latestverify ./release --map ./release/signatures.mjksmap --json
 ```
 
 ## Operational guidance
