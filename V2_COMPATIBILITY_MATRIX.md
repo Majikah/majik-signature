@@ -51,7 +51,8 @@ implementation.
 - V1's `resolveAllowlistHashFor()` is replaced by
   `MajikSignatureEnvelopeV2.createPolicyHash()`. The V2 commitment binds the
   issuer identity, signer-admission rule, and allowed-algorithm rule rather
-  than only the signer list.
+  than only the signer list. Allowlist-mode policies must include the issuer,
+  and the issuer's exact public-key set is validated like every other signer.
 - V1's mutable `addTSA()` is replaced by immutable `withTSA()`; a new
   envelope is returned instead of changing the existing record.
 - `MajikSignatureEnvelopeV2.isSealed` is a readonly boolean getter. The

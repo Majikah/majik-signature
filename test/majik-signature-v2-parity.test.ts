@@ -51,18 +51,24 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(verification.fileContentValid).toBe(true);
     expect(verification.versionChainIntegrity.valid).toBe(true);
     expect(verification.results).toHaveLength(2);
-    expect(verification.results[0]).toMatchObject({
+    const historicalResult = verification.results.find(
+      (result) => result.revisionVersion === 1,
+    );
+    const latestResult = verification.results.find(
+      (result) => result.revisionVersion === 2,
+    );
+    expect(historicalResult).toMatchObject({
       valid: true,
       commitmentOnly: true,
       revisionVersion: 1,
       keySource: "caller",
     });
-    expect(verification.results[1]).toMatchObject({
+    expect(latestResult).toMatchObject({
       valid: true,
       revisionVersion: 2,
       keySource: "caller",
     });
-    expect(verification.results[1].commitmentOnly).toBeUndefined();
+    expect(latestResult?.commitmentOnly).toBeUndefined();
 
     const tierOne = await MajikSignature.verifyFileChain(second.blob, {
       expectedSigners: [expectedSigner(), expectedSigner(secondKey)],
@@ -102,8 +108,8 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       trusted,
     );
     expect(verification.valid).toBe(true);
-    expect(verification.results[0].commitmentOnly).toBe(true);
-    expect(verification.results[1].commitmentOnly).toBeUndefined();
+    expect(verification.results.find((result) => result.revisionVersion === 1)?.commitmentOnly).toBe(true);
+    expect(verification.results.find((result) => result.revisionVersion === 2)?.commitmentOnly).toBeUndefined();
 
     const detachedAlias = await MajikSignature.verifyFileDetachedChain(
       second.blob,
@@ -280,12 +286,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(buffered[0].verification?.valid).toBe(true);
     expect(buffered[0].verification?.revisionAware).toBe(true);
     expect(buffered[0].verification?.fileContentValid).toBe(true);
-    expect(buffered[0].verification?.results[0]).toMatchObject({
+    const bufferedResults = buffered[0].verification?.results ?? [];
+    expect(bufferedResults.find((result) => result.revisionVersion === 1)).toMatchObject({
       valid: true,
       commitmentOnly: true,
       revisionVersion: 1,
     });
-    expect(buffered[0].verification?.results[1]).toMatchObject({
+    expect(bufferedResults.find((result) => result.revisionVersion === 2)).toMatchObject({
       valid: true,
       revisionVersion: 2,
     });
@@ -297,11 +304,11 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     );
     expect(streamed[0].status).toBe("verified");
     expect(streamed[0].verification?.valid).toBe(true);
-    expect(streamed[0].verification?.results[0].commitmentOnly).toBe(true);
-    expect(streamed[0].verification?.results[1].commitmentOnly).toBeUndefined();
+    expect(streamed[0].verification?.results.find((result) => result.revisionVersion === 1)?.commitmentOnly).toBe(true);
+    expect(streamed[0].verification?.results.find((result) => result.revisionVersion === 2)?.commitmentOnly).toBeUndefined();
   });
 
-  it("preserves V1 envelope predicates, issuer bypass, and allowlist-only checks", async () => {
+  it("preserves V1 envelope predicates and allowlist-only checks with strict V2 issuer policy", async () => {
     const empty = MajikSignature.Envelope.empty();
     expect(empty.isFirstSigner()).toBe(true);
     expect(empty.hasAllowlist()).toBe(false);
@@ -314,22 +321,33 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       {
         signers: {
           mode: "allowlist",
-          allowedSigners: [expectedSigner(secondKey)],
+          allowedSigners: [expectedSigner(key), expectedSigner(secondKey)],
         },
         algorithms: { mode: "issuer" },
       },
       key.fingerprint,
     );
 
-    // The issuer can sign even when not listed; checkAllowlist itself remains a
-    // pure membership check and deliberately does not apply the issuer bypass.
+    // checkAllowlist remains a pure membership check. V2's stronger policy
+    // invariant requires the issuer to be explicitly included in the allowlist.
     expect(restricted.isFirstSigner()).toBe(true);
     expect(restricted.hasAllowlist()).toBe(true);
-    expect(restricted.isMultiSig()).toBe(false);
+    expect(restricted.isMultiSig()).toBe(true);
     expect(restricted.hasMultipleSignatories()).toBe(false);
     expect(restricted.isIssuer(key)).toBe(true);
     expect(restricted.isIssuer(key.fingerprint)).toBe(true);
     expect(restricted.checkAllowlist(expectedSigner(key))).toMatchObject({
+      permitted: true,
+      entry: { signerId: key.fingerprint },
+    });
+    const mismatchedKeys: ExpectedSignerV2 = {
+      signerId: key.fingerprint,
+      keys: expectedSigner(key).keys.map((entry) => ({
+        id: entry.id,
+        publicKey: "AA==",
+      })),
+    };
+    expect(restricted.checkAllowlist(mismatchedKeys)).toMatchObject({
       permitted: false,
       entry: null,
     });
@@ -341,7 +359,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       {
         signers: {
           mode: "allowlist",
-          allowedSigners: [expectedSigner(secondKey)],
+          allowedSigners: [expectedSigner(key), expectedSigner(secondKey)],
         },
         algorithms: {
           mode: "allowlist",
@@ -350,11 +368,11 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       },
       key.fingerprint,
     );
-    // Issuer admission bypass must never bypass the algorithm policy.
+    // The algorithm policy applies to the issuer as well as every other signer.
     expect(algorithmRestricted.canSign(expectedSigner(key)).permitted).toBe(false);
 
     const issuerSigned = await MajikSignature.signFile(
-      new Blob(["issuer not in allowlist"], { type: "text/plain" }),
+      new Blob(["issuer is allowlisted"], { type: "text/plain" }),
       key,
       {
         existingEnvelope: restricted,

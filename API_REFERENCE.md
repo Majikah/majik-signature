@@ -629,7 +629,10 @@ counterpart to V1's record-level helper. V2's
 `MajikSignatureEnvelopeV2.createPolicyHash()` replaces the V1
 `resolveAllowlistHashFor()` flow: its commitment covers the complete issuer
 policy (signer admission, algorithm rules, and issuer identity), not only the
-signer allowlist. The deprecated V2 legacy allowlist format remains readable.
+signer allowlist. Allowlist-mode V2 policies require the issuer to be included
+in the allowlist, and that entry's exact algorithm-indexed public keys are
+checked like every other signer. The deprecated V2 legacy allowlist format
+remains readable.
 
 V1 file-operation names also have V2-native aliases: `embed()`,
 `signAndEmbed()`, `extract()`, `verify()`, `verifyWithKey()`,

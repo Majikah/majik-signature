@@ -2633,8 +2633,13 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   ): void {
     const rule = this.#policy?.signers;
     if (!rule || rule.mode === "open") return;
-    // The issuer bypasses signer admission, but still faces the algorithm-policy checks below.
-    if (signerId === this.#policy?.issuerSignerId) return;
+    // Newly authored policies require the issuer in allowedSigners, so the
+    // issuer's exact public-key set is checked like every other signer. Retain
+    // the bypass only for legacy V2 policy records that predate this invariant.
+    if (
+      this.#policy?.version === 0 &&
+      signerId === this.#policy.issuerSignerId
+    ) return;
 
     const expected = rule.allowedSigners.find(
       (entry) => entry.signerId === signerId,
