@@ -78,7 +78,11 @@ import type {
   VerifyOptionsV2,
   VerificationResultV2,
 } from "./signature.js";
-import type { FileLike, MajikTimestamp } from "../v1/types.js";
+import type {
+  FileLike,
+  MajikTimestamp,
+  MajikSignerPublicKeys,
+} from "../v1/types.js";
 
 type V2StreamSignOptions = SignOptionsV2 & { streaming?: StreamingHashOptions };
 type V2StreamVerifyOptions = VerifyOptionsV2 & { streaming?: StreamingHashOptions };
@@ -286,6 +290,30 @@ export class MajikSignatureV2 implements V2Contract {
   }
 
   /** Extract and verify the embedded V2 envelope using configured expected signers. */
+  /** Verify a V2 file using one trusted MajikKey. */
+  verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyWithKey(file, key, options);
+  }
+
+  /** Verify detached V2 file bytes using one trusted MajikKey. */
+  verifyFileDetachedWithKey(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyDetachedWithKey(file, envelope, key, options);
+  }
+
+  /** @deprecated Fixed Ed25519 + ML-DSA-87 public-key shape for V1 compatibility. */
+  publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
+    return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
+  }
+
   verifyFile(input: VerifyFileV2Input): Promise<FileVerificationV2>;
   /** @deprecated Use verifyFile({ file, options }). */
   verifyFile(file: FileLike, options?: VerifyFileV2Options): Promise<FileVerificationV2>;
@@ -311,6 +339,26 @@ export class MajikSignatureV2 implements V2Contract {
   }
 
   /** Verify chronological signer order for an embedded V2 file. */
+  /** V1-named alias for detached signing-order verification. */
+  verifyDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignatureEmbedV2.verifyDetachedOrder(file, envelope, expectedOrder, options);
+  }
+
+  /** V1-named alias for detached archive-assisted revision verification. */
+  verifyDetachedRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignatureEmbedV2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
+  }
+
   verifyFileOrder(
     file: FileLike,
     expectedOrder: readonly ExpectedSignerV2[],
@@ -678,6 +726,30 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.signFileDetached(file, key, options);
   }
   /** Direct static convenience for embedded V2 file verification. */
+  /** Verify a V2 file using one trusted MajikKey. */
+  static verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyWithKey(file, key, options);
+  }
+
+  /** Verify detached V2 file bytes using one trusted MajikKey. */
+  static verifyFileDetachedWithKey(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyDetachedWithKey(file, envelope, key, options);
+  }
+
+  /** @deprecated Fixed Ed25519 + ML-DSA-87 public-key shape for V1 compatibility. */
+  static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
+    return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
+  }
+
   static verifyFile(file: FileLike, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFile(file, options);
   }
@@ -686,6 +758,26 @@ export class MajikSignatureV2 implements V2Contract {
     return MajikSignatureEmbedV2.verifyFileDetached(file, envelope, options);
   }
   /** Direct static convenience for embedded V2 signing-order verification. */
+  /** V1-named alias for detached V2 signing-order verification. */
+  static verifyDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyDetachedOrder(file, envelope, expectedOrder, options);
+  }
+
+  /** V1-named alias for detached V2 archive-assisted revision verification. */
+  static verifyDetachedRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ) {
+    return MajikSignatureEmbedV2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
+  }
+
   static verifyFileOrder(
     file: FileLike,
     expectedOrder: readonly ExpectedSignerV2[],

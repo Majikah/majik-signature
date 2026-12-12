@@ -276,18 +276,20 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
     expect(result.results.every((entry) => entry.keySource === "caller")).toBe(true);
   });
 
-  it("rejects embedded payloads when detached revision verification is requested", async () => {
+  it("strips a valid embedded envelope before detached revision verification", async () => {
     const first = await MajikSignature.signFile(
       new Blob(["signed embedded document"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },
     );
-    await expect(
-      MajikSignature.verifyFileRevisionsDetached(
-        first.blob,
-        [],
-        first.envelope,
-      ),
-    ).rejects.toThrow(/clean file bytes without an embedded signature envelope/i);
+    const result = await MajikSignature.verifyFileRevisionsDetached(
+      first.blob,
+      [],
+      first.envelope,
+    );
+    expect(result.allValid).toBe(true);
+    expect(result.isCompleteSet).toBe(true);
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0].status).toBe("verified");
   });
 });

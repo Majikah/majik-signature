@@ -847,7 +847,10 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
 
   /** Whether this envelope restricts signer admission to an explicit allowlist. */
   hasAllowlist(): boolean {
-    return this.#policy?.signers.mode === "allowlist";
+    return (
+      this.#policy?.signers.mode === "allowlist" &&
+      this.#policy.signers.allowedSigners.length > 0
+    );
   }
 
   /** True only for a restricted multi-signer policy, matching V1 semantics. */
@@ -858,9 +861,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
 
   /** Whether multiple expected or observed signatories are represented. */
   hasMultipleSignatories(): boolean {
-    return this.#signatures.length > 1 ||
-      (this.#policy?.signers.mode === "allowlist" &&
-        this.#policy.signers.allowedSigners.length > 1);
+    return this.#signatures.length > 1;
   }
 
   /** Find the first signature record belonging to a signer. */
@@ -868,22 +869,72 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     return this.#signatures.find((signature) => signature.signerId === signerId);
   }
 
-  /** Whether the supplied identity is the issuer recorded in the policy. */
-  isIssuer(signerId: MajikKeyFingerprint): boolean {
-    return this.#policy?.issuerSignerId === signerId;
+  /** Whether a fingerprint or MajikKey-like identity is the recorded policy issuer. */
+  isIssuer(keyOrFingerprint: MajikKeyFingerprint | { fingerprint: MajikKeyFingerprint }): boolean {
+    const signerId =
+      typeof keyOrFingerprint === "string"
+        ? keyOrFingerprint
+        : keyOrFingerprint.fingerprint;
+    return !!this.#policy?.issuerSignerId && this.#policy.issuerSignerId === signerId;
   }
 
-  /** Whether this signer is the first signature in an open-signing envelope. */
-  isFirstSigner(signerId: MajikKeyFingerprint): boolean {
+  /** Whether the envelope has no signatures yet, matching the V1 first-signer predicate. */
+  isFirstSigner(): boolean {
+    return this.#signatures.length === 0;
+  }
+
+  /** Whether this fingerprint is the first signer already recorded in the envelope. */
+  isFirstSignerId(signerId: MajikKeyFingerprint): boolean {
     return this.#signatures[0]?.signerId === signerId;
+  }
+
+  /**
+   * Check allowlist membership only; no seal check or issuer bypass is applied.
+   * This is intentionally distinct from the complete canSign() policy gate.
+   */
+  checkAllowlist(
+    signer: ExpectedSignerV2,
+  ): { permitted: boolean; entry: ExpectedSignerV2 | null } {
+    if (!this.hasAllowlist()) return { permitted: true, entry: null };
+    const rule = this.#policy!.signers;
+    const found = rule.mode === "allowlist"
+      ? rule.allowedSigners.find((candidate) =>
+          candidate.signerId === signer.signerId &&
+          candidate.keys.length === signer.keys.length &&
+          candidate.keys.every((key) =>
+            signer.keys.some((supplied) =>
+              supplied.id === key.id && supplied.publicKey === key.publicKey,
+            ),
+          ),
+        )
+      : undefined;
+    return found
+      ? {
+          permitted: true,
+          entry: {
+            signerId: found.signerId,
+            keys: found.keys.map((key) => ({ ...key })),
+          },
+        }
+      : { permitted: false, entry: null };
+  }
+
+  /** Throwing counterpart to canSign(); sealed envelopes always reject signers. */
+  assertCanSign(signer: ExpectedSignerV2): void {
+    if (this.isSealed) {
+      throw new Error("Cannot sign a sealed envelope");
+    }
+    this.assertPolicyAllows(
+      signer.signerId,
+      signer.keys,
+      signer.keys.map((key) => key.id),
+    );
   }
 
   /** Check whether a V2 signer descriptor is permitted to append a signature. */
   canSign(signer: ExpectedSignerV2): { permitted: boolean; reason?: string } {
     try {
-      if (this.isSealed) throw new Error("Envelope is sealed and cannot accept additional signatures");
-      const algorithms = signer.keys.map((entry) => entry.id);
-      this.assertPolicyAllows(signer.signerId, signer.keys, algorithms);
+      this.assertCanSign(signer);
       return { permitted: true };
     } catch (error) {
       return {
@@ -968,7 +1019,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         }))
       : null;
     return {
-      isMultiSig: this.isMultiSig(),
+      isMultiSig: this.hasAllowlist() || this.hasMultipleSignatories(),
       hasMultipleSignatories: this.hasMultipleSignatories(),
       isSealed: this.isSealed,
       sealInfo,
@@ -2567,6 +2618,8 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   ): void {
     const rule = this.#policy?.signers;
     if (!rule || rule.mode === "open") return;
+    // The issuer bypasses signer admission, but still faces the algorithm-policy checks below.
+    if (signerId === this.#policy?.issuerSignerId) return;
 
     const expected = rule.allowedSigners.find(
       (entry) => entry.signerId === signerId,
@@ -2590,7 +2643,11 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   }
 
   #assertCanSign(signature: MajikSignatureRecordV2): void {
-    this.#assertSignerKeysAllowed(signature.signerId, signature.keys);
+    this.assertPolicyAllows(
+      signature.signerId,
+      signature.keys,
+      signature.algorithms,
+    );
   }
 
   #computeV1SealHash(timestamp: string): MajikHash {

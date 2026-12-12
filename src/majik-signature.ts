@@ -163,6 +163,50 @@ export class MajikSignature {
     );
   }
 
+  /** V1-named alias for detached V2 signing-order verification. */
+  static verifyDetachedOrder(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    expectedOrder: readonly ExpectedSignerV2[],
+    options: VerifyFileOrderV2Options = {},
+  ): Promise<SignatureOrderResultV2> {
+    return MajikSignature.v2.verifyDetachedOrder(file, envelope, expectedOrder, options);
+  }
+
+  /** V1-named alias for detached V2 archive-assisted revision verification. */
+  static verifyDetachedRevisions(
+    finalFile: FileLike,
+    revisions: readonly FileLike[],
+    envelope: EnvelopeInputV2,
+    options: VerifyFileRevisionsV2Options = {},
+  ): Promise<RevisionSetVerificationV2> {
+    return MajikSignature.v2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
+  }
+
+  /** Verify an embedded V2 file using one caller-trusted MajikKey. */
+  static verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignature.v2.verifyFileWithKey(file, key, options);
+  }
+
+  /** Verify detached V2 file bytes using one caller-trusted MajikKey. */
+  static verifyFileDetachedWithKey(
+    file: FileLike,
+    envelope: EnvelopeInputV2,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignature.v2.verifyFileDetachedWithKey(file, envelope, key, options);
+  }
+
+  /** @deprecated Fixed Ed25519 + ML-DSA-87 projection for V1 compatibility only. */
+  static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
+    return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
+  }
+
   /** Verify all supplied historical revision bytes against an embedded V2 envelope. */
   static verifyFileRevisions(
     finalFile: FileLike,

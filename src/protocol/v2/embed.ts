@@ -19,6 +19,7 @@ import type {
   ExpectedSignerV2,
   FileVersionV2Input,
   MultiSigEnvelopeV2JSON,
+  MajikSignatureV2JSON,
   EnvelopePolicyOptionsV2,
   PolicyIntegrityV2,
   ChainAnchorV2,
@@ -282,25 +283,14 @@ function expectedSignerFromLegacyKeys(
 async function normalizeRevisionBytes(
   input: FileLike,
   options: { mimeType?: string; forceFallback?: boolean },
-  rejectEmbeddedEnvelope: boolean,
   isFinal: boolean,
 ): Promise<Uint8Array | null> {
   try {
     const prepared = await prepare(input, options);
     const raw = await prepared.handler.extract(prepared.bytes);
-    if (raw) {
-      if (rejectEmbeddedEnvelope) {
-        if (isFinal) {
-          throw new MajikSignatureValidationError(
-            "Detached revision verification requires clean file bytes without an embedded signature envelope",
-            "file",
-          );
-        }
-        return null;
-      }
-      // Validate embedded historical envelope structure before stripping it.
-      parseEmbeddedEnvelopeV2(raw);
-    }
+    // V1 parity: validate and strip an accidentally embedded envelope before
+    // hashing detached revision bytes; the envelope is never part of content.
+    if (raw) parseEmbeddedEnvelopeV2(raw);
     return await prepared.handler.strip(prepared.bytes);
   } catch (error) {
     if (isFinal) throw error;
@@ -317,7 +307,6 @@ async function verifyRevisionSetV2(
   finalFile: FileLike,
   revisions: readonly FileLike[],
   options: VerifyFileRevisionsV2Options,
-  detached: boolean,
 ): Promise<RevisionSetVerificationV2> {
   if (!Array.isArray(revisions)) {
     throw new TypeError("revisions must be an array of historical file inputs");
@@ -379,7 +368,6 @@ async function verifyRevisionSetV2(
     const bytes = await normalizeRevisionBytes(
       inputs[fileIndex],
       options,
-      detached,
       fileIndex === inputs.length - 1,
     );
     if (!bytes) continue;
@@ -783,6 +771,45 @@ export class MajikSignatureEmbedV2 {
     };
   }
 
+  /** Embed an existing V2 signature record into a file envelope. */
+  static async embed(
+    file: FileLike,
+    input: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<{
+    blob: Blob;
+    envelope: MajikSignatureEnvelopeV2;
+    handler: string;
+    mimeType: string;
+  }> {
+    const prepared = await prepare(file, options);
+    const record = input instanceof MajikSignatureRecordV2
+      ? input
+      : MajikSignatureRecordV2.fromJSON(input);
+    const envelope = await readEnvelope(prepared.handler, prepared.bytes);
+    const nextEnvelope = envelope.withSignature(record);
+    const originalBytes = await prepared.handler.strip(prepared.bytes);
+    const embedded = await prepared.handler.embed(
+      originalBytes,
+      serializeEmbeddedEnvelopeV2(nextEnvelope),
+    );
+    return {
+      blob: bytesToBlob(embedded, prepared.mimeType),
+      envelope: nextEnvelope,
+      handler: prepared.handler.name,
+      mimeType: prepared.mimeType,
+    };
+  }
+
+  /** V1-named alias for V2 signFile(). */
+  static async signAndEmbed(
+    file: FileLike,
+    key: MajikKey,
+    options: SignFileV2Options = {},
+  ): Promise<SignFileV2Result> {
+    return MajikSignatureEmbedV2.signFile(file, key, options);
+  }
+
   /** Sign a file, embedding a v2 envelope into the detected file format. */
   static async signFile(
     file: FileLike,
@@ -1042,12 +1069,8 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileOrderV2Options = {},
   ): Promise<SignatureOrderResultV2> {
     const prepared = await prepare(file, options);
-    if (await prepared.handler.extract(prepared.bytes)) {
-      throw new MajikSignatureValidationError(
-        "Detached order verification requires clean file bytes without an embedded signature envelope",
-        "file",
-      );
-    }
+    const raw = await prepared.handler.extract(prepared.bytes);
+    if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
     const originalBytes = await prepared.handler.strip(prepared.bytes);
     return verifySignatureOrderV2(
@@ -1073,7 +1096,7 @@ export class MajikSignatureEmbedV2 {
       );
     }
     const envelope = parseEmbeddedEnvelopeV2(raw);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options, false);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
   }
 
   /** Verify retained V2 revision bytes against a detached envelope and sidecar. */
@@ -1084,7 +1107,53 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileRevisionsV2Options = {},
   ): Promise<RevisionSetVerificationV2> {
     const envelope = await resolveEnvelope(input);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options, true);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
+  }
+
+  /** V1-named alias for embedded V2 verification. */
+  static async verify(
+    file: FileLike,
+    options: VerifyFileV2Options = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyFile(file, options);
+  }
+
+  /** Verify a file using one caller-trusted MajikKey and embedded-key fallback for other signers. */
+  static async verifyWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    const signer = MajikSignatureEmbedV2.expectedSignerFromKey(key);
+    return MajikSignatureEmbedV2.verifyFile(file, {
+      ...options,
+      expectedSigners: [signer],
+      allowEmbeddedSigners: true,
+    });
+  }
+
+  /** V1-named alias for detached V2 verification. */
+  static async verifyDetached(
+    file: FileLike,
+    input: EnvelopeInputV2,
+    options: VerifyFileV2Options = {},
+  ): Promise<FileVerificationV2> {
+    return MajikSignatureEmbedV2.verifyFileDetached(file, input, options);
+  }
+
+  /** Verify detached V2 content using one caller-trusted MajikKey. */
+  static async verifyDetachedWithKey(
+    file: FileLike,
+    input: EnvelopeInputV2,
+    key: MajikKey,
+    options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
+  ): Promise<FileVerificationV2> {
+    const signer = MajikSignatureEmbedV2.expectedSignerFromKey(key);
+    return MajikSignatureEmbedV2.verifyFileDetached(file, input, {
+      ...options,
+      expectedSigners: [signer],
+      allowEmbeddedSigners: true,
+    });
   }
 
   /** Verify every signer in an embedded file; caller keys are preferred when provided. */
@@ -1317,6 +1386,25 @@ export class MajikSignatureEmbedV2 {
     };
   }
 
+  /** V1-named extraction alias; returns null when no embedded envelope exists. */
+  static async extract(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<{
+    envelope: MajikSignatureEnvelopeV2;
+    handler: string;
+    mimeType: string;
+  } | null> {
+    const extracted = await MajikSignatureEmbedV2.extractEnvelope(file, options);
+    return extracted.envelope
+      ? {
+          envelope: extracted.envelope,
+          handler: extracted.handler,
+          mimeType: extracted.mimeType,
+        }
+      : null;
+  }
+
   /** Extract the v2 runtime envelope from a signed file. */
   static async extractEnvelope(
     file: FileLike,
@@ -1407,12 +1495,8 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileV2Options = {},
   ): Promise<FileChainVerificationV2> {
     const prepared = await prepare(file, options);
-    if (await prepared.handler.extract(prepared.bytes)) {
-      throw new MajikSignatureValidationError(
-        "Detached chain verification requires clean file bytes without an embedded signature envelope",
-        "file",
-      );
-    }
+    const raw = await prepared.handler.extract(prepared.bytes);
+    if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
     if (envelope.fileVersions.length === 0) {
       throw new MajikSignatureValidationError(
@@ -1464,6 +1548,14 @@ export class MajikSignatureEmbedV2 {
   ): Promise<MajikSignatureRecordV2[]> {
     const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(file, options);
     return envelope ? [...envelope.signatures] : [];
+  }
+
+  /** V1-named alias for removing the embedded V2 envelope. */
+  static async strip(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<Blob> {
+    return MajikSignatureEmbedV2.stripFrom(file, options);
   }
 
   /** Remove any embedded V2 envelope and return the original unsigned bytes. */

@@ -12,7 +12,13 @@ export { MajikSignatureMapV2 } from "./mjksmap.js";
 export { MajikSignatureBatchV2 } from "./batch.js";
 export type * from "./batch.js";
 export { MajikSignatureSessionV2, MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "./session.js";
-export type { MjksMapV2JSON, MjksMapEntryV2, MjksMapV2FindResult } from "./mjksmap.js";
+export type {
+  MjksMapV2JSON,
+  MjksMapEntryV2,
+  MjksMapV2FindResult,
+  MjksMapResolveStatusV2,
+  MjksMapResolveResultV2,
+} from "./mjksmap.js";
 export type * from "./types.js";
 export type { SignOptionsV2, VerifyOptionsV2, VerificationResultV2 } from "./signature.js";
 export * from "./errors.js";

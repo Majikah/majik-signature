@@ -30,20 +30,20 @@ implementation.
 | Version-aware parsing and verification | V2 records use V2; root verification dispatches by declared record version | `MajikSignature.v1` for explicit legacy verification |
 | JSON, Base64, CBOR, compact records | V2 record serializers and compact APIs | V1 serializers and compact APIs remain on `MajikSignature.v1.Signature` |
 | Embedded and detached file signing | V2-native | V1 methods remain available |
-| Embedded and detached file verification | V2-native, including revision-aware historical commitment checks in the ordinary verify paths and explicit clean-byte requirements for detached inputs | V1 methods remain available |
+| Embedded and detached file verification | V2-native, including revision-aware historical commitment checks; detached verification validates and strips accidental embedded envelopes before hashing, matching V1 | V1 methods remain available |
 | Multi-signer policy, sealing, and SignRoom | V2-native envelope policy, seal, and session APIs | V1 allowlist, seal, and session APIs remain available |
 | Detached batch signing, map or separate sidecars | V2-native: `signBatchDetached()` | V1 batch writer remains available |
 | Streaming detached batch signing | V2-native: `signBatchDetachedStream()` | V1 streaming batch writer remains available |
 | Buffered MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMap()` | V1 batch verifier remains available |
 | Streaming MJKSMAP verification and relocation | V2-native: `verifyFilesFromMjksMapStream()` | V1 streaming verifier remains available |
 | Batch verification with a key and aggregate summary | V2-native: `verifyFilesFromMjksMapWithKey()`, `summarizeBatchVerification()` | V1 convenience methods remain available |
-| File signing order and detached signing order | V2-native: `verifyFileOrder()`, `verifyFileDetachedOrder()`, and `normalizeExpectedOrder()`; historical signers use their signed revision commitments and latest bytes are verified directly | V1 methods remain available |
+| File signing order and detached signing order | V2-native: `verifyFileOrder()`, `verifyFileDetachedOrder()` / `verifyDetachedOrder()`, and `normalizeExpectedOrder()`; historical signers use their signed revision commitments and latest bytes are verified directly | V1 methods remain available |
 | Tier-1 revision-chain verification | V2-native: `verifyFileChain()`, `verifyDetachedChain()`, and the V1-named alias `verifyFileDetachedChain()`; ordinary file verification also understands revision chains | V1 chain methods remain available |
-| Tier-2 archive-assisted revision verification | V2-native: `verifyFileRevisions()` and `verifyFileRevisionsDetached()` hash every supplied historical byte sequence using its tagged algorithm and verify its corresponding signature | V1 revision methods remain available |
-| Envelope/file inspection helpers | V2-native: `extractFrom()`, `stripFrom()`, `isSigned()`, `hasSignature()`, allowlist, signatory, issuer, envelope-info, multi-sig, and handler-list helpers; records preserve algorithm-indexed keys | V1 inspection methods remain available |
+| Tier-2 archive-assisted revision verification | V2-native: `verifyFileRevisions()`, `verifyFileRevisionsDetached()` / `verifyDetachedRevisions()`; each supplied revision is hashed with its tagged algorithm and matched to its signature | V1 revision methods remain available |
+| Envelope/file inspection helpers | V2-native: V1-compatible embed/extract/verify aliases, file/key verification helpers, allowlist, signatory, issuer, envelope-info, multi-sig, and handler-list helpers; records preserve algorithm-indexed keys | V1 inspection methods remain available |
 | Seal helpers | V2-native: `seal()`, `sealFile()`, `verifySeal()`, `getSealInfo()`, `isSealed()`; structural seal metadata is kept distinct from cryptographic verification | V1 seal methods remain available |
 | Chain-anchor helper workflow | V2-native: `canAnchor()`, `registerChainAnchor()`, `getChainAnchors()`; V2 anchor records bind algorithm-tagged seal digests; registration embeds a supplied record but does not submit an external transaction | V1 experimental anchor helpers remain available |
-| Digest/key convenience helpers | V2-native: `verifyDigest()`, `verifyWithKey()`, and `normalizeExpectedOrder()`; digest-only results are explicitly marked commitment-only | V1 helpers remain available |
+| Digest/key convenience helpers | V2-native: `verifyDigest()`, content- and file-level `verifyWithKey()`, `verifyFileWithKey()`, `verifyFileDetachedWithKey()`, and `normalizeExpectedOrder()`; digest-only results are explicitly marked commitment-only | V1 helpers remain available |
 | Image stamping | Remains experimental and outside the stable V2 protocol | Existing experimental stamp API and wire format remain available |
 
 ## V2 batch API

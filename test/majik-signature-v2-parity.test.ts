@@ -130,14 +130,35 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(tampered.valid).toBe(false);
     expect(tampered.fileContentValid).toBe(false);
 
+    // V1 accepts an accidentally embedded envelope on detached verification:
+    // it validates/strips that envelope before hashing the detached content.
     const embedded = await MajikSignature.signFile(
-      new Blob(["embedded file must not be accepted as detached input"], { type: "text/plain" }),
+      new Blob(["detached V2 revision two"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },
     );
-    await expect(
-      MajikSignature.verifyFileDetached(embedded.blob, second.mjksig, trusted),
-    ).rejects.toThrow(/clean file bytes without an embedded signature envelope/i);
+    const embeddedInput = await MajikSignature.verifyFileDetached(
+      embedded.blob,
+      second.mjksig,
+      trusted,
+    );
+    expect(embeddedInput.valid).toBe(true);
+    expect(embeddedInput.fileContentValid).toBe(true);
+
+    const orderAlias = await MajikSignature.verifyDetachedOrder(
+      second.blob,
+      second.envelope,
+      [expectedSigner(), expectedSigner(secondKey)],
+    );
+    expect(orderAlias.valid).toBe(true);
+
+    const revisionsAlias = await MajikSignature.verifyDetachedRevisions(
+      embedded.blob,
+      [],
+      second.envelope,
+      trusted,
+    );
+    expect(revisionsAlias.allValid).toBe(true);
   });
 
   it("provides V1-parity signer inspection, preflight, sealing, and anchor helpers", async () => {
@@ -228,6 +249,22 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       contentHash: second.signature.contentHash.toJSON(),
       envelope: second.envelope.toJSON(),
     });
+    expect(await MajikSignature.Map.isMJKSMAP(map.toMJKSMAPBytes())).toBe(true);
+    expect(map.getEntry("revisioned/document.txt")?.path).toBe("revisioned/document.txt");
+    expect(map.hasEntry("revisioned/document.txt")).toBe(true);
+    expect(map.getEnvelope("revisioned/document.txt")?.signatures).toHaveLength(2);
+    expect(map.getAllEnvelopes()).toHaveLength(1);
+    await expect(map.findEntry("revisioned/document.txt", latestContent)).resolves.toMatchObject({
+      found: true,
+      hashMatches: true,
+    });
+    await expect(map.findEntriesByHash(latestContent)).resolves.toHaveLength(1);
+    await expect(map.resolveEntry("renamed/document.txt", latestContent)).resolves.toMatchObject({
+      status: "relocated",
+      originalPath: "revisioned/document.txt",
+    });
+    expect(map.withoutEntry("revisioned/document.txt").hasEntry("revisioned/document.txt")).toBe(false);
+
     const trusted = {
       expectedSigners: [expectedSigner(), expectedSigner(secondKey)],
       allowEmbeddedSigners: false,
@@ -261,6 +298,110 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(streamed[0].verification?.valid).toBe(true);
     expect(streamed[0].verification?.results[0].commitmentOnly).toBe(true);
     expect(streamed[0].verification?.results[1].commitmentOnly).toBeUndefined();
+  });
+
+  it("preserves V1 envelope predicates, issuer bypass, and allowlist-only checks", async () => {
+    const empty = MajikSignature.Envelope.empty();
+    expect(empty.isFirstSigner()).toBe(true);
+    expect(empty.hasAllowlist()).toBe(false);
+    expect(empty.isMultiSig()).toBe(false);
+    expect(empty.hasMultipleSignatories()).toBe(false);
+    expect(empty.getEnvelopeInfo().isMultiSig).toBe(false);
+    expect(empty.isValid()).toBe(true);
+
+    const restricted = empty.withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(secondKey)],
+        },
+        algorithms: { mode: "issuer" },
+      },
+      key.fingerprint,
+    );
+
+    // The issuer can sign even when not listed; checkAllowlist itself remains a
+    // pure membership check and deliberately does not apply the issuer bypass.
+    expect(restricted.isFirstSigner()).toBe(true);
+    expect(restricted.hasAllowlist()).toBe(true);
+    expect(restricted.isMultiSig()).toBe(false);
+    expect(restricted.hasMultipleSignatories()).toBe(false);
+    expect(restricted.isIssuer(key)).toBe(true);
+    expect(restricted.isIssuer(key.fingerprint)).toBe(true);
+    expect(restricted.checkAllowlist(expectedSigner(key))).toMatchObject({
+      permitted: false,
+      entry: null,
+    });
+    expect(restricted.assertCanSign(expectedSigner(key))).toBeUndefined();
+    expect(restricted.canSign(expectedSigner(key))).toMatchObject({ permitted: true });
+    expect(restricted.getEnvelopeInfo().isMultiSig).toBe(true);
+
+    const algorithmRestricted = empty.withPolicy(
+      {
+        signers: {
+          mode: "allowlist",
+          allowedSigners: [expectedSigner(secondKey)],
+        },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [KeyId.ED25519],
+        },
+      },
+      key.fingerprint,
+    );
+    // Issuer admission bypass must never bypass the algorithm policy.
+    expect(algorithmRestricted.canSign(expectedSigner(key)).permitted).toBe(false);
+
+    const issuerSigned = await MajikSignature.signFile(
+      new Blob(["issuer not in allowlist"], { type: "text/plain" }),
+      key,
+      {
+        existingEnvelope: restricted,
+        contentType: "text/plain",
+      },
+    );
+    expect(issuerSigned.envelope.isFirstSigner()).toBe(false);
+    expect(issuerSigned.envelope.hasMultipleSignatories()).toBe(false);
+    expect(issuerSigned.envelope.isValid()).toBe(true);
+
+    const secondSigned = await MajikSignature.signFile(
+      issuerSigned.blob,
+      secondKey,
+      { contentType: "text/plain" },
+    );
+    expect(secondSigned.envelope.hasMultipleSignatories()).toBe(true);
+    expect(secondSigned.envelope.isValid()).toBe(true);
+  });
+
+  it("supports V1-style MajikKey file verification and fixed-key compatibility projection", async () => {
+    const signed = await MajikSignature.signFile(
+      new Blob(["verify V2 file using MajikKey"], { type: "text/plain" }),
+      key,
+      { contentType: "text/plain" },
+    );
+    const embedded = await MajikSignature.verifyFileWithKey(signed.blob, key);
+    expect(embedded.valid).toBe(true);
+    expect(embedded.results).toHaveLength(1);
+    expect(embedded.results[0].keySource).toBe("caller");
+
+    const detached = await MajikSignature.signFileDetached(
+      new Blob(["verify detached V2 file using MajikKey"], { type: "text/plain" }),
+      key,
+      { contentType: "text/plain" },
+    );
+    const detachedVerification = await MajikSignature.verifyFileDetachedWithKey(
+      detached.blob,
+      detached.envelope,
+      key,
+    );
+    expect(detachedVerification.valid).toBe(true);
+    expect(detachedVerification.results).toHaveLength(1);
+    expect(detachedVerification.results[0].keySource).toBe("caller");
+
+    const legacyKeys = MajikSignature.publicKeysFromMajikKey(key);
+    expect(legacyKeys.signerId).toBe(key.fingerprint);
+    expect(legacyKeys.edPublicKey).toBeInstanceOf(Uint8Array);
+    expect(legacyKeys.mlDsaPublicKey).toBeInstanceOf(Uint8Array);
   });
 
   it("normalizes mixed keys and supports digest-only and key-based verification", async () => {

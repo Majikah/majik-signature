@@ -559,7 +559,8 @@ const revisions = await MajikSignature.verifyFileRevisions(
   },
 );
 
-// For a detached envelope, the file inputs must be clean (no embedded envelope).
+// V1-compatible detached behavior: any embedded envelope is validated and stripped
+// before hashing; the detached envelope remains the signature source of truth.
 const detachedRevisions = await MajikSignature.verifyFileRevisionsDetached(
   finalCleanFile,
   [revisionOneClean, revisionTwoClean],
@@ -580,8 +581,10 @@ trusted set unless `allowEmbeddedSigners: true` is explicitly enabled. The
 deprecated `resolvePublicKeys` callback accepts the legacy Ed25519 +
 ML-DSA-87 key-pair shape; crypto-agile signers should use
 `resolveExpectedSigner` and return a complete `ExpectedSignerV2` descriptor.
-Embedded revision inputs may themselves contain an embedded envelope; detached
-revision inputs must remain clean. At most 10,000 revisions are accepted.
+Both embedded and detached revision inputs may contain an embedded envelope.
+V2 validates any such envelope and strips it before hashing, matching V1's
+detached-file behavior. The detached envelope remains the source of signature
+evidence. At most 10,000 revisions are accepted.
 
 ### V1-parity file verification and inspection helpers
 
@@ -619,6 +622,22 @@ The file helper surface includes `extractFrom()`, `stripFrom()`,
 `isMultiSig()`, `canSign()`, and `listHandlers()`. Signatory records retain
 the full algorithm-indexed `ExpectedSignerV2` key set rather than projecting
 contacts into fixed Ed25519/ML-DSA-87 fields.
+
+V1 file-operation names also have V2-native aliases: `embed()`,
+`signAndEmbed()`, `extract()`, `verify()`, `verifyWithKey()`,
+`verifyDetached()`, `verifyDetachedWithKey()`, and `strip()`. The
+root facade and `MajikSignature.v2` handler expose
+`verifyFileWithKey()` / `verifyFileDetachedWithKey()` for file-level
+verification using a caller-held `MajikKey`. The deprecated
+`publicKeysFromMajikKey()` fixed Ed25519 + ML-DSA-87 projection is retained
+for migration only; new V2 integrations should use `ExpectedSignerV2`.
+
+V2 MJKSMAP inspection also mirrors V1's path/content helpers:
+`getEntry()`, `hasEntry()`, `withoutEntry()`, `getEnvelope()`,
+`getAllEnvelopes()`, `findEntry()`, `findEntriesByHash()`,
+`resolveEntry()`, and `isMJKSMAP()`. The hash lookup and resolution helpers
+compare each entry using its own algorithm-tagged content digest.
+
 
 Sealing and anchoring helpers are also available: `seal(file, key)`,
 `sealFile(file, sealedBy)`, `verifySeal(file)`, `getSealInfo(file)`,

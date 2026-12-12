@@ -47,6 +47,7 @@ import {
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import type {
   MajikSignatureJSON,
+  MajikSignerPublicKeys,
   MajikTimestamp,
   MajikTSAPayload,
   TSADigestScope,
@@ -1223,6 +1224,53 @@ export class MajikSignatureRecordV2 {
       expectedSigner,
       options,
     );
+  }
+
+  /**
+   * @deprecated Fixed Ed25519 + ML-DSA-87 compatibility projection.
+   * Prefer ExpectedSignerV2 and expectedSignerFromKey() for new code.
+   */
+  static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
+    if (!key || !key.hasSigningKeys) {
+      throw new TypeError(
+        "MajikKey has no signing public keys. Re-import the key if its public keys are missing.",
+      );
+    }
+    const edPublicKey = key.edPublicKey;
+    const mlDsaPublicKey = key.mlDsaPublicKey;
+    if (
+      !(edPublicKey instanceof Uint8Array) ||
+      edPublicKey.byteLength !== 32 ||
+      !(mlDsaPublicKey instanceof Uint8Array) ||
+      mlDsaPublicKey.byteLength !== 2592
+    ) {
+      throw new TypeError("MajikKey does not contain the legacy Ed25519 + ML-DSA-87 public-key pair");
+    }
+    return {
+      signerId: key.fingerprint,
+      edPublicKey,
+      mlDsaPublicKey,
+    };
+  }
+
+  /** Verify raw content using the public signing keys carried by a MajikKey. */
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    key: MajikKey,
+    options: VerifyOptionsV2 = {},
+  ): Promise<VerificationResultV2> {
+    const record = signature instanceof MajikSignatureRecordV2
+      ? signature
+      : MajikSignatureRecordV2.fromJSON(signature);
+    const expectedSigner: ExpectedSignerV2 = {
+      signerId: key.fingerprint,
+      keys: record.keys.map((entry) => ({
+        id: entry.id,
+        publicKey: bytesToBase64(key.getPublicKey(entry.id)),
+      })),
+    };
+    return MajikSignatureRecordV2.verify(content, record, expectedSigner, options);
   }
 
   /** Create a signature using selected registered handlers and MajikKey keypairs. */

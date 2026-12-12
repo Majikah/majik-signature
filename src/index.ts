@@ -81,6 +81,8 @@ export type {
   MjksMapV2JSON,
   MjksMapEntryV2,
   MjksMapV2FindResult,
+  MjksMapResolveStatusV2,
+  MjksMapResolveResultV2,
 } from "./protocol/v2/mjksmap.js";
 
 export * from "./core/order.js";
