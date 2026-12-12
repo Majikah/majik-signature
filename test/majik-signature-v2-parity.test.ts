@@ -160,7 +160,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
 
     const revisionsAlias = await MajikSignature.verifyDetachedRevisions(
       embedded.blob,
-      [],
+      [first.blob],
       second.envelope,
       trusted,
     );
