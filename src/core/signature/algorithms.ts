@@ -39,6 +39,7 @@ import {
   type SignatureHandler,
   type SignatureHandlerSizes,
 } from "./handler.js";
+import { SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS } from "./profiles.js";
 
 export {
   MajikSignatureHandler,
@@ -267,10 +268,8 @@ export class SignatureHandlerRegistry {
 export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
 /** Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
-export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] = Object.freeze([
-  KeyId.ED25519,
-  KeyId.ML_DSA_87,
-]);
+export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] =
+  SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
 /** Return a frozen snapshot of all signature handlers registered in this build, including experimental entries. */
 export function knownSignatureAlgorithms(): readonly SignatureHandler[] {
