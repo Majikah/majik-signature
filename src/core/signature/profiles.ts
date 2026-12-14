@@ -1,0 +1,43 @@
+/**
+ * Immutable, recommended signing algorithm combinations.
+ *
+ * Presets are policy conveniences over Majik Key's permanent KeyId namespace.
+ * They do not change key derivation, registry status, or verification policy.
+ */
+import { KeyId, type KeyId as MajikKeyId } from "@majikah/majik-key";
+
+/**
+ * Hybrid Standard (system default).
+ * Ed25519 + ML-DSA-87.
+ */
+export const SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS = Object.freeze([
+  KeyId.ED25519,
+  KeyId.ML_DSA_87,
+] as const satisfies readonly MajikKeyId[]);
+
+/**
+ * Hybrid Light.
+ * Ed25519 + ML-DSA-44.
+ */
+export const SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS = Object.freeze([
+  KeyId.ED25519,
+  KeyId.ML_DSA_44,
+] as const satisfies readonly MajikKeyId[]);
+
+/**
+ * PQ Hybrid Compact.
+ * ML-DSA-87 + SLH-DSA-SHA2-128S.
+ */
+export const SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS = Object.freeze([
+  KeyId.ML_DSA_87,
+  KeyId.SLH_DSA_SHA2_128S,
+] as const satisfies readonly MajikKeyId[]);
+
+/**
+ * Maximum PQ.
+ * ML-DSA-87 + SLH-DSA-SHAKE-256S.
+ */
+export const SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS = Object.freeze([
+  KeyId.ML_DSA_87,
+  KeyId.SLH_DSA_SHAKE_256S,
+] as const satisfies readonly MajikKeyId[]);

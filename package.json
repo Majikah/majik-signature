@@ -24,6 +24,11 @@
       "import": "./dist/protocol/v2/index.js",
       "default": "./dist/protocol/v2/index.js"
     },
+    "./profiles": {
+      "types": "./dist/core/signature/profiles.d.ts",
+      "import": "./dist/core/signature/profiles.js",
+      "default": "./dist/core/signature/profiles.js"
+    },
     "./experimental": {
       "types": "./dist/experimental/index.d.ts",
       "import": "./dist/experimental/index.js",
