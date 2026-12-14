@@ -115,6 +115,10 @@ export {
 export { MajikHash, HASH_ALGORITHM_ID, HASH_HANDLER_REGISTRY, HashHandlerRegistry, MajikHashHandler, HashValidator } from "./core/hash/index.js";
 export {
   DEFAULT_SIGNATURE_ALGORITHMS,
+  SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS,
+  SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS,
+  SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
+  SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS,
   knownSignatureAlgorithms,
   getSignatureAlgorithm,
   resolveSignatureAlgorithms,
