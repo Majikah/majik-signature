@@ -204,21 +204,14 @@ export class OfficeHandler implements FormatHandler {
       return bytes;
     }
 
-    // Detached signing hashes the exact unsigned file bytes. Rebuilding an
-    // untouched ODT/OOXML package changes its ZIP representation even though
-    // there is no Majik metadata to strip, breaking raw-byte interoperability
-    // with streaming signers. Only canonicalize when our metadata is present.
-    if ((await this.extract(bytes)) === null) {
-      return bytes;
-    }
-
     try {
       const files = unzipBounded(bytes);
 
       /*
-       * Canonicalize Office/ODF ZIP contents only when removing the
-       * Majik-owned metadata entry. Signing and verification reproduce
-       * this representation for packages that already contain that entry.
+       * Canonicalize Office/ODF ZIP contents.
+       *
+       * The signing and verification paths must both reproduce this
+       * exact representation.
        */
       delete files[OFFICE_ZIP_ENTRY];
 
@@ -226,6 +219,21 @@ export class OfficeHandler implements FormatHandler {
     } catch {
       return bytes;
     }
+  }
+
+  /**
+   * Prepare exact detached-signature bytes. If the package has no Majik-owned
+   * metadata entry, preserve the raw ZIP bytes; if it does, remove that entry
+   * using the same canonical representation as the embedded workflow.
+   */
+  async stripDetached(bytes: Uint8Array): Promise<Uint8Array> {
+    if (!this.canHandle(bytes)) {
+      return bytes;
+    }
+    if ((await this.extract(bytes)) === null) {
+      return bytes;
+    }
+    return this.strip(bytes);
   }
 
   /** Check the ZIP local-file-header magic used by OOXML and ODF containers. */
