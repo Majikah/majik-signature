@@ -61,6 +61,13 @@ export interface FormatHandler {
   stripDetached?(bytes: Uint8Array): Promise<Uint8Array>;
 
   /**
+   * Optional legacy detached-signature representation used only after raw-byte
+   * verification fails. This supports signatures created by older versions
+   * that canonicalized Office/ODF ZIP archives before hashing.
+   */
+  stripDetachedLegacy?(bytes: Uint8Array): Promise<Uint8Array>;
+
+  /**
    * Explain why a probable signature marker could not be parsed.
    *
    * @remarks
