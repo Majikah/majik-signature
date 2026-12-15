@@ -317,24 +317,28 @@ function expectedSignerFromLegacyKeys(
   };
 }
 
-async function normalizeRevisionBytes(
+async function* normalizeRevisionByteCandidates(
   input: FileLike,
   options: { mimeType?: string; forceFallback?: boolean },
   isFinal: boolean,
   detached: boolean,
-): Promise<Uint8Array | null> {
+): AsyncGenerator<Uint8Array> {
   try {
     const prepared = await prepare(input, options);
     const raw = await prepared.handler.extract(prepared.bytes);
     // V1 parity: validate and strip an accidentally embedded envelope before
     // hashing revision bytes; the envelope is never part of content.
     if (raw) parseEmbeddedEnvelopeV2(raw);
-    return detached
-      ? stripDetachedBytes(prepared.handler, prepared.bytes)
-      : prepared.handler.strip(prepared.bytes);
+
+    if (detached) {
+      for await (const bytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+        yield bytes;
+      }
+    } else {
+      yield await prepared.handler.strip(prepared.bytes);
+    }
   } catch (error) {
     if (isFinal) throw error;
-    return null;
   }
 }
 
@@ -406,22 +410,21 @@ async function verifyRevisionSetV2(
 
   const inputs = [...revisions, finalFile];
   for (let fileIndex = 0; fileIndex < inputs.length; fileIndex++) {
-    const bytes = await normalizeRevisionBytes(
+    for await (const bytes of normalizeRevisionByteCandidates(
       inputs[fileIndex],
       options,
       fileIndex === inputs.length - 1,
       detached,
-    );
-    if (!bytes) continue;
+    )) {
+      const matchingVersions = new Set<number>();
+      for (const algorithm of algorithms) {
+        const digest = MajikHash.digest(bytes, algorithm).toJSON();
+        const matches = targetIndices.get(revisionDigestKey(digest.alg, digest.hash));
+        if (matches) for (const versionIndex of matches) matchingVersions.add(versionIndex);
+      }
+      if (matchingVersions.size === 0) continue;
 
-    const matchingVersions = new Set<number>();
-    for (const algorithm of algorithms) {
-      const digest = MajikHash.digest(bytes, algorithm).toJSON();
-      const matches = targetIndices.get(revisionDigestKey(digest.alg, digest.hash));
-      if (matches) for (const versionIndex of matches) matchingVersions.add(versionIndex);
-    }
-
-    for (const index of matchingVersions) {
+      for (const index of matchingVersions) {
       if (resultsByVersion[index]) continue;
       const entry = chain[index];
       const contentHash = entry.contentHash.toJSON();
@@ -555,6 +558,10 @@ async function verifyRevisionSetV2(
         contentHash,
         keySource,
       };
+      }
+      // A representation that matches at least one recorded revision is the
+      // relevant candidate; do not normalize the same document again.
+      break;
     }
   }
 
@@ -1114,13 +1121,20 @@ export class MajikSignatureEmbedV2 {
     const raw = await prepared.handler.extract(prepared.bytes);
     if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
-    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
-    return verifySignatureOrderV2(
-      envelope,
-      originalBytes,
-      expectedOrder,
-      options as VerifySignatureOrderV2Options,
-    );
+    let primaryResult: SignatureOrderResultV2 | undefined;
+
+    for await (const originalBytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+      const verification = await verifySignatureOrderV2(
+        envelope,
+        originalBytes,
+        expectedOrder,
+        options as VerifySignatureOrderV2Options,
+      );
+      if (verification.valid || verification.fileContentValid) return verification;
+      primaryResult ??= verification;
+    }
+
+    return primaryResult!;
   }
 
   /** Verify every embedded V2 revision against retained historical file bytes. */
