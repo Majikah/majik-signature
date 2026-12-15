@@ -7,6 +7,7 @@ import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { OfficeHandler } from "../src/core/embed/handlers/office.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
@@ -99,6 +100,25 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       ),
     );
     const document = new Blob([documentBytes], { type: mimeType });
+    const fixtureEnvelope = MajikSignatureEnvelopeV2.fromMJKSIG(sidecarBytes);
+    const fixtureSignature = fixtureEnvelope.signatures[0];
+    if (!fixtureSignature) throw new Error("TypeScript fixture contains no signature record");
+
+    // Establish which byte representation this fixture actually commits to
+    // before exercising verification, so a failed verify has useful context.
+    const canonicalBytes = await new OfficeHandler().strip(documentBytes);
+    expect(
+      fixtureSignature.contentHash.equals(
+        MajikHash.digest(canonicalBytes, fixtureSignature.contentHash.alg),
+      ),
+      "TypeScript fixture should contain the historical canonical ZIP digest",
+    ).toBe(true);
+    expect(
+      fixtureSignature.contentHash.equals(
+        MajikHash.digest(documentBytes, fixtureSignature.contentHash.alg),
+      ),
+      "TypeScript fixture should not contain the raw ZIP digest",
+    ).toBe(false);
 
     const verification = await MajikSignature.verifyFileDetached(
       document,
@@ -106,7 +126,17 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     );
 
     expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
-    expect(verification.valid).toBe(true);
+    expect(
+      verification.valid,
+      JSON.stringify({
+        reason: verification.reason,
+        fileContentValid: verification.fileContentValid,
+        results: verification.results,
+        policyIntegrity: verification.policyIntegrity,
+        versionChainIntegrity: verification.versionChainIntegrity,
+        sealIntegrity: verification.sealIntegrity,
+      }, null, 2),
+    ).toBe(true);
     expect(verification.fileContentValid).toBe(true);
     expect(verification.results).toHaveLength(1);
     expect(verification.results[0]?.valid).toBe(true);
@@ -115,20 +145,6 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     if (!envelope) throw new Error("Detached verification did not return its envelope");
     const signature = envelope.signatures[0];
     if (!signature) throw new Error("TypeScript fixture contains no signature record");
-
-    // The fixture was created by the old TypeScript ZIP-canonicalizing path:
-    // its digest matches OfficeHandler.strip(), but not the original ZIP bytes.
-    const canonicalBytes = await new OfficeHandler().strip(documentBytes);
-    expect(
-      signature.contentHash.equals(
-        MajikHash.digest(canonicalBytes, signature.contentHash.alg),
-      ),
-    ).toBe(true);
-    expect(
-      signature.contentHash.equals(
-        MajikHash.digest(documentBytes, signature.contentHash.alg),
-      ),
-    ).toBe(false);
 
     const path = "legacy/test sign.odt";
     const map = MajikSignature.Map.empty().withEntry({
