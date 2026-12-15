@@ -208,7 +208,7 @@ export class OfficeHandler implements FormatHandler {
     // untouched ODT/OOXML package changes its ZIP representation even though
     // there is no Majik metadata to strip, breaking raw-byte interoperability
     // with streaming signers. Only canonicalize when our metadata is present.
-    if (( this.extract(bytes)) === null) {
+    if ((await this.extract(bytes)) === null) {
       return bytes;
     }
 
