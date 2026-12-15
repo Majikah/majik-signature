@@ -236,6 +236,15 @@ export class OfficeHandler implements FormatHandler {
     return this.strip(bytes);
   }
 
+  /**
+   * Recreate the canonical ZIP bytes used by older detached-signature versions.
+   * This representation is verification-only; new detached signatures use the
+   * exact raw bytes returned by stripDetached().
+   */
+  async stripDetachedLegacy(bytes: Uint8Array): Promise<Uint8Array> {
+    return this.strip(bytes);
+  }
+
   /** Check the ZIP local-file-header magic used by OOXML and ODF containers. */
   private _isZip(bytes: Uint8Array): boolean {
     return (
