@@ -1155,7 +1155,7 @@ export class MajikSignatureEmbedV2 {
         expectedOrder,
         options as VerifySignatureOrderV2Options,
       );
-      if (matchesDetachedContentHash(candidate, envelope)) return verification;
+      if (matchesDetachedContentHash(originalBytes, envelope)) return verification;
       primaryResult ??= verification;
     }
 
@@ -1277,7 +1277,7 @@ export class MajikSignatureEmbedV2 {
         options,
       );
 
-      if (matchesDetachedContentHash(originalBytes, envelope)) return verification;
+      if (matchesDetachedContentHash(candidate, envelope)) return verification;
       primaryResult ??= verification;
     }
 
