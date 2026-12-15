@@ -97,6 +97,51 @@ describe("V2 detached batch compatibility", () => {
     expect(streamedVerified[0].status).toBe("verified");
   });
 
+  it("keeps buffered and streaming ODT batch hashes compatible with raw-byte detached signing", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const odtBytes = zipSync(
+      toZippable({
+        mimetype: strToU8(mimeType),
+        "content.xml": strToU8("<office:document-content/>"),
+        "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+      }),
+      { level: 0 },
+    );
+    const file = new Blob([odtBytes], { type: mimeType });
+    const path = "documents/Signed_report.odt";
+
+    const buffered = await MajikSignature.signBatchDetached(
+      [{ path, blob: file }],
+      key,
+    );
+    if (buffered.mode !== "map") throw new Error("Expected buffered map mode");
+    const bufferedVerified = await MajikSignature.verifyFilesFromMjksMap(
+      buffered.map,
+      [{ path, blob: file }],
+      { expectedSigners: [MajikSignature.expectedSignerFromKey(key)] },
+    );
+    expect(bufferedVerified[0].status).toBe("verified");
+
+    const makeSource = () => (async function* () {
+      yield odtBytes;
+    })();
+    const streamed = await MajikSignature.signBatchDetachedStream(
+      [{ path, source: makeSource(), totalBytes: odtBytes.byteLength, mimeType }],
+      key,
+    );
+    if (streamed.mode !== "map") throw new Error("Expected streaming map mode");
+    expect(streamed.map.entries[0].contentHash.hash).toBe(
+      buffered.map.entries[0].contentHash.hash,
+    );
+
+    const streamedVerified = await MajikSignature.verifyFilesFromMjksMapStream(
+      streamed.map,
+      [{ path, source: makeSource(), totalBytes: odtBytes.byteLength }],
+      { expectedSigners: [MajikSignature.expectedSignerFromKey(key)] },
+    );
+    expect(streamedVerified[0].status).toBe("verified");
+  });
+
   it("supports separate MJKSIG outputs and trusted detached verification", async () => {
     const file = new Blob(["separate mode"], { type: "text/plain" });
     const signed = await MajikSignature.signBatchDetached(
