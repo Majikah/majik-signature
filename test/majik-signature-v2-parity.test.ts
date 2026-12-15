@@ -100,7 +100,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       ),
     );
     const document = new Blob([documentBytes], { type: mimeType });
-    const fixtureEnvelope = MajikSignatureEnvelopeV2.fromMJKSIG(sidecarBytes);
+    const fixtureEnvelope = await MajikSignatureEnvelopeV2.fromMJKSIG(sidecarBytes);
     const fixtureSignature = fixtureEnvelope.signatures[0];
     if (!fixtureSignature) throw new Error("TypeScript fixture contains no signature record");
 
