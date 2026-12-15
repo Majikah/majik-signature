@@ -965,16 +965,15 @@ export class MajikSignatureBatchV2 {
     const results: FileVerifyResultV2[] = [];
 
     for (const file of files) {
-      const prepared = await MajikSignatureEmbedV2.getUnsignedFileByteCandidates(file.blob, {
-        mimeType: options.mimeType,
-        forceFallback: options.forceFallback,
-      });
       let selectedResult: FileVerifyResultV2 | undefined;
       let firstInvalidResult: FileVerifyResultV2 | undefined;
       let sawTamperedPath = false;
 
-      for (const candidateBytes of prepared.candidates) {
-        const hashes = digestBytes(candidateBytes, algorithms);
+      for await (const candidate of MajikSignatureEmbedV2.getUnsignedFileByteCandidates(file.blob, {
+        mimeType: options.mimeType,
+        forceFallback: options.forceFallback,
+      })) {
+        const hashes = digestBytes(candidate.bytes, algorithms);
         const resolved = findManifestEntry(map, file.path, hashes);
         if (!resolved.entry) continue;
         if (resolved.tampered) {
