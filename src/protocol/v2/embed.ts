@@ -1417,9 +1417,9 @@ export class MajikSignatureEmbedV2 {
   }
 
   /**
-   * Return the exact unsigned bytes used by detached signing and batch-map
-   * verification. The selected format handler removes any embedded V2 envelope
-   * but preserves the original bytes for formats with no embedded metadata.
+   * Yield detached verification byte candidates in preference order. The
+   * legacy ZIP representation is generated only after the primary candidate
+   * has failed content verification; new signing never uses the legacy form.
    */
   static async *getUnsignedFileByteCandidates(
     file: FileLike,
@@ -1435,6 +1435,7 @@ export class MajikSignatureEmbedV2 {
     }
   }
 
+  /** Return only the primary detached byte representation used for new signing. */
   static async getUnsignedFileBytes(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
