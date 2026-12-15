@@ -965,13 +965,51 @@ export class MajikSignatureBatchV2 {
     const results: FileVerifyResultV2[] = [];
 
     for (const file of files) {
-      const prepared = await MajikSignatureEmbedV2.getUnsignedFileBytes(file.blob, {
+      const prepared = await MajikSignatureEmbedV2.getUnsignedFileByteCandidates(file.blob, {
         mimeType: options.mimeType,
         forceFallback: options.forceFallback,
       });
-      const hashes = digestBytes(prepared.bytes, algorithms);
-      const resolved = findManifestEntry(map, file.path, hashes);
-      if (resolved.tampered) {
+      let selectedResult: FileVerifyResultV2 | undefined;
+      let firstInvalidResult: FileVerifyResultV2 | undefined;
+      let sawTamperedPath = false;
+
+      for (const candidateBytes of prepared.candidates) {
+        const hashes = digestBytes(candidateBytes, algorithms);
+        const resolved = findManifestEntry(map, file.path, hashes);
+        if (!resolved.entry) continue;
+        if (resolved.tampered) {
+          sawTamperedPath = true;
+          continue;
+        }
+
+        const envelope = MajikSignatureEnvelopeV2.fromJSON(resolved.entry.envelope);
+        const verification = await verifyEnvelope(envelope, hashes, options);
+        const candidateResult: FileVerifyResultV2 = {
+          path: file.path,
+          status: verification.valid ? "verified" : "invalid",
+          verification,
+          ...(!verification.valid && verification.reason
+            ? { reason: verification.reason }
+            : {}),
+          ...(resolved.relocatedFrom ? { relocatedFrom: resolved.relocatedFrom } : {}),
+        };
+
+        // A candidate is accepted only after the entire signature, policy,
+        // version-chain, and seal verification succeeds. When content matches
+        // but a separate trust/integrity check fails, retrying another byte
+        // representation cannot repair that failure.
+        if (verification.valid || verification.fileContentValid) {
+          selectedResult = candidateResult;
+          break;
+        }
+        firstInvalidResult ??= candidateResult;
+      }
+
+      if (selectedResult ?? firstInvalidResult) {
+        results.push(selectedResult ?? firstInvalidResult!);
+        continue;
+      }
+      if (sawTamperedPath) {
         results.push({
           path: file.path,
           status: "tampered",
@@ -979,27 +1017,13 @@ export class MajikSignatureBatchV2 {
         });
         continue;
       }
-      if (!resolved.entry) {
-        if (options.requireAllPresent) {
-          throw new Error(`File "${file.path}" was not found in the V2 signature map`);
-        }
-        results.push({
-          path: file.path,
-          status: "not_in_map",
-          reason: `No signature entry found for "${file.path}" (checked by path and content hash)`,
-        });
-        continue;
+      if (options.requireAllPresent) {
+        throw new Error(`File "${file.path}" was not found in the V2 signature map`);
       }
-      const envelope = MajikSignatureEnvelopeV2.fromJSON(resolved.entry.envelope);
-      const verification = await verifyEnvelope(envelope, hashes, options);
       results.push({
         path: file.path,
-        status: verification.valid ? "verified" : "invalid",
-        verification,
-        ...(!verification.valid && verification.reason
-          ? { reason: verification.reason }
-          : {}),
-        ...(resolved.relocatedFrom ? { relocatedFrom: resolved.relocatedFrom } : {}),
+        status: "not_in_map",
+        reason: `No signature entry found for "${file.path}" (checked by path and content hash)`,
       });
     }
     return results;
