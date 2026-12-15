@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.1 - 2026-12-16
+
 - Preserve exact ODT/OOXML file bytes during stripping when no Majik-owned metadata entry exists. This keeps detached raw-stream signatures interoperable with format-aware TypeScript verification while still canonicalizing packages when Majik metadata must be removed.
 
 ## 2.2.0 - 2026-12-13
