@@ -32,11 +32,14 @@ describe("OfficeHandler hardening", () => {
     const c = await assertCanonical(h, s, J);
     expect(c.ok).toBe(true);
   });
-  it("preserves exact ODT bytes when there is no Majik metadata to strip", async () => {
+  it("preserves exact ODT bytes for detached signatures without Majik metadata", async () => {
     expect(h.canHandle(odt)).toBe(true);
-    const stripped = await h.strip(odt);
+    const stripped = await h.stripDetached(odt);
     expect(stripped).toBe(odt);
     expect(Array.from(stripped)).toEqual(Array.from(odt));
+
+    // Embedded signing keeps its canonical ZIP representation.
+    expect(await h.strip(odt)).not.toBe(odt);
   });
   it("plain zip is not claimed", () => {
     const z = zipSync({ "a.txt": strToU8("x") });
