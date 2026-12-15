@@ -1110,7 +1110,7 @@ export class MajikSignatureEmbedV2 {
       );
     }
     const envelope = parseEmbeddedEnvelopeV2(raw);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options, true);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
   }
 
   /** Verify retained V2 revision bytes against a detached envelope and sidecar. */
@@ -1121,7 +1121,7 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileRevisionsV2Options = {},
   ): Promise<RevisionSetVerificationV2> {
     const envelope = await resolveEnvelope(input);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options, true);
   }
 
   /** V1-named alias for embedded V2 verification. */
@@ -1381,9 +1381,9 @@ export class MajikSignatureEmbedV2 {
   }
 
   /**
-   * Return the canonical unsigned bytes used by detached signing and batch-map
-   * verification. The selected format handler removes only the embedded V2
-   * envelope while preserving the original content bytes.
+   * Return the exact unsigned bytes used by detached signing and batch-map
+   * verification. The selected format handler removes any embedded V2 envelope
+   * but preserves the original bytes for formats with no embedded metadata.
    */
   static async getUnsignedFileBytes(
     file: FileLike,
