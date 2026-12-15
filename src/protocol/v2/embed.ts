@@ -77,6 +77,15 @@ import { serializeEmbeddedEnvelopeV2, parseEmbeddedEnvelopeV2 } from "../../core
 import { MajikSignatureValidationError } from "../../core/errors.js";
 import { bytesToBase64 } from "../../core/hash/index.js";
 
+async function stripDetachedBytes(
+  handler: FormatHandler,
+  bytes: Uint8Array,
+): Promise<Uint8Array> {
+  return handler.stripDetached
+    ? handler.stripDetached(bytes)
+    : handler.strip(bytes);
+}
+
 const REGISTRY = new FormatHandlerRegistry()
   .register(new PdfHandler())
   .register(new PngHandler())
@@ -828,7 +837,7 @@ export class MajikSignatureEmbedV2 {
       );
     }
 
-    const originalBytes = await handler.strip(bytes);
+    const originalBytes = await stripDetachedBytes(handler, bytes);
     const algorithms = selectedIds(options.algorithms);
     const handlers = resolveSignatureAlgorithms(algorithms);
     const algorithmIds = handlers.map((entry) => entry.keyId);
@@ -1052,7 +1061,7 @@ export class MajikSignatureEmbedV2 {
   ): Promise<SignatureOrderResultV2> {
     const prepared = await prepare(file, options);
     const envelope = await readEnvelope(prepared.handler, prepared.bytes);
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
+    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     return verifySignatureOrderV2(
       envelope,
       originalBytes,
@@ -1163,7 +1172,7 @@ export class MajikSignatureEmbedV2 {
   ): Promise<FileVerificationV2> {
     const prepared = await prepare(file, options);
     const envelope = await readEnvelope(prepared.handler, prepared.bytes);
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
+    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     return MajikSignatureEmbedV2.verifyDetachedBytes(
       originalBytes,
       envelope,
@@ -1475,7 +1484,7 @@ export class MajikSignatureEmbedV2 {
         "fileVersions",
       );
     }
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
+    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
       originalBytes,
       envelope,
