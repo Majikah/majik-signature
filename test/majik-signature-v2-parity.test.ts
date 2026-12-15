@@ -76,6 +76,14 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(verification.fileContentValid).toBe(true);
     expect(verification.results).toHaveLength(1);
     expect(verification.results[0]?.valid).toBe(true);
+
+    const signature = verification.envelope?.signatures[0];
+    if (!signature) throw new Error("Rust fixture contains no signature record");
+    expect(
+      signature.contentHash.equals(
+        MajikHash.digest(documentBytes, signature.contentHash.alg),
+      ),
+    ).toBe(true);
   });
 
   it("verifies the TypeScript webapp ODT fixture through the legacy ZIP fallback", async () => {
