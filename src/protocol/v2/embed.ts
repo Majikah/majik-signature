@@ -95,6 +95,31 @@ function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 /**
+ * Determine whether a detached byte candidate matches the content commitment
+ * before deciding that verification is finished. fileContentValid alone is
+ * not sufficient for ordinary (non-revisioned) envelopes, where it defaults
+ * to true and per-signature hash mismatches are reported in results instead.
+ */
+function matchesDetachedContentHash(
+  bytes: Uint8Array,
+  envelope: MajikSignatureEnvelopeV2,
+): boolean {
+  const latestVersion = envelope.fileVersions.at(-1);
+  if (latestVersion) {
+    return MajikHash.digest(bytes, latestVersion.contentHash.alg).equals(
+      latestVersion.contentHash,
+    );
+  }
+
+  return (
+    envelope.signatures.length > 0 &&
+    envelope.signatures.every((signature) =>
+      MajikHash.digest(bytes, signature.contentHash.alg).equals(signature.contentHash),
+    )
+  );
+}
+
+/**
  * Return detached byte representations in verification order. New signatures
  * use the primary exact-byte representation; legacy representations are only
  * attempted when the primary candidate does not verify.
@@ -1130,7 +1155,7 @@ export class MajikSignatureEmbedV2 {
         expectedOrder,
         options as VerifySignatureOrderV2Options,
       );
-      if (verification.valid || verification.fileContentValid) return verification;
+      if (matchesDetachedContentHash(candidate, envelope)) return verification;
       primaryResult ??= verification;
     }
 
@@ -1252,7 +1277,7 @@ export class MajikSignatureEmbedV2 {
         options,
       );
 
-      if (verification.valid || verification.fileContentValid) return verification;
+      if (matchesDetachedContentHash(originalBytes, envelope)) return verification;
       primaryResult ??= verification;
     }
 
