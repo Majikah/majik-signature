@@ -54,6 +54,13 @@ export interface FormatHandler {
   strip(bytes: Uint8Array): Promise<Uint8Array>;
 
   /**
+   * Optional detached-signature byte preparation. Format handlers may preserve
+   * exact source bytes when no embedded metadata needs removal, while keeping
+   * the canonical strip() behavior used by embedded-signature workflows.
+   */
+  stripDetached?(bytes: Uint8Array): Promise<Uint8Array>;
+
+  /**
    * Explain why a probable signature marker could not be parsed.
    *
    * @remarks
