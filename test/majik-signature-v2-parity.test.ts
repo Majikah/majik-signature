@@ -145,6 +145,28 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(batchVerification).toHaveLength(1);
     expect(batchVerification[0]?.status).toBe("verified");
     expect(batchVerification[0]?.verification?.valid).toBe(true);
+
+    const fixtureSigner: ExpectedSignerV2 = {
+      signerId: signature.signerId,
+      keys: signature.keys.map((entry) => ({
+        id: entry.id,
+        publicKey: entry.publicKey,
+      })),
+    };
+    const orderVerification = await MajikSignature.verifyDetachedOrder(
+      document,
+      envelope,
+      [fixtureSigner],
+    );
+    expect(orderVerification.valid).toBe(true);
+    expect(orderVerification.fileContentValid).toBe(true);
+
+    const revisionVerification = await MajikSignature.verifyDetachedRevisions(
+      document,
+      [],
+      envelope,
+    );
+    expect(revisionVerification.allValid).toBe(true);
   });
 
   it("verifies historical signers as commitments through the ordinary embedded-file API", async () => {
