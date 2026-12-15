@@ -425,139 +425,139 @@ async function verifyRevisionSetV2(
       if (matchingVersions.size === 0) continue;
 
       for (const index of matchingVersions) {
-      if (resultsByVersion[index]) continue;
-      const entry = chain[index];
-      const contentHash = entry.contentHash.toJSON();
-      if (!versionChainIntegrity.valid) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "chain_broken",
-          reason: versionChainIntegrity.reason ?? "V2 revision chain integrity failed",
-          contentHash,
-        };
-        continue;
-      }
+        if (resultsByVersion[index]) continue;
+        const entry = chain[index];
+        const contentHash = entry.contentHash.toJSON();
+        if (!versionChainIntegrity.valid) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "chain_broken",
+            reason: versionChainIntegrity.reason ?? "V2 revision chain integrity failed",
+            contentHash,
+          };
+          continue;
+        }
 
-      const signature = envelope.signatures.find(
-        (candidate) =>
-          candidate.timestamp === entry.timestamp &&
-          (!entry.createdBy || candidate.signerId === entry.createdBy) &&
-          candidate.contentHash.equals(entry.contentHash),
-      );
-      if (!signature) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "unmatched",
-          reason: `No signature matches fileVersions[${index}].`,
-          contentHash,
-        };
-        continue;
-      }
-
-      if (signature.payloadVersion === 2 && !signature.versionChainHash) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "chain_broken",
-          signerId: signature.signerId,
-          reason: "V2 revision signature is missing its signed versionChainHash",
-          contentHash,
-        };
-        continue;
-      }
-      if (signature.versionChainHash) {
-        const expectedChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(
-          chainJSON.slice(0, index + 1),
-          signature.versionChainHash.alg,
+        const signature = envelope.signatures.find(
+          (candidate) =>
+            candidate.timestamp === entry.timestamp &&
+            (!entry.createdBy || candidate.signerId === entry.createdBy) &&
+            candidate.contentHash.equals(entry.contentHash),
         );
-        if (!expectedChainHash.equals(signature.versionChainHash)) {
+        if (!signature) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "unmatched",
+            reason: `No signature matches fileVersions[${index}].`,
+            contentHash,
+          };
+          continue;
+        }
+
+        if (signature.payloadVersion === 2 && !signature.versionChainHash) {
           resultsByVersion[index] = {
             version: entry.version,
             status: "chain_broken",
             signerId: signature.signerId,
-            reason: "versionChainHash does not match this revision's chain state",
+            reason: "V2 revision signature is missing its signed versionChainHash",
             contentHash,
           };
           continue;
         }
-      }
-
-      let expectedSigner = expectedById.get(signature.signerId);
-      if (!expectedSigner && resolver) {
-        try {
-          const resolved = await resolver(signature.signerId);
-          if ("keys" in resolved) {
-            expectedSigner = resolved as ExpectedSignerV2;
-          } else {
-            const legacySigner = expectedSignerFromLegacyKeys(signature, resolved);
-            if (!legacySigner) {
-              resultsByVersion[index] = {
-                version: entry.version,
-                status: "signature_invalid",
-                signerId: signature.signerId,
-                reason:
-                  resolved.signerId !== signature.signerId
-                    ? "Resolved public keys identify a different signer"
-                    : "Legacy key resolver cannot represent one or more V2 signature algorithms; return ExpectedSignerV2 instead",
-                contentHash,
-              };
-              continue;
-            }
-            expectedSigner = legacySigner;
+        if (signature.versionChainHash) {
+          const expectedChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(
+            chainJSON.slice(0, index + 1),
+            signature.versionChainHash.alg,
+          );
+          if (!expectedChainHash.equals(signature.versionChainHash)) {
+            resultsByVersion[index] = {
+              version: entry.version,
+              status: "chain_broken",
+              signerId: signature.signerId,
+              reason: "versionChainHash does not match this revision's chain state",
+              contentHash,
+            };
+            continue;
           }
-        } catch (error) {
+        }
+
+        let expectedSigner = expectedById.get(signature.signerId);
+        if (!expectedSigner && resolver) {
+          try {
+            const resolved = await resolver(signature.signerId);
+            if ("keys" in resolved) {
+              expectedSigner = resolved as ExpectedSignerV2;
+            } else {
+              const legacySigner = expectedSignerFromLegacyKeys(signature, resolved);
+              if (!legacySigner) {
+                resultsByVersion[index] = {
+                  version: entry.version,
+                  status: "signature_invalid",
+                  signerId: signature.signerId,
+                  reason:
+                    resolved.signerId !== signature.signerId
+                      ? "Resolved public keys identify a different signer"
+                      : "Legacy key resolver cannot represent one or more V2 signature algorithms; return ExpectedSignerV2 instead",
+                  contentHash,
+                };
+                continue;
+              }
+              expectedSigner = legacySigner;
+            }
+          } catch (error) {
+            resultsByVersion[index] = {
+              version: entry.version,
+              status: "signature_invalid",
+              signerId: signature.signerId,
+              reason: error instanceof Error ? error.message : "Trusted key resolution failed",
+              contentHash,
+            };
+            continue;
+          }
+        }
+
+        const keySource: "caller" | "embedded" = expectedSigner ? "caller" : "embedded";
+        if (
+          !expectedSigner &&
+          options.expectedSigners !== undefined &&
+          !options.allowEmbeddedSigners
+        ) {
           resultsByVersion[index] = {
             version: entry.version,
             status: "signature_invalid",
             signerId: signature.signerId,
-            reason: error instanceof Error ? error.message : "Trusted key resolution failed",
+            reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
             contentHash,
           };
           continue;
         }
-      }
 
-      const keySource: "caller" | "embedded" = expectedSigner ? "caller" : "embedded";
-      if (
-        !expectedSigner &&
-        options.expectedSigners !== undefined &&
-        !options.allowEmbeddedSigners
-      ) {
+        const signer = expectedSigner ?? expectedSignerFromSignature(signature);
+        if (signer.signerId !== signature.signerId) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "signature_invalid",
+            signerId: signature.signerId,
+            reason: "Resolved public keys identify a different signer",
+            contentHash,
+          };
+          continue;
+        }
+
+        const verification = await MajikSignatureRecordV2.verify(
+          bytes,
+          signature,
+          signer,
+          verifyOptions,
+        );
         resultsByVersion[index] = {
           version: entry.version,
-          status: "signature_invalid",
+          status: verification.valid ? "verified" : "signature_invalid",
           signerId: signature.signerId,
-          reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
+          ...(verification.reason ? { reason: verification.reason } : {}),
           contentHash,
+          keySource,
         };
-        continue;
-      }
-
-      const signer = expectedSigner ?? expectedSignerFromSignature(signature);
-      if (signer.signerId !== signature.signerId) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "signature_invalid",
-          signerId: signature.signerId,
-          reason: "Resolved public keys identify a different signer",
-          contentHash,
-        };
-        continue;
-      }
-
-      const verification = await MajikSignatureRecordV2.verify(
-        bytes,
-        signature,
-        signer,
-        verifyOptions,
-      );
-      resultsByVersion[index] = {
-        version: entry.version,
-        status: verification.valid ? "verified" : "signature_invalid",
-        signerId: signature.signerId,
-        ...(verification.reason ? { reason: verification.reason } : {}),
-        contentHash,
-        keySource,
-      };
       }
       // A representation that matches at least one recorded revision is the
       // relevant candidate; do not normalize the same document again.
