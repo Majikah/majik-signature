@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { zipSync, strToU8 } from "fflate";
 import { toZippable } from "../src/core/embed/utils.js";
 import type { MajikKey } from "@majikah/majik-key";
@@ -48,6 +49,32 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     );
     expect(verification.valid).toBe(true);
     expect(verification.fileContentValid).toBe(true);
+  });
+
+  it("verifies the Rust LibreOffice ODT fixture against its original detached sidecar", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const documentBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/rust-detached/Signed_test%20sign.odt", import.meta.url),
+      ),
+    );
+    const sidecarBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/rust-detached/Signed_test%20sign.odt.mjksig", import.meta.url),
+      ),
+    );
+    const document = new Blob([documentBytes], { type: mimeType });
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      sidecarBytes,
+    );
+
+    expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+    expect(verification.results).toHaveLength(1);
+    expect(verification.results[0]?.valid).toBe(true);
   });
 
   it("verifies historical signers as commitments through the ordinary embedded-file API", async () => {
