@@ -293,14 +293,17 @@ async function normalizeRevisionBytes(
   input: FileLike,
   options: { mimeType?: string; forceFallback?: boolean },
   isFinal: boolean,
+  detached: boolean,
 ): Promise<Uint8Array | null> {
   try {
     const prepared = await prepare(input, options);
     const raw = await prepared.handler.extract(prepared.bytes);
     // V1 parity: validate and strip an accidentally embedded envelope before
-    // hashing detached revision bytes; the envelope is never part of content.
+    // hashing revision bytes; the envelope is never part of content.
     if (raw) parseEmbeddedEnvelopeV2(raw);
-    return await prepared.handler.strip(prepared.bytes);
+    return detached
+      ? stripDetachedBytes(prepared.handler, prepared.bytes)
+      : prepared.handler.strip(prepared.bytes);
   } catch (error) {
     if (isFinal) throw error;
     return null;
@@ -316,6 +319,7 @@ async function verifyRevisionSetV2(
   finalFile: FileLike,
   revisions: readonly FileLike[],
   options: VerifyFileRevisionsV2Options,
+  detached = false,
 ): Promise<RevisionSetVerificationV2> {
   if (!Array.isArray(revisions)) {
     throw new TypeError("revisions must be an array of historical file inputs");
@@ -378,6 +382,7 @@ async function verifyRevisionSetV2(
       inputs[fileIndex],
       options,
       fileIndex === inputs.length - 1,
+      detached,
     );
     if (!bytes) continue;
 
@@ -1105,7 +1110,7 @@ export class MajikSignatureEmbedV2 {
       );
     }
     const envelope = parseEmbeddedEnvelopeV2(raw);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options, true);
   }
 
   /** Verify retained V2 revision bytes against a detached envelope and sidecar. */
@@ -1385,7 +1390,7 @@ export class MajikSignatureEmbedV2 {
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<{ bytes: Uint8Array; mimeType: string; handler: string }> {
     const prepared = await prepare(file, options);
-    const bytes = await prepared.handler.strip(prepared.bytes);
+    const bytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     return {
       bytes,
       mimeType: prepared.mimeType,
