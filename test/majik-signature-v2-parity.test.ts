@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { zipSync, strToU8 } from "fflate";
+import { toZippable } from "../src/core/embed/utils.js";
 import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
@@ -21,6 +23,32 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       KeyId.ML_DSA_87,
     ]);
   }
+
+  it("verifies detached ODT signatures over the exact original ZIP bytes", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const odtBytes = zipSync(
+      toZippable({
+        mimetype: strToU8(mimeType),
+        "content.xml": strToU8("<office:document-content/>"),
+        "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+      }),
+      { level: 0 },
+    );
+    const document = new Blob([odtBytes], { type: mimeType });
+    const signed = await MajikSignature.signFileDetached(document, key, {
+      contentType: mimeType,
+    });
+
+    expect(signed.signature.contentHash.equals(MajikHash.digest(odtBytes))).toBe(true);
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      signed.mjksig,
+      { expectedSigners: [expectedSigner()] },
+    );
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+  });
 
   it("verifies historical signers as commitments through the ordinary embedded-file API", async () => {
     const first = await MajikSignature.signFile(
