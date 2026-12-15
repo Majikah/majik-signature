@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve exact ODT/OOXML file bytes during stripping when no Majik-owned metadata entry exists. This keeps detached raw-stream signatures interoperable with format-aware TypeScript verification while still canonicalizing packages when Majik metadata must be removed.
+
 ## 2.2.0 - 2026-12-13
 
 - Complete V2-native parity for the stable V1 API families, including file-operation aliases, signer and issuer inspection, allowlist checks, envelope metadata, handler discovery, sealing, and chain-anchor helpers. The original V1 reader/writer and explicit `MajikSignature.v1` route remain available for legacy wire compatibility.
