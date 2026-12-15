@@ -4,7 +4,7 @@
 
 ## 2.2.1 - 2026-12-16
 
-- Preserve exact ODT/OOXML file bytes during stripping when no Majik-owned metadata entry exists. This keeps detached raw-stream signatures interoperable with format-aware TypeScript verification while still canonicalizing packages when Majik metadata must be removed.
+- Preserve exact ODT/OOXML bytes in detached signing and verification when no Majik-owned metadata entry exists. Embedded Office signing keeps its existing canonical ZIP representation.
 
 ## 2.2.0 - 2026-12-13
 
