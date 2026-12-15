@@ -15,6 +15,15 @@ const docx = zipSync(
   { level: 0 },
 );
 
+const odt = zipSync(
+  toZippable({
+    mimetype: strToU8("application/vnd.oasis.opendocument.text"),
+    "content.xml": strToU8("<office:document-content/>"),
+    "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+  }),
+  { level: 0 },
+);
+
 describe("OfficeHandler hardening", () => {
   it("still detects, signs, verifies canonically", async () => {
     expect(h.canHandle(docx)).toBe(true);
@@ -22,6 +31,12 @@ describe("OfficeHandler hardening", () => {
     expect(await h.extract(s)).toBe(J);
     const c = await assertCanonical(h, s, J);
     expect(c.ok).toBe(true);
+  });
+  it("preserves exact ODT bytes when there is no Majik metadata to strip", async () => {
+    expect(h.canHandle(odt)).toBe(true);
+    const stripped = await h.strip(odt);
+    expect(stripped).toBe(odt);
+    expect(Array.from(stripped)).toEqual(Array.from(odt));
   });
   it("plain zip is not claimed", () => {
     const z = zipSync({ "a.txt": strToU8("x") });
