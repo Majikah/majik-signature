@@ -99,19 +99,19 @@ function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
  * use the primary exact-byte representation; legacy representations are only
  * attempted when the primary candidate does not verify.
  */
-async function detachedByteCandidates(
+async function* detachedByteCandidates(
   handler: FormatHandler,
   bytes: Uint8Array,
-): Promise<Uint8Array[]> {
+): AsyncGenerator<Uint8Array> {
   const primary = await stripDetachedBytes(handler, bytes);
-  const candidates = [primary];
+  yield primary;
 
+  // The legacy ZIP representation is deliberately lazy: it is generated only
+  // when the exact-byte candidate failed content verification.
   if (handler.stripDetachedLegacy) {
     const legacy = await handler.stripDetachedLegacy(bytes);
-    if (!equalBytes(primary, legacy)) candidates.push(legacy);
+    if (!equalBytes(primary, legacy)) yield legacy;
   }
-
-  return candidates;
 }
 
 const REGISTRY = new FormatHandlerRegistry()
@@ -1227,10 +1227,9 @@ export class MajikSignatureEmbedV2 {
     // hashing detached file bytes. The detached envelope remains the evidence.
     if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
-    const candidates = await detachedByteCandidates(prepared.handler, prepared.bytes);
     let primaryResult: FileVerificationV2 | undefined;
 
-    for (const candidate of candidates) {
+    for await (const candidate of detachedByteCandidates(prepared.handler, prepared.bytes)) {
       const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
         candidate,
         envelope,
@@ -1422,28 +1421,30 @@ export class MajikSignatureEmbedV2 {
    * verification. The selected format handler removes any embedded V2 envelope
    * but preserves the original bytes for formats with no embedded metadata.
    */
-  static async getUnsignedFileByteCandidates(
+  static async *getUnsignedFileByteCandidates(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
-  ): Promise<{ candidates: Uint8Array[]; mimeType: string; handler: string }> {
+  ): AsyncGenerator<{ bytes: Uint8Array; mimeType: string; handler: string }> {
     const prepared = await prepare(file, options);
-    const candidates = await detachedByteCandidates(prepared.handler, prepared.bytes);
-    return {
-      candidates,
-      mimeType: prepared.mimeType,
-      handler: prepared.handler.name,
-    };
+    for await (const bytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+      yield {
+        bytes,
+        mimeType: prepared.mimeType,
+        handler: prepared.handler.name,
+      };
+    }
   }
 
   static async getUnsignedFileBytes(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<{ bytes: Uint8Array; mimeType: string; handler: string }> {
-    const prepared = await MajikSignatureEmbedV2.getUnsignedFileByteCandidates(file, options);
+    const prepared = await prepare(file, options);
+    const bytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     return {
-      bytes: prepared.candidates[0]!,
+      bytes,
       mimeType: prepared.mimeType,
-      handler: prepared.handler,
+      handler: prepared.handler.name,
     };
   }
 
