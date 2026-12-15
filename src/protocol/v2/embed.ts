@@ -86,6 +86,34 @@ async function stripDetachedBytes(
     : handler.strip(bytes);
 }
 
+function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/**
+ * Return detached byte representations in verification order. New signatures
+ * use the primary exact-byte representation; legacy representations are only
+ * attempted when the primary candidate does not verify.
+ */
+async function detachedByteCandidates(
+  handler: FormatHandler,
+  bytes: Uint8Array,
+): Promise<Uint8Array[]> {
+  const primary = await stripDetachedBytes(handler, bytes);
+  const candidates = [primary];
+
+  if (handler.stripDetachedLegacy) {
+    const legacy = await handler.stripDetachedLegacy(bytes);
+    if (!equalBytes(primary, legacy)) candidates.push(legacy);
+  }
+
+  return candidates;
+}
+
 const REGISTRY = new FormatHandlerRegistry()
   .register(new PdfHandler())
   .register(new PngHandler())
@@ -1199,14 +1227,23 @@ export class MajikSignatureEmbedV2 {
     // hashing detached file bytes. The detached envelope remains the evidence.
     if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
-    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
-    return MajikSignatureEmbedV2.verifyDetachedBytes(
-      originalBytes,
-      envelope,
-      prepared.handler.name,
-      prepared.mimeType,
-      options,
-    );
+    const candidates = await detachedByteCandidates(prepared.handler, prepared.bytes);
+    let primaryResult: FileVerificationV2 | undefined;
+
+    for (const candidate of candidates) {
+      const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
+        candidate,
+        envelope,
+        prepared.handler.name,
+        prepared.mimeType,
+        options,
+      );
+
+      if (verification.valid || verification.fileContentValid) return verification;
+      primaryResult ??= verification;
+    }
+
+    return primaryResult!;
   }
 
   /** Verify detached file bytes against every envelope signature and applicable policy/integrity checks. */
@@ -1385,16 +1422,28 @@ export class MajikSignatureEmbedV2 {
    * verification. The selected format handler removes any embedded V2 envelope
    * but preserves the original bytes for formats with no embedded metadata.
    */
+  static async getUnsignedFileByteCandidates(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<{ candidates: Uint8Array[]; mimeType: string; handler: string }> {
+    const prepared = await prepare(file, options);
+    const candidates = await detachedByteCandidates(prepared.handler, prepared.bytes);
+    return {
+      candidates,
+      mimeType: prepared.mimeType,
+      handler: prepared.handler.name,
+    };
+  }
+
   static async getUnsignedFileBytes(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<{ bytes: Uint8Array; mimeType: string; handler: string }> {
-    const prepared = await prepare(file, options);
-    const bytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
+    const prepared = await MajikSignatureEmbedV2.getUnsignedFileByteCandidates(file, options);
     return {
-      bytes,
+      bytes: prepared.candidates[0]!,
       mimeType: prepared.mimeType,
-      handler: prepared.handler.name,
+      handler: prepared.handler,
     };
   }
 
