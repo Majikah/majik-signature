@@ -20,7 +20,9 @@ const fileResult = await MajikSignature.verifyFile(signedFile.blob, {
 ~~~
 
 The root methods are `sign`, `signStream`, `verify`, `verifyStream`,
-`fromJSON`, `expectedSignerFromKey`, `signFile`, `signFileDetached`,
+`verifyCommitment`, `verifyDigest`, `verifyWithKey`, `fromJSON`,
+`deserialize`, `fromCBOR`, `fromCompact`, `getProtocolVersion`,
+`expectedSignerFromKey`, `signFile`, `signFileDetached`,
 `verifyFile`, `verifyFileDetached`, `signBatchDetached`,
 `signBatchDetachedStream`, `verifyFilesFromMjksMap`,
 `verifyFilesFromMjksMapStream`, `verifyFilesFromMjksMapWithKey`,

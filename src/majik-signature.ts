@@ -8,6 +8,8 @@
  */
 import type { MajikKey } from "@majikah/majik-key";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
+import { decodeCBOR } from "./core/cbor/index.js";
+import { base64ToBytes, bytesToBase64 } from "./core/hash/index.js";
 import {
   exceedsUtf8ByteLimit,
   getOwnDataProperty,
@@ -134,6 +136,9 @@ export class MajikSignature {
   static readonly v1 = Object.freeze(new MajikSignatureV1());
   /** Explicit current v2 handler. */
   static readonly v2 = Object.freeze(new MajikSignatureV2());
+
+  /** Latest V2 signature-record model; use v1.Signature for legacy V1 records. */
+  static readonly Signature = MajikSignatureRecordV2;
 
   /** The latest envelope and map models. */
   static readonly Envelope = MajikSignatureEnvelopeV2;
@@ -619,6 +624,62 @@ export class MajikSignature {
       signer,
       options as { now?: Date; streaming?: StreamingHashOptions },
     );
+  }
+
+  /**
+   * Return the declared protocol version for a parsed record or JSON record.
+   * This does not parse Base64 or CBOR inputs; use deserialize() or fromCBOR().
+   */
+  static getProtocolVersion(input: unknown): 1 | 2 {
+    return assertSupportedWireVersion(input);
+  }
+
+  /**
+   * Decode a canonical Base64-encoded JSON signature record and dispatch by
+   * its declared wire version. Structural validation is performed by the
+   * selected protocol parser; this does not verify the cryptographic signature.
+   */
+  static deserialize(
+    serialized: string,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    if (typeof serialized !== "string" || serialized.length === 0) {
+      throw new TypeError("Serialized signature must be a non-empty Base64 string");
+    }
+    const maximumEncodedLength = Math.ceil(
+      MAX_SIGNATURE_RECORD_JSON_BYTES / 3,
+    ) * 4;
+    if (serialized.length > maximumEncodedLength) {
+      throw new RangeError(
+        `Serialized signature exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
+      );
+    }
+
+    const bytes = base64ToBytes(serialized);
+    if (bytesToBase64(bytes) !== serialized) {
+      throw new TypeError("Serialized signature must use canonical Base64 encoding");
+    }
+    if (bytes.byteLength > MAX_SIGNATURE_RECORD_JSON_BYTES) {
+      throw new RangeError(
+        `Serialized signature exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
+      );
+    }
+
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return MajikSignature.fromJSON(json);
+  }
+
+  /**
+   * Decode one CBOR signature record and dispatch by its declared wire version.
+   * The selected record parser performs the full V1 or V2 CBOR validation.
+   */
+  static fromCBOR(
+    input: Uint8Array | ArrayBuffer,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    const decoded = decodeCBOR(input);
+    const version = assertSupportedWireVersion(decoded);
+    return version === 2
+      ? MajikSignature.v2.Signature.fromCBOR(input)
+      : MajikSignature.v1.Signature.fromCBOR(input);
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */
