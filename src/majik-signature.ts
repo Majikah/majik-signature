@@ -25,6 +25,7 @@ import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
   VerificationResult,
+  RevisionCommitmentResult,
   FileLike,
   MajikSignatureCompactJSON,
 } from "./protocol/v1/types.js";
@@ -256,27 +257,142 @@ export class MajikSignature {
     return MajikSignature.v2.normalizeExpectedOrder(expectedOrder);
   }
 
+  /**
+   * Verify a V2 signature commitment without the original content bytes.
+   * The expected signer must be supplied from an independently trusted source.
+   */
+  static verifyCommitment(
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2>;
+  /** Verify a legacy V1 commitment using independently trusted public keys. */
+  static verifyCommitment(
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    publicKeys: MajikSignerPublicKeys,
+    now?: Date,
+  ): RevisionCommitmentResult;
+  static verifyCommitment(
+    signature: SignatureInput,
+    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    optionsOrNow: VerifyOptionsV2 | Date = {},
+  ): Promise<VerificationResultV2> | RevisionCommitmentResult {
+    const version = assertSupportedWireVersion(signature);
+    if (version === 2) {
+      if (!isExpectedSignerV2(signer)) {
+        throw new TypeError(
+          "V2 commitment verification requires an ExpectedSignerV2 key set",
+        );
+      }
+      return MajikSignature.v2.Signature.verifyCommitment(
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        signer,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow,
+      );
+    }
+    if (isExpectedSignerV2(signer)) {
+      throw new TypeError("V1 commitment verification requires MajikSignerPublicKeys");
+    }
+    return MajikSignature.v1.Signature.verifyCommitment(
+      signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+      signer,
+      optionsOrNow instanceof Date ? optionsOrNow : new Date(),
+    );
+  }
+
+  /**
+   * Verify a V2 signature against an independently trusted, algorithm-aware
+   * digest without possessing the original content bytes.
+   */
   static verifyDigest(
     expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
-    options: VerifyOptionsV2 = {},
-  ) {
-    return MajikSignature.v2.verifyDigest(
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }>;
+  /** Verify a legacy V1 record against a Base64 SHA-256 digest. */
+  static verifyDigest(
+    expectedContentHash: string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    publicKeys: MajikSignerPublicKeys,
+    options?: { expectedSessionContextHash?: string; now?: Date },
+  ): RevisionCommitmentResult;
+  static verifyDigest(
+    expectedContentHash:
+      | string
+      | import("./core/hash/index.js").MajikHash
+      | import("./core/hash/index.js").MajikHashJSON,
+    signature: SignatureInput,
+    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    options:
+      | VerifyOptionsV2
+      | { expectedSessionContextHash?: string; now?: Date } = {},
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }> | RevisionCommitmentResult {
+    const version = assertSupportedWireVersion(signature);
+    if (version === 2) {
+      if (typeof expectedContentHash === "string") {
+        throw new TypeError("V2 digest verification requires a MajikHash value");
+      }
+      if (!isExpectedSignerV2(signer)) {
+        throw new TypeError(
+          "V2 digest verification requires an ExpectedSignerV2 key set",
+        );
+      }
+      return MajikSignature.v2.Signature.verifyDigest(
+        expectedContentHash,
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        signer,
+        options as VerifyOptionsV2,
+      );
+    }
+    if (typeof expectedContentHash !== "string") {
+      throw new TypeError(
+        "V1 digest verification requires a Base64 SHA-256 digest string",
+      );
+    }
+    if (isExpectedSignerV2(signer)) {
+      throw new TypeError("V1 digest verification requires MajikSignerPublicKeys");
+    }
+    return MajikSignature.v1.Signature.verifyDigest(
       expectedContentHash,
-      signature,
-      expectedSigner,
-      options,
+      signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+      signer,
+      options as { expectedSessionContextHash?: string; now?: Date },
     );
   }
 
+  /** Verify content against a V2 record using the public keys carried by a MajikKey. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     key: MajikKey,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2>;
+  /** Verify content against a legacy V1 record using the public keys carried by a MajikKey. */
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    key: MajikKey,
+  ): VerificationResult;
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: SignatureInput,
+    key: MajikKey,
     options: VerifyOptionsV2 = {},
-  ): Promise<VerificationResultV2> {
-    return MajikSignature.v2.verifyWithKey(content, signature, key, options);
+  ): Promise<VerificationResultV2> | VerificationResult {
+    const version = assertSupportedWireVersion(signature);
+    return version === 2
+      ? MajikSignature.v2.Signature.verifyWithKey(
+          content,
+          signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+          key,
+          options,
+        )
+      : MajikSignature.v1.Signature.verifyWithKey(
+          content,
+          signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+          key,
+        );
   }
 
   static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
