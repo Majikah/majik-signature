@@ -138,76 +138,6 @@ function legacyZipTimezoneOffsets(): readonly number[] {
   return cachedLegacyZipTimezoneOffsets;
 }
 
-/** Encode the canonical ZIP instant as DOS timestamp fields for a timezone offset. */
-function dosTimestampForOffset(offsetMinutes: number): { date: number; time: number } {
-  const local = new Date(CANONICAL_MTIME.getTime() + offsetMinutes * 60_000);
-  const year = local.getUTCFullYear();
-  if (year < 1980 || year > 2107) {
-    throw new RangeError("Canonical ZIP timestamp is outside the DOS date range");
-  }
-
-  return {
-    date:
-      ((year - 1980) << 9) |
-      ((local.getUTCMonth() + 1) << 5) |
-      local.getUTCDate(),
-    time:
-      (local.getUTCHours() << 11) |
-      (local.getUTCMinutes() << 5) |
-      (local.getUTCSeconds() >> 1),
-  };
-}
-
-/**
- * Patch ZIP local-header and central-directory DOS timestamps. The canonical
- * archive is generated once by fflate; only its duplicated timestamp fields
- * change between legacy timezone candidates.
- */
-function withDosTimestamp(
-  canonicalBytes: Uint8Array,
-  offsetMinutes: number,
-): Uint8Array {
-  const bytes = canonicalBytes.slice();
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const timestamp = dosTimestampForOffset(offsetMinutes);
-  let cursor = 0;
-
-  while (cursor + 4 <= bytes.length) {
-    const signature = view.getUint32(cursor, true);
-
-    if (signature === 0x04034b50) {
-      if (cursor + 30 > bytes.length) throw new Error("Truncated ZIP local header");
-      view.setUint16(cursor + 10, timestamp.time, true);
-      view.setUint16(cursor + 12, timestamp.date, true);
-
-      const compressedSize = view.getUint32(cursor + 18, true);
-      const fileNameLength = view.getUint16(cursor + 26, true);
-      const extraLength = view.getUint16(cursor + 28, true);
-      cursor += 30 + fileNameLength + extraLength + compressedSize;
-      if (cursor > bytes.length) throw new Error("Truncated ZIP file payload");
-      continue;
-    }
-
-    if (signature === 0x02014b50) {
-      if (cursor + 46 > bytes.length) throw new Error("Truncated ZIP central header");
-      view.setUint16(cursor + 12, timestamp.time, true);
-      view.setUint16(cursor + 14, timestamp.date, true);
-
-      const fileNameLength = view.getUint16(cursor + 28, true);
-      const extraLength = view.getUint16(cursor + 30, true);
-      const commentLength = view.getUint16(cursor + 32, true);
-      cursor += 46 + fileNameLength + extraLength + commentLength;
-      if (cursor > bytes.length) throw new Error("Truncated ZIP central directory");
-      continue;
-    }
-
-    if (signature === 0x06054b50) break;
-    throw new Error("Unexpected ZIP record while patching legacy timestamps");
-  }
-
-  return bytes;
-}
-
 /** Handle embedding/extraction of signature metadata in Office/ODF ZIP-based documents. */
 export class OfficeHandler implements FormatHandler {
   readonly name = "Office (DOCX/XLSX/PPTX/ODF)";
@@ -407,12 +337,15 @@ export class OfficeHandler implements FormatHandler {
       ]),
     ];
 
-    // Build the canonical archive once. Rewriting its two DOS timestamp
-    // fields per entry is cheaper than recompressing the package for every
-    // timezone candidate.
-    const canonical = zipSync(toZippable(files), { level: 0 });
+    // Each candidate must be generated with its own mtime. fflate writes
+    // data descriptors after local ZIP records, so rebuilding with the target
+    // timestamp is safer than patching headers in place.
     for (const offsetMinutes of orderedOffsets) {
-      yield withDosTimestamp(canonical, offsetMinutes);
+      const adjustedMtime = new Date(
+        CANONICAL_MTIME.getTime() +
+          (offsetMinutes - localOffsetMinutes) * 60_000,
+      );
+      yield zipSync(toZippable(files, adjustedMtime), { level: 0 });
     }
   }
 

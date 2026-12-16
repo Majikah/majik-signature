@@ -323,10 +323,13 @@ export function crc32(data: Uint8Array): number {
 }
 
 /** Convert a filename-to-bytes record to the shape accepted by the ZIP writer. */
-export function toZippable(files: Record<string, Uint8Array>) {
+export function toZippable(
+  files: Record<string, Uint8Array>,
+  mtime: Date = CANONICAL_MTIME,
+) {
   const out: Record<string, [Uint8Array, { mtime: Date }]> = {};
   for (const name of Object.keys(files)) {
-    out[name] = [files[name], { mtime: CANONICAL_MTIME }];
+    out[name] = [files[name], { mtime }];
   }
   return out;
 }
