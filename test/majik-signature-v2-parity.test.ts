@@ -169,12 +169,9 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       mimeType,
       envelope: legacyEnvelope.toJSON(),
     });
-    const batchVerification = await withTimezone(
-      "Asia/Manila",
-      () => MajikSignature.verifyFilesFromMjksMap(
-        map,
-        [{ path, blob: document }],
-      ),
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+      map,
+      [{ path, blob: document }],
     );
     expect(batchVerification).toHaveLength(1);
     expect(batchVerification[0]?.status).toBe("verified");
@@ -254,9 +251,12 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       mimeType,
       envelope: envelope.toJSON(),
     });
-    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
-      map,
-      [{ path, blob: document }],
+    const batchVerification = await withTimezone(
+      "Asia/Manila",
+      () => MajikSignature.verifyFilesFromMjksMap(
+        map,
+        [{ path, blob: document }],
+      ),
     );
     expect(batchVerification).toHaveLength(1);
     expect(batchVerification[0]?.status).toBe("verified");
