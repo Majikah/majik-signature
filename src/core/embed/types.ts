@@ -68,6 +68,15 @@ export interface FormatHandler {
   stripDetachedLegacy?(bytes: Uint8Array): Promise<Uint8Array>;
 
   /**
+   * Optional sequence of legacy detached representations. Office ZIP
+   * canonicalization historically encoded a local-time DOS timestamp, so
+   * different signer timezones can produce different valid byte streams.
+   * Implementations should yield candidates lazily and without changing the
+   * process timezone.
+   */
+  stripDetachedLegacyCandidates?(bytes: Uint8Array): AsyncGenerator<Uint8Array>;
+
+  /**
    * Explain why a probable signature marker could not be parsed.
    *
    * @remarks

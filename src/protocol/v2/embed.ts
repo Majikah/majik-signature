@@ -127,15 +127,31 @@ function matchesDetachedContentHash(
 async function* detachedByteCandidates(
   handler: FormatHandler,
   bytes: Uint8Array,
+  envelope?: MajikSignatureEnvelopeV2,
 ): AsyncGenerator<Uint8Array> {
   const primary = await stripDetachedBytes(handler, bytes);
   yield primary;
 
-  // The legacy ZIP representation is deliberately lazy: it is generated only
-  // when the exact-byte candidate failed content verification.
+  // Generate legacy ZIP representations lazily. A candidate is only passed
+  // to the cryptographic verifier when its digest matches the signed content
+  // commitment, avoiding repeated Ed25519/ML-DSA checks for unrelated offsets.
+  if (handler.stripDetachedLegacyCandidates) {
+    for await (const legacy of handler.stripDetachedLegacyCandidates(bytes)) {
+      if (equalBytes(primary, legacy)) continue;
+      if (envelope && !matchesDetachedContentHash(legacy, envelope)) continue;
+      yield legacy;
+    }
+    return;
+  }
+
   if (handler.stripDetachedLegacy) {
     const legacy = await handler.stripDetachedLegacy(bytes);
-    if (!equalBytes(primary, legacy)) yield legacy;
+    if (
+      !equalBytes(primary, legacy) &&
+      (!envelope || matchesDetachedContentHash(legacy, envelope))
+    ) {
+      yield legacy;
+    }
   }
 }
 
@@ -1148,7 +1164,7 @@ export class MajikSignatureEmbedV2 {
     const envelope = await resolveEnvelope(input);
     let primaryResult: SignatureOrderResultV2 | undefined;
 
-    for await (const originalBytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+    for await (const originalBytes of detachedByteCandidates(prepared.handler, prepared.bytes, envelope)) {
       const verification = await verifySignatureOrderV2(
         envelope,
         originalBytes,
@@ -1268,7 +1284,7 @@ export class MajikSignatureEmbedV2 {
     const envelope = await resolveEnvelope(input);
     let primaryResult: FileVerificationV2 | undefined;
 
-    for await (const candidate of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+    for await (const candidate of detachedByteCandidates(prepared.handler, prepared.bytes, envelope)) {
       const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
         candidate,
         envelope,

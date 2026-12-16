@@ -14,7 +14,7 @@
  */
 
 import { unzipSync, zipSync, strToU8, strFromU8 } from "fflate";
-import { OFFICE_ZIP_ENTRY } from "../constants.js";
+import { CANONICAL_MTIME, OFFICE_ZIP_ENTRY } from "../constants.js";
 import { FormatHandler } from "../types.js";
 import { toZippable } from "../utils.js";
 
@@ -85,6 +85,57 @@ function unzipBounded(bytes: Uint8Array): Record<string, Uint8Array> {
       return true;
     },
   });
+}
+
+/**
+ * Distinct UTC offsets used by IANA timezones at the canonical ZIP timestamp.
+ * ZIP DOS timestamps contain local wall-clock time, so historical signatures
+ * produced with the same canonical Date instant can differ by signer timezone.
+ */
+let cachedLegacyZipTimezoneOffsets: readonly number[] | undefined;
+
+function legacyZipTimezoneOffsets(): readonly number[] {
+  if (cachedLegacyZipTimezoneOffsets) return cachedLegacyZipTimezoneOffsets;
+
+  // Always include common offsets as a fallback for runtimes without the
+  // modern Intl timezone enumeration API.
+  const offsets = new Set<number>([
+    -720, -660, -600, -570, -540, -510, -480, -420, -360, -300, -240,
+    -180, -150, -120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330,
+    345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 690, 720,
+    780, 825, 840,
+  ]);
+
+  try {
+    if (typeof Intl.supportedValuesOf === "function") {
+      for (const timeZone of Intl.supportedValuesOf("timeZone")) {
+        const name = new Intl.DateTimeFormat("en-US", {
+          timeZone,
+          timeZoneName: "longOffset",
+        })
+          .formatToParts(CANONICAL_MTIME)
+          .find((part) => part.type === "timeZoneName")?.value;
+
+        if (!name) continue;
+        if (name === "GMT") {
+          offsets.add(0);
+          continue;
+        }
+
+        const match = /^GMT([+-])(\\d{2}):(\\d{2})$/.exec(name);
+        if (!match) continue;
+
+        const minutes = Number(match[2]) * 60 + Number(match[3]);
+        offsets.add(match[1] === "-" ? -minutes : minutes);
+      }
+    }
+  } catch {
+    // The fallback offset set remains sufficient for runtimes with limited
+    // Intl timezone data or unsupported timezone-name formatting.
+  }
+
+  cachedLegacyZipTimezoneOffsets = [...offsets].sort((left, right) => left - right);
+  return cachedLegacyZipTimezoneOffsets;
 }
 
 /** Handle embedding/extraction of signature metadata in Office/ODF ZIP-based documents. */
@@ -243,6 +294,56 @@ export class OfficeHandler implements FormatHandler {
    */
   async stripDetachedLegacy(bytes: Uint8Array): Promise<Uint8Array> {
     return this.strip(bytes);
+  }
+
+  /**
+   * Yield historical canonical ZIP representations for the timezone offsets
+   * used by IANA zones at CANONICAL_MTIME. fflate encodes ZIP DOS timestamps
+   * using local Date getters; shifting the instant lets us reproduce each
+   * signer's historical local wall-clock timestamp without mutating process
+   * timezone state.
+   */
+  async *stripDetachedLegacyCandidates(
+    bytes: Uint8Array,
+  ): AsyncGenerator<Uint8Array> {
+    if (!this.canHandle(bytes)) return;
+
+    let files: Record<string, Uint8Array>;
+    try {
+      files = unzipBounded(bytes);
+    } catch {
+      yield bytes;
+      return;
+    }
+
+    delete files[OFFICE_ZIP_ENTRY];
+
+    const localOffsetMinutes = -CANONICAL_MTIME.getTimezoneOffset();
+    const availableOffsets = legacyZipTimezoneOffsets();
+    const preferredOffsets = [
+      localOffsetMinutes,
+      480, // Asia/Manila and other UTC+08:00 legacy signatures.
+      0,
+      60,
+      120,
+      330,
+      345,
+      540,
+    ];
+    const orderedOffsets = [
+      ...new Set([
+        ...preferredOffsets.filter((offset) => availableOffsets.includes(offset)),
+        ...availableOffsets,
+      ]),
+    ];
+
+    for (const offsetMinutes of orderedOffsets) {
+      const adjustedMtime = new Date(
+        CANONICAL_MTIME.getTime() +
+          (offsetMinutes - localOffsetMinutes) * 60_000,
+      );
+      yield zipSync(toZippable(files, adjustedMtime), { level: 0 });
+    }
   }
 
   /** Check the ZIP local-file-header magic used by OOXML and ODF containers. */
