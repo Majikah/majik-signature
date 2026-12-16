@@ -11,6 +11,7 @@ import {
   HASH_ALGORITHM_ID,
   MajikHash,
 } from "../src/core/hash/index.js";
+import { encodeCBOR } from "../src/core/cbor/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
 function expectedSigner(
@@ -95,11 +96,104 @@ describe("MajikSignature v2", () => {
     expect("signFileV2" in MajikSignature.v2).toBe(false);
   });
 
+  it("dispatches commitment, digest, and MajikKey verification by declared record version", async () => {
+    const content = new TextEncoder().encode("root facade commitment dispatch");
+    const modern = await MajikSignature.sign(content, key);
+    const legacy = await MajikSignature.v1.sign({ content, key });
+    const modernSigner = expectedSigner(key);
+    const legacyPublicKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
+
+    const modernCommitment = await MajikSignature.verifyCommitment(
+      modern,
+      modernSigner,
+    );
+    expect(modernCommitment.valid).toBe(true);
+
+    const legacyCommitment = MajikSignature.verifyCommitment(
+      legacy,
+      legacyPublicKeys,
+    );
+    expect(legacyCommitment.valid).toBe(true);
+    expect(legacyCommitment.commitmentOnly).toBe(true);
+
+    const modernDigest = await MajikSignature.verifyDigest(
+      modern.contentHash,
+      modern,
+      modernSigner,
+    );
+    expect(modernDigest.valid).toBe(true);
+    expect(modernDigest.commitmentOnly).toBe(true);
+
+    const legacyDigest = MajikSignature.verifyDigest(
+      legacy.contentHash,
+      legacy,
+      legacyPublicKeys,
+    );
+    expect(legacyDigest.valid).toBe(true);
+    expect(legacyDigest.commitmentOnly).toBe(true);
+
+    const modernWithKey = await MajikSignature.verifyWithKey(
+      content,
+      modern,
+      key,
+    );
+    expect(modernWithKey.valid).toBe(true);
+
+    const legacyWithKey = MajikSignature.verifyWithKey(
+      content,
+      legacy,
+      key,
+    );
+    expect(legacyWithKey.valid).toBe(true);
+
+    const unsupported = { ...modern.toJSON(), version: 3 };
+    expect(() =>
+      MajikSignature.verifyCommitment(unsupported as never, modernSigner),
+    ).toThrow(/unsupported signature schema version/i);
+  });
+
+  it("dispatches Base64 and CBOR deserialization for V1 and V2 records", async () => {
+    const content = new TextEncoder().encode("root parser version dispatch");
+    const legacy = await MajikSignature.v1.sign({ content, key });
+    const modern = await MajikSignature.sign(content, key);
+
+    expect(MajikSignature.Signature).toBe(MajikSignatureRecordV2);
+    expect(MajikSignature.getProtocolVersion(legacy)).toBe(1);
+    expect(MajikSignature.getProtocolVersion(legacy.toJSON())).toBe(1);
+    expect(MajikSignature.getProtocolVersion(modern)).toBe(2);
+    expect(MajikSignature.getProtocolVersion(modern.toJSON())).toBe(2);
+
+    const legacyBase64 = MajikSignature.deserialize(legacy.serialize());
+    const modernBase64 = MajikSignature.deserialize(modern.serialize());
+    expect(legacyBase64).toBeInstanceOf(MajikSignatureRecordV1);
+    expect(modernBase64).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(legacyBase64.toJSON()).toEqual(legacy.toJSON());
+    expect(modernBase64.toJSON()).toEqual(modern.toJSON());
+
+    const legacyCbor = MajikSignature.fromCBOR(legacy.toCBOR());
+    const modernCbor = MajikSignature.fromCBOR(modern.toCBOR());
+    expect(legacyCbor).toBeInstanceOf(MajikSignatureRecordV1);
+    expect(modernCbor).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(legacyCbor.toJSON()).toEqual(legacy.toJSON());
+    expect(modernCbor.toJSON()).toEqual(modern.toJSON());
+  });
+
   it("rejects an unsupported declared schema instead of downgrading to v1", async () => {
     const content = new TextEncoder().encode("unknown schema dispatch");
     const signature = await MajikSignature.sign(content, key);
     const unsupported = { ...signature.toJSON(), version: 3 };
     expect(() => MajikSignature.fromJSON(unsupported)).toThrow(
+      /unsupported signature schema version/i,
+    );
+    expect(() => MajikSignature.getProtocolVersion(unsupported)).toThrow(
+      /unsupported signature schema version/i,
+    );
+    expect(() =>
+      MajikSignature.deserialize(
+        bytesToBase64(new TextEncoder().encode(JSON.stringify(unsupported))),
+      ),
+    ).toThrow(/unsupported signature schema version/i);
+    expect(() => MajikSignature.fromCBOR(encodeCBOR(unsupported))).toThrow(
       /unsupported signature schema version/i,
     );
     expect(() =>

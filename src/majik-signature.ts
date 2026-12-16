@@ -8,6 +8,8 @@
  */
 import type { MajikKey } from "@majikah/majik-key";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
+import { decodeCBOR } from "./core/cbor/index.js";
+import { base64ToBytes, bytesToBase64 } from "./core/hash/index.js";
 import {
   exceedsUtf8ByteLimit,
   getOwnDataProperty,
@@ -25,6 +27,7 @@ import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
   VerificationResult,
+  RevisionCommitmentResult,
   FileLike,
   MajikSignatureCompactJSON,
 } from "./protocol/v1/types.js";
@@ -133,6 +136,9 @@ export class MajikSignature {
   static readonly v1 = Object.freeze(new MajikSignatureV1());
   /** Explicit current v2 handler. */
   static readonly v2 = Object.freeze(new MajikSignatureV2());
+
+  /** Latest V2 signature-record model; use v1.Signature for legacy V1 records. */
+  static readonly Signature = MajikSignatureRecordV2;
 
   /** The latest envelope and map models. */
   static readonly Envelope = MajikSignatureEnvelopeV2;
@@ -256,27 +262,142 @@ export class MajikSignature {
     return MajikSignature.v2.normalizeExpectedOrder(expectedOrder);
   }
 
+  /**
+   * Verify a V2 signature commitment without the original content bytes.
+   * The expected signer must be supplied from an independently trusted source.
+   */
+  static verifyCommitment(
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2>;
+  /** Verify a legacy V1 commitment using independently trusted public keys. */
+  static verifyCommitment(
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    publicKeys: MajikSignerPublicKeys,
+    now?: Date,
+  ): RevisionCommitmentResult;
+  static verifyCommitment(
+    signature: SignatureInput,
+    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    optionsOrNow: VerifyOptionsV2 | Date = {},
+  ): Promise<VerificationResultV2> | RevisionCommitmentResult {
+    const version = assertSupportedWireVersion(signature);
+    if (version === 2) {
+      if (!isExpectedSignerV2(signer)) {
+        throw new TypeError(
+          "V2 commitment verification requires an ExpectedSignerV2 key set",
+        );
+      }
+      return MajikSignature.v2.Signature.verifyCommitment(
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        signer,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow,
+      );
+    }
+    if (isExpectedSignerV2(signer)) {
+      throw new TypeError("V1 commitment verification requires MajikSignerPublicKeys");
+    }
+    return MajikSignature.v1.Signature.verifyCommitment(
+      signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+      signer,
+      optionsOrNow instanceof Date ? optionsOrNow : new Date(),
+    );
+  }
+
+  /**
+   * Verify a V2 signature against an independently trusted, algorithm-aware
+   * digest without possessing the original content bytes.
+   */
   static verifyDigest(
     expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
-    options: VerifyOptionsV2 = {},
-  ) {
-    return MajikSignature.v2.verifyDigest(
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }>;
+  /** Verify a legacy V1 record against a Base64 SHA-256 digest. */
+  static verifyDigest(
+    expectedContentHash: string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    publicKeys: MajikSignerPublicKeys,
+    options?: { expectedSessionContextHash?: string; now?: Date },
+  ): RevisionCommitmentResult;
+  static verifyDigest(
+    expectedContentHash:
+      | string
+      | import("./core/hash/index.js").MajikHash
+      | import("./core/hash/index.js").MajikHashJSON,
+    signature: SignatureInput,
+    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    options:
+      | VerifyOptionsV2
+      | { expectedSessionContextHash?: string; now?: Date } = {},
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }> | RevisionCommitmentResult {
+    const version = assertSupportedWireVersion(signature);
+    if (version === 2) {
+      if (typeof expectedContentHash === "string") {
+        throw new TypeError("V2 digest verification requires a MajikHash value");
+      }
+      if (!isExpectedSignerV2(signer)) {
+        throw new TypeError(
+          "V2 digest verification requires an ExpectedSignerV2 key set",
+        );
+      }
+      return MajikSignature.v2.Signature.verifyDigest(
+        expectedContentHash,
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        signer,
+        options as VerifyOptionsV2,
+      );
+    }
+    if (typeof expectedContentHash !== "string") {
+      throw new TypeError(
+        "V1 digest verification requires a Base64 SHA-256 digest string",
+      );
+    }
+    if (isExpectedSignerV2(signer)) {
+      throw new TypeError("V1 digest verification requires MajikSignerPublicKeys");
+    }
+    return MajikSignature.v1.Signature.verifyDigest(
       expectedContentHash,
-      signature,
-      expectedSigner,
-      options,
+      signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+      signer,
+      options as { expectedSessionContextHash?: string; now?: Date },
     );
   }
 
+  /** Verify content against a V2 record using the public keys carried by a MajikKey. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     key: MajikKey,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2>;
+  /** Verify content against a legacy V1 record using the public keys carried by a MajikKey. */
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    key: MajikKey,
+  ): VerificationResult;
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: SignatureInput,
+    key: MajikKey,
     options: VerifyOptionsV2 = {},
-  ): Promise<VerificationResultV2> {
-    return MajikSignature.v2.verifyWithKey(content, signature, key, options);
+  ): Promise<VerificationResultV2> | VerificationResult {
+    const version = assertSupportedWireVersion(signature);
+    return version === 2
+      ? MajikSignature.v2.Signature.verifyWithKey(
+          content,
+          signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+          key,
+          options,
+        )
+      : MajikSignature.v1.Signature.verifyWithKey(
+          content,
+          signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+          key,
+        );
   }
 
   static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
@@ -503,6 +624,62 @@ export class MajikSignature {
       signer,
       options as { now?: Date; streaming?: StreamingHashOptions },
     );
+  }
+
+  /**
+   * Return the declared protocol version for a parsed record or JSON record.
+   * This does not parse Base64 or CBOR inputs; use deserialize() or fromCBOR().
+   */
+  static getProtocolVersion(input: unknown): 1 | 2 {
+    return assertSupportedWireVersion(input);
+  }
+
+  /**
+   * Decode a canonical Base64-encoded JSON signature record and dispatch by
+   * its declared wire version. Structural validation is performed by the
+   * selected protocol parser; this does not verify the cryptographic signature.
+   */
+  static deserialize(
+    serialized: string,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    if (typeof serialized !== "string" || serialized.length === 0) {
+      throw new TypeError("Serialized signature must be a non-empty Base64 string");
+    }
+    const maximumEncodedLength = Math.ceil(
+      MAX_SIGNATURE_RECORD_JSON_BYTES / 3,
+    ) * 4;
+    if (serialized.length > maximumEncodedLength) {
+      throw new RangeError(
+        `Serialized signature exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
+      );
+    }
+
+    const bytes = base64ToBytes(serialized);
+    if (bytesToBase64(bytes) !== serialized) {
+      throw new TypeError("Serialized signature must use canonical Base64 encoding");
+    }
+    if (bytes.byteLength > MAX_SIGNATURE_RECORD_JSON_BYTES) {
+      throw new RangeError(
+        `Serialized signature exceeds the maximum supported size of ${MAX_SIGNATURE_RECORD_JSON_BYTES} bytes`,
+      );
+    }
+
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return MajikSignature.fromJSON(json);
+  }
+
+  /**
+   * Decode one CBOR signature record and dispatch by its declared wire version.
+   * The selected record parser performs the full V1 or V2 CBOR validation.
+   */
+  static fromCBOR(
+    input: Uint8Array | ArrayBuffer,
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+    const decoded = decodeCBOR(input);
+    const version = assertSupportedWireVersion(decoded);
+    return version === 2
+      ? MajikSignature.v2.Signature.fromCBOR(input)
+      : MajikSignature.v1.Signature.fromCBOR(input);
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */
