@@ -12,6 +12,20 @@ import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
 
+async function withTimezone<T>(timezone: string, action: () => Promise<T>): Promise<T> {
+  const previousTimezone = process.env.TZ;
+  try {
+    process.env.TZ = timezone;
+    return await action();
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
+}
+
 describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   let key: MajikKey;
   let secondKey: MajikKey;
@@ -70,35 +84,25 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     // The historical webapp fixture was canonicalized in the Manila browser
     // environment. fflate 0.8.4 writes ZIP DOS timestamps using local Date
     // getters, while CANONICAL_MTIME is a UTC instant. Reproduce the original
-    // signing timezone so this legacy fixture's exact historical ZIP bytes
-    // are generated in CI as well.
-    const previousTimezone = process.env.TZ;
-    let verification: Awaited<ReturnType<typeof MajikSignature.verifyFileDetached>>;
-    try {
-      process.env.TZ = "Asia/Manila";
+    // signing timezone for every legacy-canonicalization API exercised below.
+    const legacyCanonicalBytes = await withTimezone(
+      "Asia/Manila",
+      () => new OfficeHandler().strip(documentBytes),
+    );
+    expect(
+      MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).equals(activeContentHash),
+      JSON.stringify({
+        expected: activeContentHash.toJSON(),
+        actual: MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).toJSON(),
+        canonicalSize: legacyCanonicalBytes.length,
+        timezone: "Asia/Manila",
+      }, null, 2),
+    ).toBe(true);
 
-      const legacyCanonicalBytes = await new OfficeHandler().strip(documentBytes);
-      expect(
-        MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).equals(activeContentHash),
-        JSON.stringify({
-          expected: activeContentHash.toJSON(),
-          actual: MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).toJSON(),
-          canonicalSize: legacyCanonicalBytes.length,
-          timezone: process.env.TZ,
-        }, null, 2),
-      ).toBe(true);
-
-      verification = await MajikSignature.verifyFileDetached(
-        document,
-        sidecarBytes,
-      );
-    } finally {
-      if (previousTimezone === undefined) {
-        delete process.env.TZ;
-      } else {
-        process.env.TZ = previousTimezone;
-      }
-    }
+    const verification = await withTimezone(
+      "Asia/Manila",
+      () => MajikSignature.verifyFileDetached(document, sidecarBytes),
+    );
 
     expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
     expect(verification.valid).toBe(true);
@@ -165,9 +169,12 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       mimeType,
       envelope: legacyEnvelope.toJSON(),
     });
-    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
-      map,
-      [{ path, blob: document }],
+    const batchVerification = await withTimezone(
+      "Asia/Manila",
+      () => MajikSignature.verifyFilesFromMjksMap(
+        map,
+        [{ path, blob: document }],
+      ),
     );
     expect(batchVerification).toHaveLength(1);
     expect(batchVerification[0]?.status).toBe("verified");
@@ -268,10 +275,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     const orderSigners = expectedOrder.map((signerId) =>
       fixtureSigners.find((entry) => entry.signerId === signerId)!,
     );
-    const orderVerification = await MajikSignature.verifyDetachedOrder(
-      document,
-      envelope,
-      orderSigners,
+    const orderVerification = await withTimezone(
+      "Asia/Manila",
+      () => MajikSignature.verifyDetachedOrder(
+        document,
+        envelope,
+        orderSigners,
+      ),
     );
     expect(orderVerification.valid).toBe(true);
     expect(orderVerification.fileContentValid).toBe(true);
@@ -280,10 +290,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     // Longer chains require their historical source files, which this fixture
     // pair intentionally does not bundle.
     if (envelope.fileVersions.length === 1) {
-      const revisionVerification = await MajikSignature.verifyDetachedRevisions(
-        document,
-        [],
-        envelope,
+      const revisionVerification = await withTimezone(
+        "Asia/Manila",
+        () => MajikSignature.verifyDetachedRevisions(
+          document,
+          [],
+          envelope,
+        ),
       );
       expect(revisionVerification.allValid).toBe(true);
     }
