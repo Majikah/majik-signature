@@ -2101,3 +2101,9 @@ export class MajikSignatureRecordV2 {
     };
   }
 }
+
+
+/** Internal adapter for an already decoded CBOR record. */
+export function parseV2SignatureFromCBORValue(value: unknown): MajikSignatureRecordV2 {
+  return MajikSignatureRecordV2.fromJSON(signatureFromCborModel(value));
+}
