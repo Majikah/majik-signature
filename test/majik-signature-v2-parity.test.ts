@@ -67,10 +67,38 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     );
     const document = new Blob([documentBytes], { type: mimeType });
 
-    const verification = await MajikSignature.verifyFileDetached(
-      document,
-      sidecarBytes,
-    );
+    // The historical webapp fixture was canonicalized in the Manila browser
+    // environment. fflate 0.8.4 writes ZIP DOS timestamps using local Date
+    // getters, while CANONICAL_MTIME is a UTC instant. Reproduce the original
+    // signing timezone so this legacy fixture's exact historical ZIP bytes
+    // are generated in CI as well.
+    const previousTimezone = process.env.TZ;
+    let verification: Awaited<ReturnType<typeof MajikSignature.verifyFileDetached>>;
+    try {
+      process.env.TZ = "Asia/Manila";
+
+      const legacyCanonicalBytes = await new OfficeHandler().strip(documentBytes);
+      expect(
+        MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).equals(activeContentHash),
+        JSON.stringify({
+          expected: activeContentHash.toJSON(),
+          actual: MajikHash.digest(legacyCanonicalBytes, activeContentHash.alg).toJSON(),
+          canonicalSize: legacyCanonicalBytes.length,
+          timezone: process.env.TZ,
+        }, null, 2),
+      ).toBe(true);
+
+      verification = await MajikSignature.verifyFileDetached(
+        document,
+        sidecarBytes,
+      );
+    } finally {
+      if (previousTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previousTimezone;
+      }
+    }
 
     expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
     expect(verification.valid).toBe(true);
