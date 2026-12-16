@@ -122,7 +122,7 @@ function legacyZipTimezoneOffsets(): readonly number[] {
           continue;
         }
 
-        const match = /^GMT([+-])(\\d{2}):(\\d{2})$/.exec(name);
+        const match = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name);
         if (!match) continue;
 
         const minutes = Number(match[2]) * 60 + Number(match[3]);
