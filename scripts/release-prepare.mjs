@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const requested = process.argv[2];
-if (!requested || !/^\\d+\\.\\d+\\.\\d+$/.test(requested)) {
+if (!requested || !/^\d+\.\d+\.\d+$/.test(requested)) {
   console.error("Usage: npm run release:prepare -- <major.minor.patch>");
   process.exit(1);
 }
@@ -26,7 +26,7 @@ const previous = pkg.version;
 pkg.version = requested;
 lock.version = requested;
 if (lock.packages?.[""]) lock.packages[""].version = requested;
-await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\\n`);
-await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\\n`);
+await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
 console.log(`Prepared ${pkg.name} ${previous} -> ${requested}.`);
 console.log("No commit, tag, push, or publish action was performed.");
