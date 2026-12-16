@@ -89,19 +89,18 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
 
   it("retries the canonicalized ZIP representation for legacy detached ODT signatures", async () => {
     const mimeType = "application/vnd.oasis.opendocument.text";
-    const originalBytes = zipSync(
-      toZippable({
-        mimetype: strToU8(mimeType),
-        "content.xml": strToU8("<office:document-content/>"),
-        "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
-      }),
-      {
-        level: 0,
-        // Make the incoming ZIP metadata differ from the canonical ZIP
-        // representation rebuilt by the historical OfficeHandler.strip().
-        mtime: new Date("2000-01-01T00:00:00.000Z"),
-      },
-    );
+    const zippable = toZippable({
+      mimetype: strToU8(mimeType),
+      "content.xml": strToU8("<office:document-content/>"),
+      "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+    });
+    // toZippable() assigns an explicit timestamp to every entry, so override
+    // the entry itself; a top-level zipSync() mtime does not replace it.
+    zippable.mimetype = [
+      zippable.mimetype[0],
+      { mtime: new Date("2000-01-01T00:00:00.000Z") },
+    ];
+    const originalBytes = zipSync(zippable, { level: 0 });
     const document = new Blob([originalBytes], { type: mimeType });
     const canonicalBytes = await new OfficeHandler().strip(originalBytes);
     const rawHash = MajikHash.digest(originalBytes);
@@ -170,22 +169,21 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     const activeContentHash =
       fixtureEnvelope.fileVersions.at(-1)?.contentHash ??
       fixtureSignature.contentHash;
-    const canonicalBytes = await new OfficeHandler().strip(documentBytes);
     const rawMatches = activeContentHash.equals(
       MajikHash.digest(documentBytes, activeContentHash.alg),
     );
-    const canonicalMatches = activeContentHash.equals(
-      MajikHash.digest(canonicalBytes, activeContentHash.alg),
-    );
+    // This is a historical canonicalized-ZIP signature, not a raw-byte one.
+    // Do not independently assert that the current source-tree OfficeHandler
+    // reproduces the published legacy package's ZIP output here. The actual
+    // detached verifier below must exercise its compatibility fallback.
     expect(
-      rawMatches || canonicalMatches,
+      rawMatches,
       JSON.stringify({
         revisionAware: fixtureEnvelope.fileVersions.length > 0,
-        signatureDigest: activeContentHash.toJSON(),
+        activeContentHash: activeContentHash.toJSON(),
         rawDigest: MajikHash.digest(documentBytes, activeContentHash.alg).toJSON(),
-        canonicalDigest: MajikHash.digest(canonicalBytes, activeContentHash.alg).toJSON(),
       }, null, 2),
-    ).toBe(true);
+    ).toBe(false);
 
     const verification = await MajikSignature.verifyFileDetached(
       document,
