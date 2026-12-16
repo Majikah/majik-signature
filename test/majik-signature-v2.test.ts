@@ -95,6 +95,62 @@ describe("MajikSignature v2", () => {
     expect("signFileV2" in MajikSignature.v2).toBe(false);
   });
 
+  it("dispatches commitment, digest, and MajikKey verification by declared record version", async () => {
+    const content = new TextEncoder().encode("root facade commitment dispatch");
+    const modern = await MajikSignature.sign(content, key);
+    const legacy = await MajikSignature.v1.sign({ content, key });
+    const modernSigner = expectedSigner(key);
+    const legacyPublicKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
+
+    const modernCommitment = await MajikSignature.verifyCommitment(
+      modern,
+      modernSigner,
+    );
+    expect(modernCommitment.valid).toBe(true);
+
+    const legacyCommitment = MajikSignature.verifyCommitment(
+      legacy,
+      legacyPublicKeys,
+    );
+    expect(legacyCommitment.valid).toBe(true);
+    expect(legacyCommitment.commitmentOnly).toBe(true);
+
+    const modernDigest = await MajikSignature.verifyDigest(
+      modern.contentHash,
+      modern,
+      modernSigner,
+    );
+    expect(modernDigest.valid).toBe(true);
+    expect(modernDigest.commitmentOnly).toBe(true);
+
+    const legacyDigest = MajikSignature.verifyDigest(
+      legacy.contentHash,
+      legacy,
+      legacyPublicKeys,
+    );
+    expect(legacyDigest.valid).toBe(true);
+    expect(legacyDigest.commitmentOnly).toBe(true);
+
+    const modernWithKey = await MajikSignature.verifyWithKey(
+      content,
+      modern,
+      key,
+    );
+    expect(modernWithKey.valid).toBe(true);
+
+    const legacyWithKey = MajikSignature.verifyWithKey(
+      content,
+      legacy,
+      key,
+    );
+    expect(legacyWithKey.valid).toBe(true);
+
+    const unsupported = { ...modern.toJSON(), version: 3 };
+    expect(() =>
+      MajikSignature.verifyCommitment(unsupported as never, modernSigner),
+    ).toThrow(/unsupported signature schema version/i);
+  });
+
   it("rejects an unsupported declared schema instead of downgrading to v1", async () => {
     const content = new TextEncoder().encode("unknown schema dispatch");
     const signature = await MajikSignature.sign(content, key);
