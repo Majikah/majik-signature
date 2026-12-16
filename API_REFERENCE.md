@@ -486,6 +486,9 @@ The package-root `MajikSignature` facade is the recommended entry point for new 
 | `MajikSignature.signStream(source, key, options?)` | Sign a supported byte stream without buffering the complete source. |
 | `MajikSignature.verify(content, signature, expectedSigner, options?)` | Verify a v2 record against an application-supplied `ExpectedSignerV2`. |
 | `MajikSignature.verifyStream(source, signature, expectedSigner, options?)` | Verify streamed content against a v2 record and trusted signer key set. |
+| `MajikSignature.verifyCommitment(signature, trustedSigner, optionsOrNow?)` | Verify V1 or V2 signed commitments without original content bytes; dispatches by the record's declared schema version. |
+| `MajikSignature.verifyDigest(expectedHash, signature, trustedSigner, options?)` | Verify a V1 Base64 SHA-256 or V2 algorithm-aware digest commitment without original content bytes. |
+| `MajikSignature.verifyWithKey(content, signature, key, options?)` | Verify V1 or V2 content using public signing keys derived from a MajikKey. |
 | `MajikSignature.signFile(file, key, options?)` | Sign and embed a v2 envelope into a supported file format. |
 | `MajikSignature.signFileDetached(file, key, options?)` | Return a clean file and a detached v2 envelope / `.mjksig` representation. |
 | `MajikSignature.verifyFile(file, options?)` | Extract and verify the file's embedded envelope using the configured expected signers. |
@@ -504,7 +507,7 @@ The package-root `MajikSignature` facade is the recommended entry point for new 
 
 A `MajikKey` must be unlocked for signing. Verification does not require private-key material. For v2, pass the complete expected signer key set as `ExpectedSignerV2`; do not treat public keys copied from an untrusted envelope as a trust source.
 
-The root `verify()` and `verifyStream()` methods dispatch from the record's explicit schema version. Their v2 overloads accept `ExpectedSignerV2`; their legacy v1 overloads accept `MajikSignerPublicKeys`. The v1 overload of `verify()` retains its synchronous result, while v2 verification is asynchronous. Unsupported or missing versions are rejected, and a failed v2 verification is never retried as v1.
+The root `verify()`, `verifyStream()`, `verifyCommitment()`, `verifyDigest()`, and `verifyWithKey()` methods dispatch from the record's explicit schema version. V2 overloads use algorithm-aware `ExpectedSignerV2` trust inputs and are asynchronous; legacy V1 overloads use `MajikSignerPublicKeys` (or a `MajikKey` for `verifyWithKey()`) and preserve their synchronous results except for streamed verification. V1 `verifyDigest()` accepts a Base64 SHA-256 digest, while V2 accepts a `MajikHash` or its JSON representation. Unsupported or missing versions are rejected, and a failed V2 verification is never retried as V1.
 
 ### Signing order and archive-assisted revision verification
 
