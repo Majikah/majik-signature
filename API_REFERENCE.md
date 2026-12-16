@@ -6,7 +6,9 @@ Start with the [main README](./README.md) for the package overview, installation
 
 ## Protocol versions
 
-The package-root `MajikSignature` facade uses **V2 for new signing operations**. Verification dispatches from the signature's declared wire version; a failed V2 verification is never retried as V1. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point only when a workflow explicitly requires the legacy V1 protocol.
+The package-root `MajikSignature` facade uses **V2 for new signing operations**. Record-level verification and parsing dispatch from the record's explicit schema version; a failed V2 verification is never retried as V1. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `fromCompact()`, `verify()`, `verifyStream()`, `verifyCommitment()`, `verifyDigest()`, and `verifyWithKey()` accept supported V1/V2 record forms and dispatch by their declared version.
+
+This automatic dispatch is deliberately limited to record-oriented operations. New signing, file embedding/detachment, envelope and session workflows, and batch creation/verification on the root facade use V2. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when you explicitly need legacy V1 writes or V1-specific file workflows. Root methods do not silently retry a failed V2 operation as V1.
 
 The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registered signature algorithms and selectable hash algorithms. See [MIGRATION_V2.md](./MIGRATION_V2.md) for the compatibility model and migration steps.
 
