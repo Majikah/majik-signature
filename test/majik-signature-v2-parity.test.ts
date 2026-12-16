@@ -87,6 +87,66 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     ).toBe(true);
   });
 
+  it("retries the canonicalized ZIP representation for legacy detached ODT signatures", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const originalBytes = zipSync(
+      toZippable({
+        mimetype: strToU8(mimeType),
+        "content.xml": strToU8("<office:document-content/>"),
+        "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+      }),
+      {
+        level: 0,
+        // Make the incoming ZIP metadata differ from the canonical ZIP
+        // representation rebuilt by the historical OfficeHandler.strip().
+        mtime: new Date("2000-01-01T00:00:00.000Z"),
+      },
+    );
+    const document = new Blob([originalBytes], { type: mimeType });
+    const canonicalBytes = await new OfficeHandler().strip(originalBytes);
+    const rawHash = MajikHash.digest(originalBytes);
+    const canonicalHash = MajikHash.digest(canonicalBytes);
+    expect(canonicalHash.equals(rawHash)).toBe(false);
+
+    // Simulate an older TypeScript detached signature that committed to the
+    // canonical ZIP bytes produced by OfficeHandler.strip(), not the original
+    // ZIP package bytes.
+    const legacySignature = await MajikSignatureRecordV2.sign(
+      canonicalBytes,
+      key,
+      { contentType: mimeType },
+    );
+    const legacyEnvelope = MajikSignatureEnvelopeV2.empty().withSignature(
+      legacySignature,
+    );
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      legacyEnvelope.toMJKSIGBytes(),
+      { expectedSigners: [expectedSigner()] },
+    );
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+    expect(verification.results).toHaveLength(1);
+    expect(verification.results[0]?.valid).toBe(true);
+
+    const path = "legacy-canonical/test.odt";
+    const map = MajikSignature.Map.empty().withEntry({
+      path,
+      contentHash: legacySignature.contentHash.toJSON(),
+      size: originalBytes.byteLength,
+      mimeType,
+      envelope: legacyEnvelope.toJSON(),
+    });
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+      map,
+      [{ path, blob: document }],
+    );
+    expect(batchVerification).toHaveLength(1);
+    expect(batchVerification[0]?.status).toBe("verified");
+    expect(batchVerification[0]?.verification?.valid).toBe(true);
+  });
+
   it("verifies the TypeScript webapp ODT fixture against its active content commitment", async () => {
     const mimeType = "application/vnd.oasis.opendocument.text";
     const documentBytes = new Uint8Array(
