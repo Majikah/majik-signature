@@ -9,6 +9,8 @@
 import type { MajikKey } from "@majikah/majik-key";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
 import { decodeCBOR } from "./core/cbor/index.js";
+import { parseV1SignatureFromCBORValue } from "./protocol/v1/signature.js";
+import { parseV2SignatureFromCBORValue } from "./protocol/v2/signature.js";
 import { base64ToBytes, bytesToBase64 } from "./core/hash/index.js";
 import {
   exceedsUtf8ByteLimit,
@@ -678,8 +680,8 @@ export class MajikSignature {
     const decoded = decodeCBOR(input);
     const version = assertSupportedWireVersion(decoded);
     return version === 2
-      ? MajikSignature.v2.Signature.fromCBOR(input)
-      : MajikSignature.v1.Signature.fromCBOR(input);
+      ? parseV2SignatureFromCBORValue(decoded)
+      : parseV1SignatureFromCBORValue(decoded);
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */

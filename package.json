@@ -107,7 +107,6 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build",
-    "package": "npm run build && npm version patch && git push && git push --tags",
     "benchmark:serialization": "npx vite-node test/benchmark/serialization.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -121,7 +120,10 @@
     "test:cbor": "vitest run test/cbor.test.ts",
     "test:cbor:harden": "vitest run test/cbor-hardening.test.ts",
     "test:mjksig": "vitest run test/mjksig-detached.test.ts",
-    "lint": "node scripts/security-lint.mjs"
+    "lint": "node scripts/security-lint.mjs",
+    "release:prepare": "node scripts/release-prepare.mjs",
+    "test:package": "npm run build && node scripts/package-smoke.mjs",
+    "test:browser": "npm run build && node scripts/browser-smoke.mjs"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
@@ -137,7 +139,8 @@
     "@types/node": "^26.6.12",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vite": "^8.3.8"
   },
   "engines": {
     "node": ">=22.12.0"

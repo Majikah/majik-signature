@@ -6,7 +6,7 @@ The `mjksig` executable is the Node.js command-line interface for `@majikah/maji
 
 ## Compatibility and requirements
 
-- **Package version in this repository:** `2.2.0`.
+- **Current package version:** see [package.json](./package.json); the next release target is `2.3.0`.
 - **Runtime:** Node.js `>=22.12.0`.
 - **Default protocol:** V2 for signing, verification, and sealing.
 - **Legacy support:** use `--v1` when you intentionally need V1 writes or the V1-only verification path.
@@ -24,7 +24,7 @@ Use the package executable through npm's `npx`:
 
 ```bash
 npx --yes @majikah/majik-signature@latest --help
-npx --yes @majikah/majik-signature@latestsign ./contract.pdf --key ./alice.json
+npx --yes @majikah/majik-signature@latest sign ./contract.pdf --key ./alice.json
 npx --yes @majikah/majik-signature@latest verify ./contract.pdf
 ```
 

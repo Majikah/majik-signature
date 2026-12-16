@@ -2874,3 +2874,8 @@ Object.freeze(MajikSignatureRecordV1);
 
 // Freeze instance methods
 Object.freeze(MajikSignatureRecordV1.prototype);
+
+/** Internal adapter for an already decoded CBOR record. */
+export function parseV1SignatureFromCBORValue(value: unknown): MajikSignatureRecordV1 {
+  return MajikSignatureRecordV1.fromJSON(signatureFromCBOR(value));
+}
