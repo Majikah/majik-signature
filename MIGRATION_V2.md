@@ -19,6 +19,11 @@ const fileResult = await MajikSignature.verifyFile(signedFile.blob, {
 });
 ~~~
 
+The root facade uses two distinct behavior groups:
+
+- **Version-aware record operations:** `fromJSON`, `deserialize`, `fromCBOR`, `fromCompact`, `verify`, `verifyStream`, `verifyCommitment`, `verifyDigest`, and `verifyWithKey` inspect the declared record version and dispatch to the matching parser or verifier. Unsupported or missing versions are rejected; a failed V2 verification is never retried as V1.
+- **V2-default creation and workflow operations:** signing, streaming signing, file embedding/detachment, envelopes, sessions, timestamps, and batch workflows use V2. They do not become V1 operations merely because a legacy record is supplied elsewhere in an application.
+
 The root methods are `sign`, `signStream`, `verify`, `verifyStream`,
 `verifyCommitment`, `verifyDigest`, `verifyWithKey`, `fromJSON`,
 `deserialize`, `fromCBOR`, `fromCompact`, `getProtocolVersion`,
