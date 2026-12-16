@@ -9,6 +9,7 @@ export type * from "./protocol/envelope-handler.js";
 // ── Main class ────────────────────────────────────────────────────────────────
 /** Main high-level signing, verification, embedding, and batch API. */
 export { MajikSignature } from "./majik-signature.js";
+export type { SignatureInput } from "./majik-signature.js";
 
 // Explicit protocol namespaces and legacy class.
 export { MajikSignatureV1 } from "./protocol/v1/handler.js";
