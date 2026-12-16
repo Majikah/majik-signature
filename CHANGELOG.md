@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.2.1 - 2026-12-16
+
+- Preserve exact original Office/ODF bytes for new detached signatures when no Majik-owned metadata entry exists, while detached verification retains compatibility with older canonicalized-ZIP signatures. Embedded Office signing keeps its existing canonical ZIP representation.
+
 ## 2.2.0 - 2026-12-13
 
 - Complete V2-native parity for the stable V1 API families, including file-operation aliases, signer and issuer inspection, allowlist checks, envelope metadata, handler discovery, sealing, and chain-anchor helpers. The original V1 reader/writer and explicit `MajikSignature.v1` route remain available for legacy wire compatibility.

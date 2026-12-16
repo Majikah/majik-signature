@@ -77,6 +77,84 @@ import { serializeEmbeddedEnvelopeV2, parseEmbeddedEnvelopeV2 } from "../../core
 import { MajikSignatureValidationError } from "../../core/errors.js";
 import { bytesToBase64 } from "../../core/hash/index.js";
 
+async function stripDetachedBytes(
+  handler: FormatHandler,
+  bytes: Uint8Array,
+): Promise<Uint8Array> {
+  return handler.stripDetached
+    ? handler.stripDetached(bytes)
+    : handler.strip(bytes);
+}
+
+function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/**
+ * Determine whether a detached byte candidate matches the content commitment
+ * before deciding that verification is finished. fileContentValid alone is
+ * not sufficient for ordinary (non-revisioned) envelopes, where it defaults
+ * to true and per-signature hash mismatches are reported in results instead.
+ */
+function matchesDetachedContentHash(
+  bytes: Uint8Array,
+  envelope: MajikSignatureEnvelopeV2,
+): boolean {
+  const latestVersion = envelope.fileVersions.at(-1);
+  if (latestVersion) {
+    return MajikHash.digest(bytes, latestVersion.contentHash.alg).equals(
+      latestVersion.contentHash,
+    );
+  }
+
+  return (
+    envelope.signatures.length > 0 &&
+    envelope.signatures.every((signature) =>
+      MajikHash.digest(bytes, signature.contentHash.alg).equals(signature.contentHash),
+    )
+  );
+}
+
+/**
+ * Return detached byte representations in verification order. New signatures
+ * use the primary exact-byte representation; legacy representations are only
+ * attempted when the primary candidate does not verify.
+ */
+async function* detachedByteCandidates(
+  handler: FormatHandler,
+  bytes: Uint8Array,
+  envelope?: MajikSignatureEnvelopeV2,
+): AsyncGenerator<Uint8Array> {
+  const primary = await stripDetachedBytes(handler, bytes);
+  yield primary;
+
+  // Generate legacy ZIP representations lazily. A candidate is only passed
+  // to the cryptographic verifier when its digest matches the signed content
+  // commitment, avoiding repeated Ed25519/ML-DSA checks for unrelated offsets.
+  if (handler.stripDetachedLegacyCandidates) {
+    for await (const legacy of handler.stripDetachedLegacyCandidates(bytes)) {
+      if (equalBytes(primary, legacy)) continue;
+      if (envelope && !matchesDetachedContentHash(legacy, envelope)) continue;
+      yield legacy;
+    }
+    return;
+  }
+
+  if (handler.stripDetachedLegacy) {
+    const legacy = await handler.stripDetachedLegacy(bytes);
+    if (
+      !equalBytes(primary, legacy) &&
+      (!envelope || matchesDetachedContentHash(legacy, envelope))
+    ) {
+      yield legacy;
+    }
+  }
+}
+
 const REGISTRY = new FormatHandlerRegistry()
   .register(new PdfHandler())
   .register(new PngHandler())
@@ -280,21 +358,28 @@ function expectedSignerFromLegacyKeys(
   };
 }
 
-async function normalizeRevisionBytes(
+async function* normalizeRevisionByteCandidates(
   input: FileLike,
   options: { mimeType?: string; forceFallback?: boolean },
   isFinal: boolean,
-): Promise<Uint8Array | null> {
+  detached: boolean,
+): AsyncGenerator<Uint8Array> {
   try {
     const prepared = await prepare(input, options);
     const raw = await prepared.handler.extract(prepared.bytes);
     // V1 parity: validate and strip an accidentally embedded envelope before
-    // hashing detached revision bytes; the envelope is never part of content.
+    // hashing revision bytes; the envelope is never part of content.
     if (raw) parseEmbeddedEnvelopeV2(raw);
-    return await prepared.handler.strip(prepared.bytes);
+
+    if (detached) {
+      for await (const bytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+        yield bytes;
+      }
+    } else {
+      yield await prepared.handler.strip(prepared.bytes);
+    }
   } catch (error) {
     if (isFinal) throw error;
-    return null;
   }
 }
 
@@ -307,6 +392,7 @@ async function verifyRevisionSetV2(
   finalFile: FileLike,
   revisions: readonly FileLike[],
   options: VerifyFileRevisionsV2Options,
+  detached = false,
 ): Promise<RevisionSetVerificationV2> {
   if (!Array.isArray(revisions)) {
     throw new TypeError("revisions must be an array of historical file inputs");
@@ -365,154 +451,158 @@ async function verifyRevisionSetV2(
 
   const inputs = [...revisions, finalFile];
   for (let fileIndex = 0; fileIndex < inputs.length; fileIndex++) {
-    const bytes = await normalizeRevisionBytes(
+    for await (const bytes of normalizeRevisionByteCandidates(
       inputs[fileIndex],
       options,
       fileIndex === inputs.length - 1,
-    );
-    if (!bytes) continue;
-
-    const matchingVersions = new Set<number>();
-    for (const algorithm of algorithms) {
-      const digest = MajikHash.digest(bytes, algorithm).toJSON();
-      const matches = targetIndices.get(revisionDigestKey(digest.alg, digest.hash));
-      if (matches) for (const versionIndex of matches) matchingVersions.add(versionIndex);
-    }
-
-    for (const index of matchingVersions) {
-      if (resultsByVersion[index]) continue;
-      const entry = chain[index];
-      const contentHash = entry.contentHash.toJSON();
-      if (!versionChainIntegrity.valid) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "chain_broken",
-          reason: versionChainIntegrity.reason ?? "V2 revision chain integrity failed",
-          contentHash,
-        };
-        continue;
+      detached,
+    )) {
+      const matchingVersions = new Set<number>();
+      for (const algorithm of algorithms) {
+        const digest = MajikHash.digest(bytes, algorithm).toJSON();
+        const matches = targetIndices.get(revisionDigestKey(digest.alg, digest.hash));
+        if (matches) for (const versionIndex of matches) matchingVersions.add(versionIndex);
       }
+      if (matchingVersions.size === 0) continue;
 
-      const signature = envelope.signatures.find(
-        (candidate) =>
-          candidate.timestamp === entry.timestamp &&
-          (!entry.createdBy || candidate.signerId === entry.createdBy) &&
-          candidate.contentHash.equals(entry.contentHash),
-      );
-      if (!signature) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "unmatched",
-          reason: `No signature matches fileVersions[${index}].`,
-          contentHash,
-        };
-        continue;
-      }
+      for (const index of matchingVersions) {
+        if (resultsByVersion[index]) continue;
+        const entry = chain[index];
+        const contentHash = entry.contentHash.toJSON();
+        if (!versionChainIntegrity.valid) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "chain_broken",
+            reason: versionChainIntegrity.reason ?? "V2 revision chain integrity failed",
+            contentHash,
+          };
+          continue;
+        }
 
-      if (signature.payloadVersion === 2 && !signature.versionChainHash) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "chain_broken",
-          signerId: signature.signerId,
-          reason: "V2 revision signature is missing its signed versionChainHash",
-          contentHash,
-        };
-        continue;
-      }
-      if (signature.versionChainHash) {
-        const expectedChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(
-          chainJSON.slice(0, index + 1),
-          signature.versionChainHash.alg,
+        const signature = envelope.signatures.find(
+          (candidate) =>
+            candidate.timestamp === entry.timestamp &&
+            (!entry.createdBy || candidate.signerId === entry.createdBy) &&
+            candidate.contentHash.equals(entry.contentHash),
         );
-        if (!expectedChainHash.equals(signature.versionChainHash)) {
+        if (!signature) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "unmatched",
+            reason: `No signature matches fileVersions[${index}].`,
+            contentHash,
+          };
+          continue;
+        }
+
+        if (signature.payloadVersion === 2 && !signature.versionChainHash) {
           resultsByVersion[index] = {
             version: entry.version,
             status: "chain_broken",
             signerId: signature.signerId,
-            reason: "versionChainHash does not match this revision's chain state",
+            reason: "V2 revision signature is missing its signed versionChainHash",
             contentHash,
           };
           continue;
         }
-      }
-
-      let expectedSigner = expectedById.get(signature.signerId);
-      if (!expectedSigner && resolver) {
-        try {
-          const resolved = await resolver(signature.signerId);
-          if ("keys" in resolved) {
-            expectedSigner = resolved as ExpectedSignerV2;
-          } else {
-            const legacySigner = expectedSignerFromLegacyKeys(signature, resolved);
-            if (!legacySigner) {
-              resultsByVersion[index] = {
-                version: entry.version,
-                status: "signature_invalid",
-                signerId: signature.signerId,
-                reason:
-                  resolved.signerId !== signature.signerId
-                    ? "Resolved public keys identify a different signer"
-                    : "Legacy key resolver cannot represent one or more V2 signature algorithms; return ExpectedSignerV2 instead",
-                contentHash,
-              };
-              continue;
-            }
-            expectedSigner = legacySigner;
+        if (signature.versionChainHash) {
+          const expectedChainHash = MajikSignatureEnvelopeV2.hashFileVersionChain(
+            chainJSON.slice(0, index + 1),
+            signature.versionChainHash.alg,
+          );
+          if (!expectedChainHash.equals(signature.versionChainHash)) {
+            resultsByVersion[index] = {
+              version: entry.version,
+              status: "chain_broken",
+              signerId: signature.signerId,
+              reason: "versionChainHash does not match this revision's chain state",
+              contentHash,
+            };
+            continue;
           }
-        } catch (error) {
+        }
+
+        let expectedSigner = expectedById.get(signature.signerId);
+        if (!expectedSigner && resolver) {
+          try {
+            const resolved = await resolver(signature.signerId);
+            if ("keys" in resolved) {
+              expectedSigner = resolved as ExpectedSignerV2;
+            } else {
+              const legacySigner = expectedSignerFromLegacyKeys(signature, resolved);
+              if (!legacySigner) {
+                resultsByVersion[index] = {
+                  version: entry.version,
+                  status: "signature_invalid",
+                  signerId: signature.signerId,
+                  reason:
+                    resolved.signerId !== signature.signerId
+                      ? "Resolved public keys identify a different signer"
+                      : "Legacy key resolver cannot represent one or more V2 signature algorithms; return ExpectedSignerV2 instead",
+                  contentHash,
+                };
+                continue;
+              }
+              expectedSigner = legacySigner;
+            }
+          } catch (error) {
+            resultsByVersion[index] = {
+              version: entry.version,
+              status: "signature_invalid",
+              signerId: signature.signerId,
+              reason: error instanceof Error ? error.message : "Trusted key resolution failed",
+              contentHash,
+            };
+            continue;
+          }
+        }
+
+        const keySource: "caller" | "embedded" = expectedSigner ? "caller" : "embedded";
+        if (
+          !expectedSigner &&
+          options.expectedSigners !== undefined &&
+          !options.allowEmbeddedSigners
+        ) {
           resultsByVersion[index] = {
             version: entry.version,
             status: "signature_invalid",
             signerId: signature.signerId,
-            reason: error instanceof Error ? error.message : "Trusted key resolution failed",
+            reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
             contentHash,
           };
           continue;
         }
-      }
 
-      const keySource: "caller" | "embedded" = expectedSigner ? "caller" : "embedded";
-      if (
-        !expectedSigner &&
-        options.expectedSigners !== undefined &&
-        !options.allowEmbeddedSigners
-      ) {
+        const signer = expectedSigner ?? expectedSignerFromSignature(signature);
+        if (signer.signerId !== signature.signerId) {
+          resultsByVersion[index] = {
+            version: entry.version,
+            status: "signature_invalid",
+            signerId: signature.signerId,
+            reason: "Resolved public keys identify a different signer",
+            contentHash,
+          };
+          continue;
+        }
+
+        const verification = await MajikSignatureRecordV2.verify(
+          bytes,
+          signature,
+          signer,
+          verifyOptions,
+        );
         resultsByVersion[index] = {
           version: entry.version,
-          status: "signature_invalid",
+          status: verification.valid ? "verified" : "signature_invalid",
           signerId: signature.signerId,
-          reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
+          ...(verification.reason ? { reason: verification.reason } : {}),
           contentHash,
+          keySource,
         };
-        continue;
       }
-
-      const signer = expectedSigner ?? expectedSignerFromSignature(signature);
-      if (signer.signerId !== signature.signerId) {
-        resultsByVersion[index] = {
-          version: entry.version,
-          status: "signature_invalid",
-          signerId: signature.signerId,
-          reason: "Resolved public keys identify a different signer",
-          contentHash,
-        };
-        continue;
-      }
-
-      const verification = await MajikSignatureRecordV2.verify(
-        bytes,
-        signature,
-        signer,
-        verifyOptions,
-      );
-      resultsByVersion[index] = {
-        version: entry.version,
-        status: verification.valid ? "verified" : "signature_invalid",
-        signerId: signature.signerId,
-        ...(verification.reason ? { reason: verification.reason } : {}),
-        contentHash,
-        keySource,
-      };
+      // A representation that matches at least one recorded revision is the
+      // relevant candidate; do not normalize the same document again.
+      break;
     }
   }
 
@@ -944,7 +1034,7 @@ export class MajikSignatureEmbedV2 {
       );
     }
 
-    const originalBytes = await handler.strip(bytes);
+    const originalBytes = await stripDetachedBytes(handler, bytes);
     const algorithms = selectedIds(options.algorithms);
     const handlers = resolveSignatureAlgorithms(algorithms);
     const algorithmIds = handlers.map((entry) => entry.keyId);
@@ -1072,13 +1162,20 @@ export class MajikSignatureEmbedV2 {
     const raw = await prepared.handler.extract(prepared.bytes);
     if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
-    return verifySignatureOrderV2(
-      envelope,
-      originalBytes,
-      expectedOrder,
-      options as VerifySignatureOrderV2Options,
-    );
+    let primaryResult: SignatureOrderResultV2 | undefined;
+
+    for await (const originalBytes of detachedByteCandidates(prepared.handler, prepared.bytes, envelope)) {
+      const verification = await verifySignatureOrderV2(
+        envelope,
+        originalBytes,
+        expectedOrder,
+        options as VerifySignatureOrderV2Options,
+      );
+      if (matchesDetachedContentHash(originalBytes, envelope)) return verification;
+      primaryResult ??= verification;
+    }
+
+    return primaryResult!;
   }
 
   /** Verify every embedded V2 revision against retained historical file bytes. */
@@ -1107,7 +1204,7 @@ export class MajikSignatureEmbedV2 {
     options: VerifyFileRevisionsV2Options = {},
   ): Promise<RevisionSetVerificationV2> {
     const envelope = await resolveEnvelope(input);
-    return verifyRevisionSetV2(envelope, finalFile, revisions, options);
+    return verifyRevisionSetV2(envelope, finalFile, revisions, options, true);
   }
 
   /** V1-named alias for embedded V2 verification. */
@@ -1185,14 +1282,22 @@ export class MajikSignatureEmbedV2 {
     // hashing detached file bytes. The detached envelope remains the evidence.
     if (raw) parseEmbeddedEnvelopeV2(raw);
     const envelope = await resolveEnvelope(input);
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
-    return MajikSignatureEmbedV2.verifyDetachedBytes(
-      originalBytes,
-      envelope,
-      prepared.handler.name,
-      prepared.mimeType,
-      options,
-    );
+    let primaryResult: FileVerificationV2 | undefined;
+
+    for await (const candidate of detachedByteCandidates(prepared.handler, prepared.bytes, envelope)) {
+      const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
+        candidate,
+        envelope,
+        prepared.handler.name,
+        prepared.mimeType,
+        options,
+      );
+
+      if (matchesDetachedContentHash(candidate, envelope)) return verification;
+      primaryResult ??= verification;
+    }
+
+    return primaryResult!;
   }
 
   /** Verify detached file bytes against every envelope signature and applicable policy/integrity checks. */
@@ -1367,16 +1472,31 @@ export class MajikSignatureEmbedV2 {
   }
 
   /**
-   * Return the canonical unsigned bytes used by detached signing and batch-map
-   * verification. The selected format handler removes only the embedded V2
-   * envelope while preserving the original content bytes.
+   * Yield detached verification byte candidates in preference order. The
+   * legacy ZIP representation is generated only after the primary candidate
+   * has failed content verification; new signing never uses the legacy form.
    */
+  static async *getUnsignedFileByteCandidates(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): AsyncGenerator<{ bytes: Uint8Array; mimeType: string; handler: string }> {
+    const prepared = await prepare(file, options);
+    for await (const bytes of detachedByteCandidates(prepared.handler, prepared.bytes)) {
+      yield {
+        bytes,
+        mimeType: prepared.mimeType,
+        handler: prepared.handler.name,
+      };
+    }
+  }
+
+  /** Return only the primary detached byte representation used for new signing. */
   static async getUnsignedFileBytes(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<{ bytes: Uint8Array; mimeType: string; handler: string }> {
     const prepared = await prepare(file, options);
-    const bytes = await prepared.handler.strip(prepared.bytes);
+    const bytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     return {
       bytes,
       mimeType: prepared.mimeType,
@@ -1502,7 +1622,7 @@ export class MajikSignatureEmbedV2 {
         "fileVersions",
       );
     }
-    const originalBytes = await prepared.handler.strip(prepared.bytes);
+    const originalBytes = await stripDetachedBytes(prepared.handler, prepared.bytes);
     const verification = await MajikSignatureEmbedV2.verifyDetachedBytes(
       originalBytes,
       envelope,

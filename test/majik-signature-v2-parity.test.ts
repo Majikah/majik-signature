@@ -1,8 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { zipSync, strToU8 } from "fflate";
+import { toZippable } from "../src/core/embed/utils.js";
 import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
+import { OfficeHandler } from "../src/core/embed/handlers/office.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import type { ExpectedSignerV2 } from "../src/protocol/v2/types.js";
@@ -21,6 +26,252 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       KeyId.ML_DSA_87,
     ]);
   }
+
+  it("verifies detached ODT signatures over the exact original ZIP bytes", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const odtBytes = zipSync(
+      toZippable({
+        mimetype: strToU8(mimeType),
+        "content.xml": strToU8("<office:document-content/>"),
+        "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+      }),
+      { level: 0 },
+    );
+    const document = new Blob([odtBytes], { type: mimeType });
+    const signed = await MajikSignature.signFileDetached(document, key, {
+      contentType: mimeType,
+    });
+
+    expect(signed.signature.contentHash.equals(MajikHash.digest(odtBytes))).toBe(true);
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      signed.mjksig,
+      { expectedSigners: [expectedSigner()] },
+    );
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+  });
+
+  it("verifies the Rust LibreOffice ODT fixture against its original detached sidecar", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const documentBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/rust-detached/Signed_test%20sign.odt", import.meta.url),
+      ),
+    );
+    const sidecarBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/rust-detached/Signed_test%20sign.odt.mjksig", import.meta.url),
+      ),
+    );
+    const document = new Blob([documentBytes], { type: mimeType });
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      sidecarBytes,
+    );
+
+    expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+    expect(verification.results).toHaveLength(1);
+    expect(verification.results[0]?.valid).toBe(true);
+
+    const signature = verification.envelope?.signatures[0];
+    if (!signature) throw new Error("Rust fixture contains no signature record");
+    expect(
+      signature.contentHash.equals(
+        MajikHash.digest(documentBytes, signature.contentHash.alg),
+      ),
+    ).toBe(true);
+  });
+
+  it("retries the canonicalized ZIP representation for legacy detached ODT signatures", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const zippable = toZippable({
+      mimetype: strToU8(mimeType),
+      "content.xml": strToU8("<office:document-content/>"),
+      "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+    });
+    // toZippable() assigns an explicit timestamp to every entry, so override
+    // the entry itself; a top-level zipSync() mtime does not replace it.
+    zippable.mimetype = [
+      zippable.mimetype[0],
+      { mtime: new Date("2000-01-01T00:00:00.000Z") },
+    ];
+    const originalBytes = zipSync(zippable, { level: 0 });
+    const document = new Blob([originalBytes], { type: mimeType });
+    const canonicalBytes = await new OfficeHandler().strip(originalBytes);
+    const rawHash = MajikHash.digest(originalBytes);
+    const canonicalHash = MajikHash.digest(canonicalBytes);
+    expect(canonicalHash.equals(rawHash)).toBe(false);
+
+    // Simulate an older TypeScript detached signature that committed to the
+    // canonical ZIP bytes produced by OfficeHandler.strip(), not the original
+    // ZIP package bytes.
+    const legacySignature = await MajikSignatureRecordV2.sign(
+      canonicalBytes,
+      key,
+      { contentType: mimeType },
+    );
+    const legacyEnvelope = MajikSignatureEnvelopeV2.empty().withSignature(
+      legacySignature,
+    );
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      legacyEnvelope.toMJKSIGBytes(),
+      { expectedSigners: [expectedSigner()] },
+    );
+    expect(verification.valid).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+    expect(verification.results).toHaveLength(1);
+    expect(verification.results[0]?.valid).toBe(true);
+
+    const path = "legacy-canonical/test.odt";
+    const map = MajikSignature.Map.empty().withEntry({
+      path,
+      contentHash: legacySignature.contentHash.toJSON(),
+      size: originalBytes.byteLength,
+      mimeType,
+      envelope: legacyEnvelope.toJSON(),
+    });
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+      map,
+      [{ path, blob: document }],
+    );
+    expect(batchVerification).toHaveLength(1);
+    expect(batchVerification[0]?.status).toBe("verified");
+    expect(batchVerification[0]?.verification?.valid).toBe(true);
+  });
+
+  it("verifies the TypeScript webapp ODT fixture against its active content commitment", async () => {
+    const mimeType = "application/vnd.oasis.opendocument.text";
+    const documentBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/v2-detached/test%20sign.odt", import.meta.url),
+      ),
+    );
+    const sidecarBytes = new Uint8Array(
+      readFileSync(
+        new URL("./fixtures/v2-detached/test%20sign.odt.mjksig", import.meta.url),
+      ),
+    );
+    const document = new Blob([documentBytes], { type: mimeType });
+    const fixtureEnvelope = await MajikSignatureEnvelopeV2.fromMJKSIG(sidecarBytes);
+    const fixtureSignature = fixtureEnvelope.signatures[0];
+    if (!fixtureSignature) throw new Error("TypeScript fixture contains no signature record");
+
+    // A revision-aware envelope's first signature may refer to an older
+    // revision. The current file must be compared with the latest fileVersions
+    // commitment; ordinary envelopes use the signer's contentHash.
+    const activeContentHash =
+      fixtureEnvelope.fileVersions.at(-1)?.contentHash ??
+      fixtureSignature.contentHash;
+    const rawMatches = activeContentHash.equals(
+      MajikHash.digest(documentBytes, activeContentHash.alg),
+    );
+    expect(
+      rawMatches,
+      JSON.stringify({
+        revisionAware: fixtureEnvelope.fileVersions.length > 0,
+        activeContentHash: activeContentHash.toJSON(),
+        rawDigest: MajikHash.digest(documentBytes, activeContentHash.alg).toJSON(),
+      }, null, 2),
+    ).toBe(false);
+
+    // The historical webapp fixture was canonicalized using the signer's
+    // local timezone. Recreate the legacy ZIP representation independently
+    // of the CI machine's timezone and confirm that one candidate matches the
+    // signed commitment before exercising the real detached verifier.
+    let legacyCandidateMatches = false;
+    for await (const candidate of new OfficeHandler().stripDetachedLegacyCandidates(documentBytes)) {
+      if (MajikHash.digest(candidate, activeContentHash.alg).equals(activeContentHash)) {
+        legacyCandidateMatches = true;
+        break;
+      }
+    }
+    expect(
+      legacyCandidateMatches,
+      JSON.stringify({ activeContentHash: activeContentHash.toJSON() }, null, 2),
+    ).toBe(true);
+
+    const verification = await MajikSignature.verifyFileDetached(
+      document,
+      sidecarBytes,
+    );
+
+    expect(verification.handler).toBe("Office (DOCX/XLSX/PPTX/ODF)");
+    expect(
+      verification.valid,
+      JSON.stringify({
+        reason: verification.reason,
+        fileContentValid: verification.fileContentValid,
+        results: verification.results,
+        policyIntegrity: verification.policyIntegrity,
+        versionChainIntegrity: verification.versionChainIntegrity,
+        sealIntegrity: verification.sealIntegrity,
+      }, null, 2),
+    ).toBe(true);
+    expect(verification.fileContentValid).toBe(true);
+    expect(verification.results).toHaveLength(1);
+    expect(verification.results[0]?.valid).toBe(true);
+
+    const envelope = verification.envelope;
+    if (!envelope) throw new Error("Detached verification did not return its envelope");
+    const signature = envelope.signatures[0];
+    if (!signature) throw new Error("TypeScript fixture contains no signature record");
+
+    const path = "legacy/test sign.odt";
+    const map = MajikSignature.Map.empty().withEntry({
+      path,
+      contentHash: activeContentHash.toJSON(),
+      size: documentBytes.byteLength,
+      mimeType,
+      envelope: envelope.toJSON(),
+    });
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+      map,
+      [{ path, blob: document }],
+    );
+    expect(batchVerification).toHaveLength(1);
+    expect(batchVerification[0]?.status).toBe("verified");
+    expect(batchVerification[0]?.verification?.valid).toBe(true);
+
+    const fixtureSigners: ExpectedSignerV2[] = envelope.signatures.map((entry) => ({
+      signerId: entry.signerId,
+      keys: entry.keys.map((key) => ({
+        id: key.id,
+        publicKey: key.publicKey,
+      })),
+    }));
+    const expectedOrder = [...envelope.signatures]
+      .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
+      .map((entry) => entry.signerId);
+    const orderSigners = expectedOrder.map((signerId) =>
+      fixtureSigners.find((entry) => entry.signerId === signerId)!,
+    );
+    const orderVerification = await MajikSignature.verifyDetachedOrder(
+      document,
+      envelope,
+      orderSigners,
+    );
+    expect(orderVerification.valid).toBe(true);
+    expect(orderVerification.fileContentValid).toBe(true);
+
+    // A one-version chain can be fully checked with only the final file.
+    // Longer chains require their historical source files, which this fixture
+    // pair intentionally does not bundle.
+    if (envelope.fileVersions.length === 1) {
+      const revisionVerification = await MajikSignature.verifyDetachedRevisions(
+        document,
+        [],
+        envelope,
+      );
+      expect(revisionVerification.allValid).toBe(true);
+    }
+  });
 
   it("verifies historical signers as commitments through the ordinary embedded-file API", async () => {
     const first = await MajikSignature.signFile(

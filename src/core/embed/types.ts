@@ -54,6 +54,29 @@ export interface FormatHandler {
   strip(bytes: Uint8Array): Promise<Uint8Array>;
 
   /**
+   * Optional detached-signature byte preparation. Format handlers may preserve
+   * exact source bytes when no embedded metadata needs removal, while keeping
+   * the canonical strip() behavior used by embedded-signature workflows.
+   */
+  stripDetached?(bytes: Uint8Array): Promise<Uint8Array>;
+
+  /**
+   * Optional legacy detached-signature representation used only after raw-byte
+   * verification fails. This supports signatures created by older versions
+   * that canonicalized Office/ODF ZIP archives before hashing.
+   */
+  stripDetachedLegacy?(bytes: Uint8Array): Promise<Uint8Array>;
+
+  /**
+   * Optional sequence of legacy detached representations. Office ZIP
+   * canonicalization historically encoded a local-time DOS timestamp, so
+   * different signer timezones can produce different valid byte streams.
+   * Implementations should yield candidates lazily and without changing the
+   * process timezone.
+   */
+  stripDetachedLegacyCandidates?(bytes: Uint8Array): AsyncGenerator<Uint8Array>;
+
+  /**
    * Explain why a probable signature marker could not be parsed.
    *
    * @remarks

@@ -15,6 +15,15 @@ const docx = zipSync(
   { level: 0 },
 );
 
+const odt = zipSync(
+  toZippable({
+    mimetype: strToU8("application/vnd.oasis.opendocument.text"),
+    "content.xml": strToU8("<office:document-content/>"),
+    "META-INF/manifest.xml": strToU8("<manifest:manifest/>"),
+  }),
+  { level: 0 },
+);
+
 describe("OfficeHandler hardening", () => {
   it("still detects, signs, verifies canonically", async () => {
     expect(h.canHandle(docx)).toBe(true);
@@ -22,6 +31,15 @@ describe("OfficeHandler hardening", () => {
     expect(await h.extract(s)).toBe(J);
     const c = await assertCanonical(h, s, J);
     expect(c.ok).toBe(true);
+  });
+  it("preserves exact ODT bytes for detached signatures without Majik metadata", async () => {
+    expect(h.canHandle(odt)).toBe(true);
+    const stripped = await h.stripDetached(odt);
+    expect(stripped).toBe(odt);
+    expect(Array.from(stripped)).toEqual(Array.from(odt));
+
+    // Embedded signing keeps its canonical ZIP representation.
+    expect(await h.strip(odt)).not.toBe(odt);
   });
   it("plain zip is not claimed", () => {
     const z = zipSync({ "a.txt": strToU8("x") });
