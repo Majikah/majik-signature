@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 2.3.0 - 2026-12-16
+
+- Add version-aware root verification for V1 and V2 records, including commitment, digest, and MajikKey verification, plus root Base64 JSON and CBOR deserialization dispatch.
+- Expose the latest V2 signature record as `MajikSignature.Signature`, add `getProtocolVersion()`, and export the `SignatureInput` TypeScript union from the package root.
+- Clarify the boundary between version-aware record operations and V2-default signing, file, envelope, session, and batch workflows.
+- Add installed-tarball consumer checks and browser integration smoke testing to release CI; validate release tags against the package version.
+- Decode root-dispatched CBOR signature records once and pass the decoded model to the matching protocol adapter.
+
 ## 2.2.1 - 2026-12-16
 
 - Preserve exact original Office/ODF bytes for new detached signatures when no Majik-owned metadata entry exists, while detached verification retains compatibility with older canonicalized-ZIP signatures. Embedded Office signing keeps its existing canonical ZIP representation.
