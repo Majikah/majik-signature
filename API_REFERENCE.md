@@ -81,7 +81,7 @@ For V1, both signatures cover a **domain-separated canonical payload**:
 
 This V1 binding means a valid signature cannot be reused on different content, transferred to a different signer, replayed with a modified timestamp, or forged without both private keys. V2 uses its own versioned canonical-payload model.
 
-**Serialization compatibility note:** CBOR is used for encoding and transporting signature and envelope data; it does **not** replace or redefine the canonical payload used by the signing algorithms. The canonical signing payload remains domain-separated using `majik-signature-v1:` and the established canonical JSON representation. Container versions describe the serialization of the stored envelope, not a change to the underlying signing algorithms or signature schema. This separation allows the SDK to adopt CBOR while retaining verification compatibility with existing signatures.
+**V1 serialization compatibility note:** For legacy V1 records, CBOR is only the encoding used to transport the stored envelope; it does **not** replace or redefine the V1 canonical signing payload. Those records continue to use `majik-signature-v1:` and the established canonical JSON representation. V2 records use the distinct algorithm-agile `majik-signature-v2:` payload described in the current V2 protocol documentation. Container versions describe storage serialization, not the signature algorithm set or canonical-payload version.
 
 
 ### 3. Content-Agnostic Hashing
