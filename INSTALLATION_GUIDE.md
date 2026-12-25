@@ -174,8 +174,10 @@ The package exports four immutable combinations:
 | Maximum PQ | ML-DSA-87 + SLH-DSA-SHAKE-256s |
 
 Presets are not a limit. You can combine other supported IDs, up to 32 unique
-algorithm entries per signer record. Only 18 handlers are currently registered
-in this release. The explicit set is sorted into a canonical order by the SDK.
+algorithm entries per signer record. All 18 currently registered algorithms
+can be selected together when the supplied Majik Key contains every one of
+those private keypairs. Only 18 handlers are currently registered in this
+release. The explicit set is sorted into a canonical order by the SDK.
 No default algorithm is added when you pass your own list.
 
 ## 4. Sign and verify text or bytes
@@ -619,9 +621,16 @@ further signatures from being appended. It does not replace cryptographic
 verification of each signer's signature or prove real-world identity.
 
 ~~~ts
+import { writeFile } from "node:fs/promises";
+
 const sealed = await MajikSignature.sealFile(
   revisionTwo.blob,
   aliceKey.fingerprint,
+);
+
+await writeFile(
+  "./contract.sealed.pdf",
+  new Uint8Array(await sealed.blob.arrayBuffer()),
 );
 ~~~
 

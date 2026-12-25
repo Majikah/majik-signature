@@ -164,7 +164,7 @@ key-encapsulation purpose and are not signing algorithms.
 
 V2 accepts a non-empty, duplicate-free selected set of up to 32 algorithm
 entries per signer record. The value 32 is the parser/protocol bound, not the
-number currently implemented. This SDK currently registers 18. A V2 signature
+number currently implemented. This SDK currently registers 18. All 18 can be selected together in one signer profile only when the supplied Majik Key contains all 18 corresponding private keypairs. A V2 signature
 record binds its exact selected algorithm IDs and matching public keys into
 the signed payload. Each selected primitive signs that same payload, and every
 declared signature must verify. Removing or changing one algorithm entry is

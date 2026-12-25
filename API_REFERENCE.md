@@ -518,7 +518,7 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 18 signing algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+The registry in this release has 18 signing algorithms. You can combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
 
 | Majik Key ID | Algorithm | Standard / lineage | Status |
 | --- | --- | --- | --- |
@@ -552,11 +552,14 @@ import { MajikKey, KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 
 const mnemonic = await MajikKey.generateMnemonic();
-const extraAlgorithms = [KeyId.SLH_DSA_SHA2_128S, KeyId.FALCON_512] as const;
+const passphrase = process.env.MAJIK_KEY_PASSPHRASE;
+if (!passphrase) throw new Error("Set MAJIK_KEY_PASSPHRASE before running this example");
+
+const extraAlgorithms = [KeyId.SLH_DSA_SHA2_128S] as const;
 
 const key = await MajikKey.create(
   mnemonic,
-  process.env.MAJIK_KEY_PASSPHRASE!,
+  passphrase,
   "Application signing key",
   { keys: [...extraAlgorithms] },
 );

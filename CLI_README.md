@@ -171,7 +171,7 @@ mjksig sign ./document.pdf --key ./alice.json --algorithm pq:ml-dsa-87
 
 The supplied Majik Key must contain the private-key material needed for every selected signature algorithm. The first example explicitly selects the default hybrid profile; the second selects ML-DSA-87 only.
 
-The current SDK registers 18 usable signature algorithms. You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the V2 record limit of 32 entries. A Majik Key must contain every selected private key; new keys include Ed25519 and ML-DSA-87 by default, while additional algorithms must be included when the key is created/restored or added later through Majik Key.
+The current SDK registers 18 usable signature algorithms. You may combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the V2 record limit of 32 entries. A Majik Key must contain every selected private key; new keys include Ed25519 and ML-DSA-87 by default, while additional algorithms must be included when the key is created/restored or added later through Majik Key.
 
 | Majik Key ID | Algorithm | Standard / lineage | Status |
 | --- | --- | --- | --- |
