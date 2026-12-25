@@ -130,20 +130,70 @@ The migration helpers convert supported V1 records, envelopes, and containers in
 ## Cryptographic implementation and agility
 
 Majik Signature uses algorithm definitions and identifiers provided by Majik
-Key, and its own immutable handler registries for the signature and hash
-operations it implements. Only algorithms registered for signature purpose
-and backed by an installed handler can be used.
+Key, together with an immutable signature-handler registry in this SDK. Only
+algorithms registered for the signature purpose and backed by an installed
+handler can be selected. The current release registers the following 18
+signature algorithms:
 
-The default profile is Ed25519 + ML-DSA-87. Other registered algorithms may
-have different standardization, implementation, and maturity statuses.
-Experimental algorithms must be enabled deliberately by the application and
-must not be described as equivalent in assurance to the default stable profile
-without an independent assessment.
+| Majik Key ID | Algorithm | Standard / lineage | Status |
+| --- | --- | --- | --- |
+| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
+| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
+| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
+| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
+| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
+| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
 
-Algorithm agility is a migration mechanism, not a promise that every algorithm
-is equally mature, interoperable, performant, or suitable for every use case.
-Applications that require a fixed profile should enforce it using the V2
-policy and their own verification policy.
+Ed25519, ML-DSA, and SLH-DSA entries are marked stable in the current Majik Key
+registry. Falcon-512 and Falcon-1024 are experimental and use the padded NIST
+PQC Round 3 implementation; they are not FN-DSA / FIPS 206. FN-DSA identifiers
+remain reserved, and LMS remains unsupported. ML-KEM identifiers have the
+key-encapsulation purpose and are not signing algorithms.
+
+V2 accepts a non-empty, duplicate-free selected set of up to 32 algorithm
+entries per signer record. The value 32 is the parser/protocol bound, not the
+number currently implemented. This SDK currently registers 18. A V2 signature
+record binds its exact selected algorithm IDs and matching public keys into
+the signed payload. Each selected primitive signs that same payload, and every
+declared signature must verify. Removing or changing one algorithm entry is
+not a downgrade path: it changes the signed payload and invalidates the record.
+The library never adds a preferred algorithm to an explicit caller selection
+and never silently replaces an unavailable algorithm.
+
+**The selected set must also exist in the supplied Majik Key.** New Majik Key
+accounts include Ed25519 and ML-DSA-87 as core signing keys. Other signing
+algorithms are optional and must be present in the account's stored keypairs.
+Importing or restoring a key only makes available the keys that the restored
+account contains or that the caller explicitly derives during a mnemonic-based
+restore. A key must be unlocked to sign. Applications can check key presence
+with `hasKeys()` before starting an operation.
+
+The default profile is Ed25519 + ML-DSA-87. The SDK also exports Hybrid Light,
+PQ Hybrid Compact, and Maximum PQ presets, but presets are conveniences rather
+than an exhaustive list of allowed combinations. The exact algorithm set is
+cryptographically bound into each V2 record. Applications that require a
+fixed profile should check `requiredAlgorithms` during content verification
+and configure an appropriate V2 envelope algorithm policy for multi-signer
+files.
+
+Algorithm agility is not a promise that every algorithm has equal maturity,
+interoperability, performance, or suitability for every workload. In
+particular, SLH-DSA signature size and signing time vary by parameter set;
+Falcon remains experimental. Assess the chosen combination for the
+application's performance, compatibility, and assurance requirements before
+deploying it.
 
 ## Runtime and dependency limitations
 

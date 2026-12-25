@@ -2,7 +2,7 @@
 
 [![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
 
-![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature/2.0.1)](https://badge.socket.dev/npm/package/@majikah/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature/2.3.0)](https://badge.socket.dev/npm/package/@majikah/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
 [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
@@ -31,6 +31,84 @@ The package-root `MajikSignature` facade uses **V2 for new signing operations**.
 | **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V2 workflows. |
 | **Portable formats** | JSON, Base64, and CBOR representations; V2 `.mjksig` and `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
 
+
+### Supported signature algorithms
+
+V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
+
+The registry in this release has 18 signing algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+
+| Majik Key ID | Algorithm | Standard / lineage | Status |
+| --- | --- | --- | --- |
+| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
+| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
+| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
+| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
+| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
+| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+
+Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
+
+**Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
+
+The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
+
+~~~ts
+import { MajikKey, KeyId } from "@majikah/majik-key";
+import { MajikSignature } from "@majikah/majik-signature";
+
+const mnemonic = await MajikKey.generateMnemonic();
+const extraAlgorithms = [KeyId.SLH_DSA_SHA2_128S, KeyId.FALCON_512] as const;
+
+const key = await MajikKey.create(
+  mnemonic,
+  process.env.MAJIK_KEY_PASSPHRASE!,
+  "Application signing key",
+  { keys: [...extraAlgorithms] },
+);
+
+const algorithms = [
+  KeyId.ED25519,
+  KeyId.ML_DSA_87,
+  KeyId.SLH_DSA_SHA2_128S,
+] as const;
+
+if (!key.hasKeys(algorithms)) {
+  throw new Error("This Majik Key does not contain every selected signing key");
+}
+
+const signature = await MajikSignature.sign("The exact content", key, {
+  algorithms,
+});
+
+const trustedSigner = MajikSignature.expectedSignerFromKey(key, algorithms);
+const verification = await MajikSignature.verify(
+  "The exact content",
+  signature,
+  trustedSigner,
+  { requiredAlgorithms: algorithms },
+);
+
+if (!verification.valid) {
+  throw new Error(verification.reason ?? "Signature verification failed");
+}
+~~~
+
+`algorithms` selects signature primitives. `hashAlgorithm` is a separate option that selects the digest used for content and commitment hashes.
+
+
 Verification is public-key-only; it does not require a private key. For V2 verification, supply the expected signer's public-key set from a source your application trusts. Public keys embedded in an envelope are not, by themselves, proof of signer identity.
 
 ## Installation
@@ -54,7 +132,7 @@ import { MajikSignature } from "@majikah/majik-signature";
 
 // Create and unlock a signing key.
 // Store real recovery phrases and passphrases securely; do not hard-code them.
-const mnemonic = MajikKey.generateMnemonic();
+const mnemonic = await MajikKey.generateMnemonic();
 const key = await MajikKey.create(mnemonic, "<your-passphrase>", "Example key");
 
 const content = "This is the original content.";
@@ -122,7 +200,10 @@ The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy
 
 | Document | Covers |
 | --- | --- |
-| [API_REFERENCE.md](./API_REFERENCE.md) | V2 and legacy V1 APIs, workflow examples, streaming, serialization, formats, and error semantics. |
+| [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
+| [API_REFERENCE.md](./API_REFERENCE.md) | Complete V2 and legacy V1 API contracts, options, types, serialization, formats, and error semantics. |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
+| [AGENTS.md](./AGENTS.md) | Repository-specific instructions for coding agents and automated contributors. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
 | [MIGRATION_V2.md](./MIGRATION_V2.md) | Moving from the legacy V1 API to the V2-default facade. |
 | [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
@@ -166,7 +247,7 @@ Secure messaging platform using Majik Keys and Majik Signatures for identity-bou
 
 ## Contributing
 
-If you want to contribute or help extend support to more platforms or file formats, reach out via email. All contributions are welcome!
+Contributions are welcome. Start with [CONTRIBUTING.md](./CONTRIBUTING.md) for the development setup and pull-request process. Please report security vulnerabilities using the private process in [SECURITY.md](./SECURITY.md), not a public issue.
 
 ---
 

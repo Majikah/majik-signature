@@ -171,6 +171,38 @@ mjksig sign ./document.pdf --key ./alice.json --algorithm pq:ml-dsa-87
 
 The supplied Majik Key must contain the private-key material needed for every selected signature algorithm. The first example explicitly selects the default hybrid profile; the second selects ML-DSA-87 only.
 
+The current SDK registers 18 usable signature algorithms. You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the V2 record limit of 32 entries. A Majik Key must contain every selected private key; new keys include Ed25519 and ML-DSA-87 by default, while additional algorithms must be included when the key is created/restored or added later through Majik Key.
+
+| Majik Key ID | Algorithm | Standard / lineage | Status |
+| --- | --- | --- | --- |
+| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
+| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
+| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
+| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
+| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
+| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+
+Falcon is experimental and uses the padded Round 3 implementation; it is not FN-DSA / FIPS 206. Reserved or unsupported IDs (including FN-DSA and LMS) cannot be selected. ML-KEM is for key encapsulation, not signing. The CLI does not create a missing keypair or substitute another algorithm.
+
+Examples:
+
+~~~bash
+mjksig sign ./document.pdf --key ./alice.json --algorithm classic:ed25519 --algorithm pq:ml-dsa-87 --algorithm pq:slh-dsa-sha2-128s
+mjksig sign ./document.pdf --key ./alice.json --algorithm pq:ml-dsa-87 --algorithm pq:slh-dsa-shake-256s
+~~~
+
 The registered V2 hash IDs are:
 
 | ID | Digest |
@@ -317,7 +349,7 @@ mjksig verify <input> [options]
 | `--detached <path>` | Detached `.mjksig` envelope to verify against the input file. |
 | `--map <path>` | MJKSMAP manifest used to verify the input directory. |
 | `--order <signers>` | Comma-separated signer fingerprints in expected chronological order. |
-| `--strict` | Requires `--order`; the supplied sequence must match the full signer sequence. |
+| `--strict` | Requires `--order`; fails when any signer is outside the expected sequence. The verifier also checks chronological order. |
 | `--v2` | Explicitly select the default V2 verifier. |
 | `--v1` | Select the legacy V1-only verifier. |
 | `--json` | Print the structured verification result as JSON. |
@@ -347,6 +379,16 @@ mjksig verify ./project --map ./project/signatures.mjksmap --key ./alice.json
 ```
 
 The input must be a directory when `--map` is used. The CLI checks files against the manifest, including content hashes, and reports files that are missing, changed, relocated, or not represented by the map.
+
+### Signing-order verification
+
+Use `--order` with signer fingerprints in the order they are expected to have signed. With `--strict`, an extra signer not listed in the sequence makes verification fail:
+
+~~~bash
+mjksig verify ./contract.pdf --order FINGERPRINT_ALICE,FINGERPRINT_BOB --strict
+~~~
+
+The order check compares the signed timestamps unless TSA attestations are independently trusted by the application. A timestamp string written by a signer is not, by itself, a trusted clock. Use the SDK's `trustedTsaSigners` option when the TSA identity must be verified against a trusted key.
 
 ### Signing-order verification
 
