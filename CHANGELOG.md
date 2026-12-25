@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expand developer documentation for all currently registered V2 signature algorithms, key-availability requirements, stream and multi-signer workflows, CLI algorithm selection, contributor guidance, and coding-agent instructions.
+
 ## 2.3.0 - 2026-12-16
 
 - Add version-aware root verification for V1 and V2 records, including commitment, digest, and MajikKey verification, plus root Base64 JSON and CBOR deserialization dispatch.

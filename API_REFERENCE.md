@@ -2,7 +2,7 @@
 
 This document contains the detailed TypeScript SDK reference: protocol behavior, workflow examples, method summaries, serialization, file formats, errors, and security guidance.
 
-Start with the [main README](./README.md) for the package overview, installation, current V2 quick start, and CLI entry point. The standalone [CLI guide](./CLI_README.md) documents command syntax and automation.
+Start with the [main README](./README.md) for the package overview, supported algorithms, and quick start. Use the [developer installation guide](./INSTALLATION_GUIDE.md) for copy-ready application examples and the [CLI guide](./CLI_README.md) for command syntax and automation.
 
 ## Protocol versions
 
@@ -17,6 +17,7 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [V1 security architecture and compatibility](#v1-security-architecture-and-compatibility)
 - [Legacy V1 workflow examples](#legacy-v1-workflow-examples)
 - [Current V2 API reference](#current-v2-api-reference)
+- [V2 signature algorithm selection](#v2-signature-algorithm-selection)
 - [Legacy V1 API reference](#legacy-v1-api-reference)
 - [Supported file formats](#supported-file-formats)
 - [Signature and envelope structure](#signature--envelope-structure)
@@ -511,6 +512,87 @@ The package-root `MajikSignature` facade is the recommended entry point for new 
 | `MajikSignature.verifySessionFile(file, envelope, options)` | Verify session context, signer keys, policy, revision-chain, seal, and configured TSA requirements. |
 
 A `MajikKey` must be unlocked for signing. Verification does not require private-key material. For v2, pass the complete expected signer key set as `ExpectedSignerV2`; do not treat public keys copied from an untrusted envelope as a trust source.
+
+
+### V2 signature algorithm selection
+
+V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
+
+The registry in this release has 18 signing algorithms. You can combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+
+| Majik Key ID | Algorithm | Standard / lineage | Status |
+| --- | --- | --- | --- |
+| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
+| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
+| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
+| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
+| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
+| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
+| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
+| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+
+Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
+
+**Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
+
+The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
+
+~~~ts
+import { MajikKey, KeyId } from "@majikah/majik-key";
+import { MajikSignature } from "@majikah/majik-signature";
+
+const mnemonic = await MajikKey.generateMnemonic();
+const passphrase = process.env.MAJIK_KEY_PASSPHRASE;
+if (!passphrase) throw new Error("Set MAJIK_KEY_PASSPHRASE before running this example");
+
+const extraAlgorithms = [KeyId.SLH_DSA_SHA2_128S] as const;
+
+const key = await MajikKey.create(
+  mnemonic,
+  passphrase,
+  "Application signing key",
+  { keys: [...extraAlgorithms] },
+);
+
+const algorithms = [
+  KeyId.ED25519,
+  KeyId.ML_DSA_87,
+  KeyId.SLH_DSA_SHA2_128S,
+] as const;
+
+if (!key.hasKeys(algorithms)) {
+  throw new Error("This Majik Key does not contain every selected signing key");
+}
+
+const signature = await MajikSignature.sign("The exact content", key, {
+  algorithms,
+});
+
+const trustedSigner = MajikSignature.expectedSignerFromKey(key, algorithms);
+const verification = await MajikSignature.verify(
+  "The exact content",
+  signature,
+  trustedSigner,
+  { requiredAlgorithms: algorithms },
+);
+
+if (!verification.valid) {
+  throw new Error(verification.reason ?? "Signature verification failed");
+}
+~~~
+
+`algorithms` selects signature primitives. `hashAlgorithm` is a separate option that selects the digest used for content and commitment hashes.
+
 
 The root `Signature` property always refers to the latest `MajikSignatureRecordV2` model. Use `MajikSignature.v1.Signature` or `MajikSignature.v2.Signature` when an integration needs an explicitly versioned record class. The root `fromJSON()`, `deserialize()`, and `fromCBOR()` methods return the matching V1 or V2 record class based on its declared schema version. `getProtocolVersion()` accepts an already parsed record or JSON record, not Base64 or CBOR bytes.
 
