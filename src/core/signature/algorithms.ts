@@ -84,6 +84,9 @@ export function buildRFC10073MessageRepresentative(
   if (!(message instanceof Uint8Array)) throw new TypeError("message must be a Uint8Array");
   if (!(applicationContext instanceof Uint8Array)) throw new TypeError("applicationContext must be a Uint8Array");
   if (applicationContext.byteLength > 255) throw new RangeError("RFC 10073 application context must not exceed 255 bytes");
+  if (!Object.hasOwn(RFC10073_LABELS, keyId)) {
+    throw new TypeError("Unsupported RFC 10073 composite key identifier: " + keyId);
+  }
   const label = RFC10073_LABELS[keyId];
   if (!label) throw new TypeError("Unsupported RFC 10073 composite key identifier: " + keyId);
   const prehash = sha512(message);

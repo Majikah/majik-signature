@@ -61,6 +61,18 @@ The registry in this release has 18 standalone signing algorithms. You can combi
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
+### RFC 10073 algorithm-level composite signatures
+
+These are single cryptographic algorithms backed by dedicated composite key IDs in Majik Key 1.5.0. They are not the same as selecting two standalone algorithms in a V2 multi-signature profile.
+
+| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |
+| --- | --- | --- | ---: | ---: |
+| `pq:composite-ml-dsa-44-ed25519` | ML-DSA-44 + Ed25519 | `1.3.6.1.5.5.7.6.39` | 1,344 bytes | 2,484 bytes |
+| `pq:composite-ml-dsa-65-ecdsa-p256` | ML-DSA-65 + ECDSA P-256 | `1.3.6.1.5.5.7.6.45` | 2,017 bytes | 3,317–3,381 bytes |
+| `pq:composite-ml-dsa-65-ed25519` | ML-DSA-65 + Ed25519 | `1.3.6.1.5.5.7.6.48` | 1,984 bytes | 3,373 bytes |
+
+The handlers implement RFC 10073 application contexts (0–255 bytes). See the [composite-handler guide](./docs/composite-ml-dsa-65-ed25519.md) for message-representative construction, PAdES integration, and independent reference-vector coverage.
+
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
 The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
