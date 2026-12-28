@@ -130,22 +130,22 @@
     "test:browser": "npm run build && node scripts/browser-smoke.mjs"
   },
   "dependencies": {
-    "@majikah/majik-key": "^1.4.0",
-    "@noble/hashes": "^2.5.0",
+    "@majikah/majik-key": "^1.5.0",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
     "@noble/post-quantum": "^0.8.0",
     "@stablelib/ed25519": "^2.1.2",
     "@stablelib/sha256": "^2.0.3",
-    "cbor-x": "^1.6.9",
+    "cbor-x": "^1.6.12",
     "commander": "^15.1.0",
-    "fflate": "^0.8.4",
-    "@noble/curves": "^2.5.0"
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.12.0"
