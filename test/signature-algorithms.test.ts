@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
-import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as ed25519 from "@stablelib/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { p256 } from "@noble/curves/nist.js";
@@ -16,6 +16,8 @@ import {
   signatureAlgorithmIds,
 } from "../src/core/signature/index.js";
 
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
+  "pq:composite-ml-dsa-44-ed25519" as keyof typeof KEY_ALGORITHMS;
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
   "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
 const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
@@ -151,6 +153,69 @@ describe("Majik Signature algorithm registry", () => {
     ).toThrow(/duplicate/i);
   });
 
+  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_44_ED25519_KEY_ID])(
+    "signs and verifies the RFC 10073 ML-DSA-44 + Ed25519 composite",
+    async () => {
+      const mlSeed = new Uint8Array(32).fill(0x44);
+      const edSeed = new Uint8Array(32).fill(0x39);
+      const ml = ml_dsa44.keygen(mlSeed);
+      const ed = ed25519.generateKeyPairFromSeed(edSeed);
+      const privateKey = new Uint8Array(64);
+      privateKey.set(mlSeed, 0);
+      privateKey.set(edSeed, 32);
+      const publicKey = new Uint8Array(1344);
+      publicKey.set(ml.publicKey, 0);
+      publicKey.set(ed.publicKey, 1312);
+      const handler = getSignatureAlgorithm(COMPOSITE_ML_DSA_44_ED25519_KEY_ID)!;
+      const message = new TextEncoder().encode("RFC 10073 ML-DSA-44 Ed25519 composite round trip");
+      const prefix = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
+      const label = new TextEncoder().encode("COMPSIG-MLDSA44-Ed25519-SHA512");
+      const prehash = sha512(message);
+      const representative = new Uint8Array(prefix.length + label.length + 1 + prehash.length);
+      let offset = 0;
+      representative.set(prefix, offset); offset += prefix.length;
+      representative.set(label, offset); offset += label.length;
+      representative[offset] = 0; offset += 1;
+      representative.set(prehash, offset);
+
+      try {
+        expect(handler.sizes).toEqual({ publicKey: 1344, privateKey: 64, signature: 2484 });
+        const signature = await handler.sign({ message, privateKey });
+        expect(signature).toHaveLength(2484);
+        expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+        expect(ml_dsa44.verify(
+          signature.subarray(0, 2420),
+          representative,
+          publicKey.subarray(0, 1312),
+          { context: label },
+        )).toBe(true);
+        expect(ed25519.verify(
+          publicKey.subarray(1312, 1344),
+          representative,
+          signature.subarray(2420, 2484),
+        )).toBe(true);
+
+        const badMl = Uint8Array.from(signature);
+        badMl[0] ^= 0x01;
+        expect(await handler.verify({ message, signature: badMl, publicKey })).toBe(false);
+        const badEd = Uint8Array.from(signature);
+        badEd[2483] ^= 0x01;
+        expect(await handler.verify({ message, signature: badEd, publicKey })).toBe(false);
+        expect(await handler.verify({
+          message: new TextEncoder().encode("changed ML-DSA-44 composite message"),
+          signature,
+          publicKey,
+        })).toBe(false);
+      } finally {
+        privateKey.fill(0);
+        ml.secretKey.fill(0);
+        ed.secretKey.fill(0);
+        representative.fill(0);
+        prehash.fill(0);
+        ed.publicKey.fill(0);
+      }
+    },
+  );
   it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID])(
     "signs and verifies the RFC 10073 composite, requiring both component signatures",
     async () => {
