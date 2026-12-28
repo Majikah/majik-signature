@@ -17,11 +17,11 @@ import {
 } from "../src/core/signature/index.js";
 
 const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-44-ed25519" as keyof typeof KEY_ALGORITHMS;
+  "pq:composite-ml-dsa-44-ed25519" as unknown as keyof typeof KEY_ALGORITHMS;
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
+  "pq:composite-ml-dsa-65-ed25519" as unknown as keyof typeof KEY_ALGORITHMS;
 const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
-  "pq:composite-ml-dsa-65-ecdsa-p256" as keyof typeof KEY_ALGORITHMS;
+  "pq:composite-ml-dsa-65-ecdsa-p256" as unknown as keyof typeof KEY_ALGORITHMS;
 
 const P256_ORDER =
   BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
