@@ -4,9 +4,6 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as ed25519 from "@stablelib/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { KeyId, KEY_ALGORITHMS } from "@majikah/majik-key";
-
-const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   getSignatureAlgorithm,
@@ -17,6 +14,9 @@ import {
   resolveSignatureAlgorithms,
   signatureAlgorithmIds,
 } from "../src/core/signature/index.js";
+
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
+  "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
 
 describe("Majik Signature algorithm registry", () => {
   it("defaults to Ed25519 plus ML-DSA-87", () => {
