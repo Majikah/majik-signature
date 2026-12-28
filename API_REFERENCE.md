@@ -18,6 +18,7 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [Legacy V1 workflow examples](#legacy-v1-workflow-examples)
 - [Current V2 API reference](#current-v2-api-reference)
 - [V2 signature algorithm selection](#v2-signature-algorithm-selection)
+- [RFC 10073 composite handlers and key adapter](#rfc-10073-composite-handlers-and-key-adapter)
 - [Legacy V1 API reference](#legacy-v1-api-reference)
 - [Supported file formats](#supported-file-formats)
 - [Signature and envelope structure](#signature--envelope-structure)
@@ -25,6 +26,38 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [Error handling](#error-handling)
 - [Security considerations](#security-considerations)
 
+## RFC 10073 composite handlers and key adapter
+
+Majik Signature registers three algorithm-level composite handlers when used with `@majikah/majik-key@^1.5.0`: ML-DSA-44 + Ed25519 (OID `1.3.6.1.5.5.7.6.39`), ML-DSA-65 + ECDSA P-256 (OID `1.3.6.1.5.5.7.6.45`), and ML-DSA-65 + Ed25519 (OID `1.3.6.1.5.5.7.6.48`). A composite key ID represents one composite keypair and one signature value; it is not the same as selecting two standalone key IDs.
+
+Each composite handler implements RFC 10073 message construction. `buildRFC10073MessageRepresentative(message, keyId, applicationContext?)` returns `Prefix || Label || len(ctx) || ctx || SHA-512(message)`. The optional application context is 0–255 bytes and is separate from the ML-DSA FIPS 204 context, which is the fixed composite label. `SignatureHandler.sign()` and `.verify()` accept an optional `context` property only when the handler advertises `applicationContext` support.
+
+### Account-scoped Majik Key access
+
+`MajikKeySignatureAdapter` implements the key-custody boundary expected by standards adapters such as MajikPAdES. It exposes `reference()`, `getPublicKey()`, and `withPrivateKey()`. References are bound to the account fingerprint and KeyId; every `withPrivateKey()` call uses a detached temporary byte array and wipes it in `finally`. The adapter also provides a direct `sign(keyId, message, context?)` convenience method.
+
+```ts
+import { KeyId } from "@majikah/majik-key";
+import { MajikKeySignatureAdapter, getSignatureAlgorithm } from "@majikah/majik-signature";
+
+const keys = new MajikKeySignatureAdapter(account);
+const keyReference = keys.reference(KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256);
+const publicKey = await keys.getPublicKey(keyReference);
+const signature = await keys.sign(
+  KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256,
+  cmsSignedAttributesDer,
+);
+const handler = getSignatureAlgorithm(KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256);
+if (!handler || !await handler.verify({
+  message: cmsSignedAttributesDer,
+  signature,
+  publicKey,
+})) throw new Error("Composite signature verification failed");
+```
+
+MajikPAdES can pass this adapter directly as its `KeyProvider` when constructing its existing Majik Signature provider adapter. That removes the need for MajikPAdES to maintain a second account-to-key custody implementation. Majik Signature does not own CMS `AlgorithmIdentifier`/`SubjectPublicKeyInfo` encoding, certificate binding, PAdES profile rules, PDF byte ranges, or ETSI algorithm eligibility; those remain MajikPAdES responsibilities.
+
+See [the RFC 10073 composite handler guide](./docs/composite-ml-dsa-65-ed25519.md) for key/signature layouts, PAdES use, and independent vectors.
 ## V1 security architecture and compatibility
 
 ```mermaid

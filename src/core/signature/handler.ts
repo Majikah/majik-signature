@@ -32,6 +32,8 @@ export interface SignatureHandlerSizes {
 export interface SignatureSignInput {
   readonly message: Uint8Array;
   readonly privateKey: Uint8Array;
+  /** RFC 10073 application context (composite handlers only). */
+  readonly context?: Uint8Array;
 }
 
 /** Public verification inputs for one algorithm. */
@@ -39,6 +41,8 @@ export interface SignatureVerifyInput {
   readonly message: Uint8Array;
   readonly signature: Uint8Array;
   readonly publicKey: Uint8Array;
+  /** RFC 10073 application context (composite handlers only). */
+  readonly context?: Uint8Array;
 }
 
 /** A primitive may be synchronous (Noble) or asynchronous (WebCrypto/WASM). */
@@ -61,6 +65,8 @@ export interface SignatureHandler {
   readonly status: KeyStatus;
   /** Registered byte-size constraints for this primitive. */
   readonly sizes: SignatureHandlerSizes;
+  /** Maximum RFC 10073 application-context length; absent for ordinary handlers. */
+  readonly applicationContext?: { readonly maxLength: number };
 
   /** Sign canonical message bytes using this algorithm's private key. */
   sign(input: SignatureSignInput): MaybePromise<Uint8Array>;
@@ -74,6 +80,8 @@ export interface MajikSignatureHandlerOptions {
   readonly keyId: KeyId;
   readonly name: string;
   readonly sizes: SignatureHandlerSizes;
+  /** Advertise RFC 10073 application-context support when implemented. */
+  readonly applicationContext?: { readonly maxLength: number };
   readonly sign: (
     input: SignatureSignInput,
   ) => MaybePromise<Uint8Array>;
@@ -126,6 +134,7 @@ export class MajikSignatureHandler implements SignatureHandler {
   readonly standard: string;
   readonly status: KeyStatus;
   readonly sizes: SignatureHandlerSizes;
+  readonly applicationContext?: { readonly maxLength: number };
 
   readonly #sign: MajikSignatureHandlerOptions["sign"];
   readonly #verify: MajikSignatureHandlerOptions["verify"];
@@ -173,9 +182,30 @@ export class MajikSignatureHandler implements SignatureHandler {
     this.standard = definition.standard;
     this.status = definition.status;
     this.sizes = Object.freeze({ ...options.sizes });
+    if (options.applicationContext !== undefined) {
+      const maxLength = options.applicationContext.maxLength;
+      if (!Number.isInteger(maxLength) || maxLength < 1 || maxLength > 255) {
+        throw new TypeError("applicationContext.maxLength must be an integer from 1 to 255");
+      }
+      this.applicationContext = Object.freeze({ maxLength });
+    }
     this.#sign = options.sign;
     this.#verify = options.verify;
     Object.freeze(this);
+  }
+
+  #copyApplicationContext(context: Uint8Array | undefined): Uint8Array | undefined {
+    if (context === undefined) return undefined;
+    if (!this.applicationContext) {
+      throw new TypeError("This signature algorithm does not support an application context");
+    }
+    assertBytes(context, "context");
+    if (context.byteLength > this.applicationContext.maxLength) {
+      throw new TypeError(
+        `context must be at most ${this.applicationContext.maxLength} bytes; received ${context.byteLength} bytes`,
+      );
+    }
+    return Uint8Array.from(context);
   }
 
   /**
@@ -191,11 +221,14 @@ export class MajikSignatureHandler implements SignatureHandler {
     assertByteLength(input.privateKey, this.sizes.privateKey, "privateKey");
 
     // Snapshot untrusted caller-owned buffers before crossing an async boundary.
-    // The private copy is best-effort zeroized after the primitive completes.
+    // The application context is copied and wiped after the primitive completes.
+    const context = this.#copyApplicationContext(input.context);
     const message = Uint8Array.from(input.message);
     const privateKey = Uint8Array.from(input.privateKey);
     try {
-      const signature = await this.#sign({ message, privateKey });
+      const signature = await this.#sign(
+        context === undefined ? { message, privateKey } : { message, privateKey, context },
+      );
       assertBytes(signature, "signature");
       assertByteLength(signature, this.sizes.signature, "signature");
       if (signature.byteLength === 0) {
@@ -204,6 +237,7 @@ export class MajikSignatureHandler implements SignatureHandler {
       return Uint8Array.from(signature);
     } finally {
       privateKey.fill(0);
+      context?.fill(0);
     }
   }
 
@@ -221,12 +255,18 @@ export class MajikSignatureHandler implements SignatureHandler {
     assertByteLength(input.publicKey, this.sizes.publicKey, "publicKey");
     assertByteLength(input.signature, this.sizes.signature, "signature");
     // Defend against caller mutation while an async primitive is running.
-    return Boolean(
-      await this.#verify({
-        message: Uint8Array.from(input.message),
-        signature: Uint8Array.from(input.signature),
-        publicKey: Uint8Array.from(input.publicKey),
-      }),
-    );
+    const context = this.#copyApplicationContext(input.context);
+    try {
+      return Boolean(
+        await this.#verify({
+          message: Uint8Array.from(input.message),
+          signature: Uint8Array.from(input.signature),
+          publicKey: Uint8Array.from(input.publicKey),
+          ...(context === undefined ? {} : { context }),
+        }),
+      );
+    } finally {
+      context?.fill(0);
+    }
   }
 }

@@ -4,7 +4,7 @@ import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as ed25519 from "@stablelib/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { p256 } from "@noble/curves/nist.js";
-import { KeyId, KEY_ALGORITHMS } from "@majikah/majik-key";
+import { KeyId } from "@majikah/majik-key";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   getSignatureAlgorithm,
@@ -16,12 +16,9 @@ import {
   signatureAlgorithmIds,
 } from "../src/core/signature/index.js";
 
-const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-44-ed25519" as unknown as keyof typeof KEY_ALGORITHMS;
-const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-65-ed25519" as unknown as keyof typeof KEY_ALGORITHMS;
-const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
-  "pq:composite-ml-dsa-65-ecdsa-p256" as unknown as keyof typeof KEY_ALGORITHMS;
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_44_ED25519;
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ED25519;
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256;
 
 const P256_ORDER =
   BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
@@ -153,7 +150,7 @@ describe("Majik Signature algorithm registry", () => {
     ).toThrow(/duplicate/i);
   });
 
-  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_44_ED25519_KEY_ID])(
+  it(
     "signs and verifies the RFC 10073 ML-DSA-44 + Ed25519 composite",
     async () => {
       const mlSeed = new Uint8Array(32).fill(0x44);
@@ -216,7 +213,7 @@ describe("Majik Signature algorithm registry", () => {
       }
     },
   );
-  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID])(
+  it(
     "signs and verifies the RFC 10073 composite, requiring both component signatures",
     async () => {
       const mlSeed = new Uint8Array(32).fill(0x31);
@@ -282,7 +279,7 @@ describe("Majik Signature algorithm registry", () => {
     },
   );
 
-  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID])(
+  it(
     "signs and verifies the RFC 10073 ML-DSA-65 + ECDSA P-256 composite",
     async () => {
       const mlSeed = new Uint8Array(32).fill(0x31);

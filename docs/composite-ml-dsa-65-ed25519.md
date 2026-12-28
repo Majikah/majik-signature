@@ -1,75 +1,85 @@
-# Composite ML-DSA signature handlers
+# RFC 10073 composite ML-DSA signature handlers
 
-This handler implements the RFC 10073 `id-MLDSA65-Ed25519-SHA512` composite
-as a single `SignatureHandler` registered under
-`pq:composite-ml-dsa-65-ed25519` when the installed Majik Key version
-provides the matching implemented key definition.
+Majik Signature provides dedicated `SignatureHandler` implementations for the three RFC 10073 composite algorithms registered by Majik Key 1.5.0. Each composite is one key identifier, one keypair, one public key, and one signature value. Verification requires every component to verify.
 
-## RFC 10073 message and value layout
+## Registered profiles
 
-- Message representative: `Prefix || Label || len(ctx) || ctx || SHA-512(M)`.
-- Prefix: ASCII `CompositeAlgorithmSignatures2025`.
-- Label: ASCII `COMPSIG-MLDSA65-Ed25519-SHA512`.
-- Application context: empty (one zero length octet).
-- ML-DSA-65 receives the composite label as its FIPS 204 context.
-- Ed25519 signs the same message representative without a separate context.
+| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |
+| --- | --- | --- | ---: | ---: |
+| `pq:composite-ml-dsa-44-ed25519` | `id-MLDSA44-Ed25519-SHA512` | `1.3.6.1.5.5.7.6.39` | 1,344 bytes | 2,484 bytes |
+| `pq:composite-ml-dsa-65-ecdsa-p256` | `id-MLDSA65-ECDSA-P256-SHA512` | `1.3.6.1.5.5.7.6.45` | 2,017 bytes | 3,317–3,381 bytes |
+| `pq:composite-ml-dsa-65-ed25519` | `id-MLDSA65-Ed25519-SHA512` | `1.3.6.1.5.5.7.6.48` | 1,984 bytes | 3,373 bytes |
+
+## RFC 10073 message representative and contexts
+
+All three handlers construct the RFC 10073 representative:
+
+`M′ = Prefix || Label || len(ctx) || ctx || SHA-512(M)`
+
+- Prefix is the ASCII string `CompositeAlgorithmSignatures2025`.
+- `len(ctx)` is one unsigned octet. The application context may contain 0–255 bytes; an omitted context means the empty context.
+- The application context is distinct from the inner ML-DSA FIPS 204 context. ML-DSA receives the fixed composite label as its FIPS 204 context.
+- The classical component (Ed25519 or ECDSA P-256) signs the same message representative.
+- Public-key and signature serialization order is always ML-DSA first, then the classical component.
+
+The public `buildRFC10073MessageRepresentative(message, keyId, applicationContext?)` helper provides the canonical message construction for protocol integrations and golden tests. It validates the registered composite key identifier and the 255-byte context limit. It does not perform signing, key derivation, CMS encoding, or certificate policy.
+
+## Key and signature layouts
+
+### ML-DSA-44 + Ed25519 (.39)
+
+- Public key: ML-DSA-44 (1,312 bytes) || Ed25519 (32 bytes).
+- Signature: ML-DSA-44 (2,420 bytes) || Ed25519 (64 bytes).
+- Private input: ML-DSA-44 seed (32 bytes) || Ed25519 seed (32 bytes).
+
+### ML-DSA-65 + ECDSA P-256 (.45)
+
+- Public key: ML-DSA-65 (1,952 bytes) || uncompressed SEC 1 P-256 point (65 bytes).
+- Signature: ML-DSA-65 (3,309 bytes) || DER `Ecdsa-Sig-Value`.
+- Private input: ML-DSA-65 seed (32 bytes) || P-256 private scalar (32 bytes).
+- Local ECDSA signing emits low-S values; verification accepts any otherwise valid `r,s` pair, as RFC 10073 does not impose a low-S requirement on received values.
+- DER parsing rejects trailing bytes, non-minimal or negative INTEGER encodings, zero values, and malformed sequences.
+
+### ML-DSA-65 + Ed25519 (.48)
+
 - Public key: ML-DSA-65 (1,952 bytes) || Ed25519 (32 bytes).
 - Signature: ML-DSA-65 (3,309 bytes) || Ed25519 (64 bytes).
 - Private input: ML-DSA-65 seed (32 bytes) || Ed25519 seed (32 bytes).
 
-Verification evaluates both component signatures; validity is true only
-when both succeed. A missing handler is an error, not a single-algorithm
-fallback. The normal registry resolves this composite as one algorithm ID.
+Every handler requires both component signatures to verify. There is no single-component fallback, relabelling, or implicit combination of standalone key slots.
 
-## Coordinated rollout
+## Direct Majik Key custody and PAdES integration
 
-The handler depends on the dedicated composite key ID and seed storage added
-by Majik Key 1.5.0 (the coordinated prerequisite PR). While an older 1.4.x
-Majik Key release is installed, the handler is not registered and the
-composite-specific test is skipped. Update the installed dependency to
-Majik Key 1.5.0 before accepting the implementation as enabled.
+Import `MajikKeySignatureAdapter` from Majik Signature to adapt a lockable Majik Key account to the `reference`, `getPublicKey`, and `withPrivateKey` custody contract consumed by MajikPAdES. The adapter scopes references to one account fingerprint and gives each operation a temporary private-key copy that is wiped in `finally`.
 
-CMS and PAdES identifier semantics are implemented separately in
-MajikPAdES against RFC 10082. This handler does not claim independent
-interoperability certification.
+```ts
+import { KeyId } from "@majikah/majik-key";
+import { MajikKeySignatureAdapter } from "@majikah/majik-signature";
 
+const keys = new MajikKeySignatureAdapter(account);
+const keyReference = keys.reference(KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256);
+const publicKey = await keys.getPublicKey(keyReference);
 
-## PAdES-recommended ECDSA P-256 composite
+// A direct handler operation (for example, over DER CMS signed attributes):
+const signature = await keys.sign(
+  KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256,
+  cmsSignedAttributesDer,
+);
+```
 
-The preferred PAdES profile for the ETSI TS 119 312 V2.2.1 hybrid suite is
-RFC 10073 `id-MLDSA65-ECDSA-P256-SHA512` (OID
-`1.3.6.1.5.5.7.6.45`). It uses the same RFC 10073 composite message
-representative construction with the label
-`COMPSIG-MLDSA65-ECDSA-P256-SHA512`, an empty application context, and
-SHA-512 pre-hashing. ML-DSA-65 signs with the composite label as its FIPS 204
-context; ECDSA uses secp256r1 with SHA-256 as specified for the traditional
-component.
+MajikPAdES can supply the same `keys` instance as its `KeyProvider` to its existing `MajikSignatureAdapter`; this removes the need for a separate Majik Key custody adapter in MajikPAdES. MajikPAdES remains responsible for RFC 10082 CMS AlgorithmIdentifier/SubjectPublicKeyInfo encoding, certificate binding, signer policy, PDF byte ranges, PAdES profile conformance, and ETSI algorithm eligibility. The `.39` and `.48` composites are general-purpose algorithms and are not automatically approved PAdES signing profiles; PAdES policy currently permits `.45`.
 
-The public key is ML-DSA-65 (1,952 bytes) followed by the uncompressed SEC 1
-P-256 point (65 bytes). The signature is the 3,309-byte ML-DSA-65 signature
-followed by DER `Ecdsa-Sig-Value`. The handler strictly parses canonical DER,
-rejects trailing bytes and malformed INTEGER encodings, and accepts a result
-only when both component verifications succeed.
+## Independent RFC verification
 
-The Ed25519 composite remains a distinct general-purpose RFC 10073 profile and
-is not the PAdES-recommended profile in ETSI TS 119 312 V2.2.1 Table 3.3.
+The test suite includes:
 
-## ML-DSA-44 + Ed25519 general-purpose composite
+- RFC 10073 Appendix D message-representative golden values for empty and non-empty application contexts.
+- RFC 10073 Appendix E composite public-key and signature vectors for all three profiles, including both empty and non-empty application contexts.
+- Component-level verification of ML-DSA, Ed25519, and ECDSA P-256 portions.
+- Cross-label, component-order, component-tampering, truncation, oversized-value, and malformed-DER rejection tests.
 
-The RFC 10073 `id-MLDSA44-Ed25519-SHA512` profile uses OID
-`1.3.6.1.5.5.7.6.39`, label `COMPSIG-MLDSA44-Ed25519-SHA512`, and SHA-512
-pre-hashing. Majik Signature registers it as the distinct
-`pq:composite-ml-dsa-44-ed25519` handler when the matching Majik Key
-definition is installed.
+The Appendix E fixture is drawn from the [RFC companion repository test vectors](https://github.com/lamps-wg/draft-composite-sigs/blob/main/src/testvectors.json) and generated by its independent Python reference implementation (ML-DSA via `dilithium-py`, classical signatures via Python `cryptography`). The fixture omits private keys and certificates. It provides a cross-implementation verification baseline rather than only testing this SDK against itself; it is not a claim of third-party product certification.
 
-- Message representative: `CompositeAlgorithmSignatures2025 || Label || 0x00 || SHA-512(M)`.
-- ML-DSA-44 receives the composite label as its FIPS 204 context.
-- Public key: ML-DSA-44 (1,312 bytes) || Ed25519 (32 bytes), total 1,344 bytes.
-- Signature: ML-DSA-44 (2,420 bytes) || Ed25519 (64 bytes), total 2,484 bytes.
-- Private input: independent ML-DSA-44 seed (32 bytes) || Ed25519 seed (32 bytes).
+## Version and compatibility
 
-Verification requires both components to succeed. RFC 10073 Section 10.4
-recommends this pairing for performance- and bandwidth-sensitive use cases.
-It is a general-purpose hybrid, not the PAdES-recommended algorithm in the
-current ETSI profile policy; MajikPAdES recognizes OID .39 without permitting
-it as a PAdES signing profile.
+This branch requires `@majikah/majik-key@^1.5.0`. Earlier 1.4.x versions do not register the composite key identifiers and are not supported by this release.

@@ -57,70 +57,44 @@ export {
 export type SignatureAlgorithm = SignatureHandler;
 
 /** RFC 10073 composite key identifier added by the coordinated Majik Key release. */
-const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-44-ed25519" as unknown as MajikKeyId;
-const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-65-ed25519" as unknown as MajikKeyId;
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_44_ED25519;
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ED25519;
 const COMPOSITE_PREFIX = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
 const COMPOSITE44_LABEL = new TextEncoder().encode("COMPSIG-MLDSA44-Ed25519-SHA512");
 const COMPOSITE_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-Ed25519-SHA512");
 
-/**
- * Build RFC 10073 M' for the empty application context:
- * Prefix || Label || len(ctx) || ctx || SHA-512(message).
- */
-function composite44MessageRepresentative(message: Uint8Array): Uint8Array {
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256;
+const COMPOSITE_P256_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
+const RFC10073_LABELS: Readonly<Record<string, Uint8Array>> = Object.freeze({
+  [COMPOSITE_ML_DSA_44_ED25519_KEY_ID]: COMPOSITE44_LABEL,
+  [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: COMPOSITE_LABEL,
+  [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: COMPOSITE_P256_LABEL,
+});
+export type RFC10073CompositeKeyId =
+  | typeof COMPOSITE_ML_DSA_44_ED25519_KEY_ID
+  | typeof COMPOSITE_ML_DSA_65_ED25519_KEY_ID
+  | typeof COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID;
+
+/** Build Prefix || Label || len(ctx) || ctx || SHA-512(message) per RFC 10073. */
+export function buildRFC10073MessageRepresentative(
+  message: Uint8Array,
+  keyId: RFC10073CompositeKeyId,
+  applicationContext: Uint8Array = new Uint8Array(),
+): Uint8Array {
+  if (!(message instanceof Uint8Array)) throw new TypeError("message must be a Uint8Array");
+  if (!(applicationContext instanceof Uint8Array)) throw new TypeError("applicationContext must be a Uint8Array");
+  if (applicationContext.byteLength > 255) throw new RangeError("RFC 10073 application context must not exceed 255 bytes");
+  const label = RFC10073_LABELS[keyId];
+  if (!label) throw new TypeError("Unsupported RFC 10073 composite key identifier: " + keyId);
   const prehash = sha512(message);
   const representative = new Uint8Array(
-    COMPOSITE_PREFIX.length + COMPOSITE44_LABEL.length + 1 + prehash.length,
+    COMPOSITE_PREFIX.length + label.length + 1 + applicationContext.length + prehash.length,
   );
   let offset = 0;
-  representative.set(COMPOSITE_PREFIX, offset);
-  offset += COMPOSITE_PREFIX.length;
-  representative.set(COMPOSITE44_LABEL, offset);
-  offset += COMPOSITE44_LABEL.length;
-  representative[offset] = 0;
-  offset += 1;
-  representative.set(prehash, offset);
-  prehash.fill(0);
-  return representative;
-}
-
-function compositeMessageRepresentative(message: Uint8Array): Uint8Array {
-  const prehash = sha512(message);
-  const representative = new Uint8Array(
-    COMPOSITE_PREFIX.length + COMPOSITE_LABEL.length + 1 + prehash.length,
-  );
-  let offset = 0;
-  representative.set(COMPOSITE_PREFIX, offset);
-  offset += COMPOSITE_PREFIX.length;
-  representative.set(COMPOSITE_LABEL, offset);
-  offset += COMPOSITE_LABEL.length;
-  representative[offset] = 0;
-  offset += 1;
-  representative.set(prehash, offset);
-  prehash.fill(0);
-  return representative;
-}
-
-/** RFC 10073 id-MLDSA65-ECDSA-P256-SHA512 composite identifier. */
-const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
-  "pq:composite-ml-dsa-65-ecdsa-p256" as unknown as MajikKeyId;
-const COMPOSITE_P256_LABEL =
-  new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
-
-function compositeP256MessageRepresentative(message: Uint8Array): Uint8Array {
-  const prehash = sha512(message);
-  const representative = new Uint8Array(
-    COMPOSITE_PREFIX.length + COMPOSITE_P256_LABEL.length + 1 + prehash.length,
-  );
-  let offset = 0;
-  representative.set(COMPOSITE_PREFIX, offset);
-  offset += COMPOSITE_PREFIX.length;
-  representative.set(COMPOSITE_P256_LABEL, offset);
-  offset += COMPOSITE_P256_LABEL.length;
-  representative[offset] = 0;
-  offset += 1;
+  representative.set(COMPOSITE_PREFIX, offset); offset += COMPOSITE_PREFIX.length;
+  representative.set(label, offset); offset += label.length;
+  representative[offset] = applicationContext.length; offset += 1;
+  representative.set(applicationContext, offset); offset += applicationContext.length;
   representative.set(prehash, offset);
   prehash.fill(0);
   return representative;
@@ -210,8 +184,9 @@ function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
       privateKey: 64,
       signature: { min: 3317, max: 3381 },
     },
-    sign: ({ message, privateKey }) => {
-      const representative = compositeP256MessageRepresentative(message);
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID, context);
       let mlDsaSecret: Uint8Array | undefined;
       try {
         const mlDsa = ml_dsa65.keygen(privateKey.subarray(0, 32));
@@ -239,9 +214,9 @@ function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
         mlDsaSecret?.fill(0);
       }
     },
-    verify: ({ message, signature, publicKey }) => {
+    verify: ({ message, signature, publicKey, context }) => {
       if (signature.length <= 3309) return false;
-      const representative = compositeP256MessageRepresentative(message);
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID, context);
       const compactEcdsaSignature = decodeEcdsaDerSignature(signature.subarray(3309));
       if (!compactEcdsaSignature) {
         representative.fill(0);
@@ -282,8 +257,9 @@ function compositeMlDsa44Ed25519Adapter(): SignatureHandler | undefined {
     keyId: COMPOSITE_ML_DSA_44_ED25519_KEY_ID,
     name: "Composite ML-DSA-44 + Ed25519 (RFC 10073)",
     sizes: { publicKey: 1344, privateKey: 64, signature: 2484 },
-    sign: ({ message, privateKey }) => {
-      const representative = composite44MessageRepresentative(message);
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_44_ED25519_KEY_ID, context);
       let mlDsaSecret: Uint8Array | undefined;
       let ed25519Secret: Uint8Array | undefined;
       try {
@@ -307,8 +283,8 @@ function compositeMlDsa44Ed25519Adapter(): SignatureHandler | undefined {
         ed25519Secret?.fill(0);
       }
     },
-    verify: ({ message, signature, publicKey }) => {
-      const representative = composite44MessageRepresentative(message);
+    verify: ({ message, signature, publicKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_44_ED25519_KEY_ID, context);
       try {
         const mlDsaValid = ml_dsa44.verify(
           signature.subarray(0, 2420),
@@ -342,8 +318,9 @@ function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
     keyId: COMPOSITE_ML_DSA_65_ED25519_KEY_ID,
     name: "Composite ML-DSA-65 + Ed25519 (RFC 10073)",
     sizes: { publicKey: 1984, privateKey: 64, signature: 3373 },
-    sign: ({ message, privateKey }) => {
-      const representative = compositeMessageRepresentative(message);
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ED25519_KEY_ID, context);
       let mlDsaSecret: Uint8Array | undefined;
       let ed25519Secret: Uint8Array | undefined;
       try {
@@ -367,8 +344,8 @@ function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
         ed25519Secret?.fill(0);
       }
     },
-    verify: ({ message, signature, publicKey }) => {
-      const representative = compositeMessageRepresentative(message);
+    verify: ({ message, signature, publicKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ED25519_KEY_ID, context);
       try {
         // RFC 10073 serialization order: ML-DSA component first, Ed25519 second.
         const mlDsaValid = ml_dsa65.verify(

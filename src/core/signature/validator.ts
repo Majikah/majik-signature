@@ -181,6 +181,7 @@ export class SignatureValidator {
     readonly message: Uint8Array;
     readonly signature: SignatureBytesInput;
     readonly publicKey: SignatureBytesInput;
+    readonly context?: Uint8Array;
   }): Promise<boolean> {
     if (!isPlainDataRecord(input)) {
       throw new MajikSignatureValidationError(
@@ -193,6 +194,11 @@ export class SignatureValidator {
     const handler = this.getHandler(input.keyId);
     const signature = this.validateSignature(handler.keyId, input.signature);
     const publicKey = this.validatePublicKey(handler.keyId, input.publicKey);
-    return handler.verify({ message: input.message, signature, publicKey });
+    return handler.verify({
+      message: input.message,
+      signature,
+      publicKey,
+      ...(input.context === undefined ? {} : { context: input.context }),
+    });
   }
 }
