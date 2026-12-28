@@ -21,6 +21,68 @@ const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
 const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
   "pq:composite-ml-dsa-65-ecdsa-p256" as keyof typeof KEY_ALGORITHMS;
 
+const P256_ORDER =
+  BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+
+function readDerInteger(der: Uint8Array, offset: number): { value: bigint; next: number } {
+  if (offset + 2 > der.length || der[offset] !== 0x02) {
+    throw new TypeError("Expected DER INTEGER.");
+  }
+  const length = der[offset + 1]!;
+  const end = offset + 2 + length;
+  if (length < 1 || end > der.length) {
+    throw new TypeError("Invalid DER INTEGER length.");
+  }
+  let value = 0n;
+  for (const byte of der.subarray(offset + 2, end)) {
+    value = (value << 8n) | BigInt(byte);
+  }
+  return { value, next: end };
+}
+
+function encodeDerInteger(value: bigint): Uint8Array {
+  if (value <= 0n) throw new RangeError("ECDSA INTEGER must be positive.");
+  let hex = value.toString(16);
+  if (hex.length % 2 !== 0) hex = "0" + hex;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const prefix = (bytes[0]! & 0x80) !== 0 ? 1 : 0;
+  const output = new Uint8Array(2 + prefix + bytes.length);
+  output[0] = 0x02;
+  output[1] = prefix + bytes.length;
+  if (prefix) output[2] = 0;
+  output.set(bytes, 2 + prefix);
+  return output;
+}
+
+function toHighSCompositeSignature(signature: Uint8Array): Uint8Array {
+  if (signature.length <= 3309) throw new TypeError("Composite signature is incomplete.");
+  const der = signature.subarray(3309);
+  if (der.length < 8 || der[0] !== 0x30 || der[1] !== der.length - 2) {
+    throw new TypeError("Invalid ECDSA DER sequence.");
+  }
+  const r = readDerInteger(der, 2);
+  const s = readDerInteger(der, r.next);
+  if (s.next !== der.length || s.value >= P256_ORDER) {
+    throw new TypeError("Invalid ECDSA DER signature.");
+  }
+  const highS = P256_ORDER - s.value;
+  const rDer = encodeDerInteger(r.value);
+  const sDer = encodeDerInteger(highS);
+  const bodyLength = rDer.length + sDer.length;
+  const highSDer = new Uint8Array(2 + bodyLength);
+  highSDer[0] = 0x30;
+  highSDer[1] = bodyLength;
+  highSDer.set(rDer, 2);
+  highSDer.set(sDer, 2 + rDer.length);
+  const composite = new Uint8Array(3309 + highSDer.length);
+  composite.set(signature.subarray(0, 3309), 0);
+  composite.set(highSDer, 3309);
+  return composite;
+}
+
 describe("Majik Signature algorithm registry", () => {
   it("defaults to Ed25519 plus ML-DSA-87", () => {
     expect(DEFAULT_SIGNATURE_ALGORITHMS).toEqual([
@@ -186,6 +248,16 @@ describe("Majik Signature algorithm registry", () => {
         expect(signature.length).toBeGreaterThanOrEqual(3317);
         expect(signature.length).toBeLessThanOrEqual(3381);
         expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+
+        // A valid high-S ECDSA twin is standards-valid; verification must not
+        // impose a low-S policy that RFC 10073 does not require.
+        const highSComposite = toHighSCompositeSignature(signature);
+        expect(await handler.verify({
+          message,
+          signature: highSComposite,
+          publicKey,
+        })).toBe(true);
+
         const ecdsaDer = signature.subarray(3309);
         expect(p256.verify(
           ecdsaDer,

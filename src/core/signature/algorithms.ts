@@ -238,6 +238,9 @@ function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
           compactEcdsaSignature,
           representative,
           publicKey.subarray(1952, 2017),
+          // RFC 10073 does not impose low-S on received ECDSA signatures.
+          // Signing remains low-S by default; verification accepts any valid r,s.
+          { lowS: false },
         );
         return mlDsaValid && ecdsaValid;
       } finally {
