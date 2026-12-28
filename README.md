@@ -36,7 +36,7 @@ The package-root `MajikSignature` facade uses **V2 for new signing operations**.
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 18 signing algorithms. You can combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+The registry in this release has 18 standalone signing algorithms. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented separately below; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
 
 | Majik Key ID | Algorithm | Standard / lineage | Status |
 | --- | --- | --- | --- |
@@ -60,6 +60,18 @@ The registry in this release has 18 signing algorithms. You can combine all 18 i
 | pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
+
+### RFC 10073 algorithm-level composite signatures
+
+These are single cryptographic algorithms backed by dedicated composite key IDs in Majik Key 1.5.0. They are not the same as selecting two standalone algorithms in a V2 multi-signature profile.
+
+| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |
+| --- | --- | --- | ---: | ---: |
+| `pq:composite-ml-dsa-44-ed25519` | ML-DSA-44 + Ed25519 | `1.3.6.1.5.5.7.6.39` | 1,344 bytes | 2,484 bytes |
+| `pq:composite-ml-dsa-65-ecdsa-p256` | ML-DSA-65 + ECDSA P-256 | `1.3.6.1.5.5.7.6.45` | 2,017 bytes | 3,317–3,381 bytes |
+| `pq:composite-ml-dsa-65-ed25519` | ML-DSA-65 + Ed25519 | `1.3.6.1.5.5.7.6.48` | 1,984 bytes | 3,373 bytes |
+
+The handlers implement RFC 10073 application contexts (0–255 bytes). See the [composite-handler guide](./docs/composite-ml-dsa-65-ed25519.md) for message-representative construction, PAdES integration, and independent reference-vector coverage.
 
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
@@ -205,6 +217,7 @@ The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy
 | --- | --- |
 | [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
 | [API_REFERENCE.md](./API_REFERENCE.md) | Complete V2 and legacy V1 API contracts, options, types, serialization, formats, and error semantics. |
+| [docs/composite-ml-dsa-65-ed25519.md](./docs/composite-ml-dsa-65-ed25519.md) | RFC 10073 composite algorithms, application contexts, independent reference vectors, and MajikPAdES key-custody integration. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
 | [AGENTS.md](./AGENTS.md) | Repository-specific instructions for coding agents and automated contributors. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |

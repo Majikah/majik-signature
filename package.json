@@ -1,8 +1,8 @@
 {
   "name": "@majikah/majik-signature",
   "type": "module",
-  "description": "Algorithm-agile content signing and verification with versioned v1 compatibility, post-quantum signature handlers, file envelopes, detached signatures, and batch manifests.",
-  "version": "2.3.0",
+  "description": "Algorithm-agile content signing and verification with standalone and RFC 10073 composite post-quantum hybrid signature handlers.",
+  "version": "2.4.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -96,7 +96,11 @@
     "data-integrity",
     "content-authentication",
     "majikah",
-    "majik-signature"
+    "majik-signature",
+    "composite-signature",
+    "composite-ml-dsa",
+    "rfc-10073",
+    "rfc-10082"
   ],
   "homepage": "https://github.com/Majikah/majik-signature#readme",
   "bugs": {
@@ -126,12 +130,13 @@
     "test:browser": "npm run build && node scripts/browser-smoke.mjs"
   },
   "dependencies": {
-    "@majikah/majik-key": "^1.4.0",
-    "@noble/hashes": "^2.5.0",
+    "@majikah/majik-key": "^1.5.0",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
     "@noble/post-quantum": "^0.8.0",
     "@stablelib/ed25519": "^2.1.2",
     "@stablelib/sha256": "^2.0.3",
-    "cbor-x": "^1.6.9",
+    "cbor-x": "^1.6.12",
     "commander": "^15.1.0",
     "fflate": "^0.8.4"
   },
@@ -139,8 +144,8 @@
     "@types/node": "^26.6.12",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.12.0"

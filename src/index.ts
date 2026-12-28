@@ -120,6 +120,10 @@ export {
   SIGNATURE_PROFILE_HYBRID_LIGHT_ALGORITHMS,
   SIGNATURE_PROFILE_PQ_HYBRID_COMPACT_ALGORITHMS,
   SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS,
+  SIGNATURE_PROFILE_COMPOSITE_ML_DSA_44_ED25519_ALGORITHMS,
+  SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ED25519_ALGORITHMS,
+  SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ECDSA_P256_ALGORITHMS,
+  buildRFC10073MessageRepresentative,
   knownSignatureAlgorithms,
   getSignatureAlgorithm,
   resolveSignatureAlgorithms,
@@ -129,6 +133,12 @@ export {
   SIGNATURE_HANDLER_REGISTRY,
   SignatureValidator,
 } from "./core/signature/index.js";
+export type { RFC10073CompositeKeyId } from "./core/signature/index.js";
+export { MajikKeySignatureAdapter } from "./adapters/majik-key/index.js";
+export type {
+  MajikKeySignatureReference,
+  MajikKeySignatureKeyProvider,
+} from "./adapters/majik-key/index.js";
 export type {
   SignatureAlgorithm,
   SignatureHandler,

@@ -6,6 +6,9 @@
  */
 import { KeyId, type KeyId as MajikKeyId } from "@majikah/majik-key";
 
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_44_ED25519;
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ED25519;
+
 /**
  * Hybrid Standard (system default).
  * Ed25519 + ML-DSA-87.
@@ -41,3 +44,22 @@ export const SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS = Object.freeze([
   KeyId.ML_DSA_87,
   KeyId.SLH_DSA_SHAKE_256S,
 ] as const satisfies readonly MajikKeyId[]);
+
+
+/**
+ * Composite ML-DSA-65 + Ed25519 (RFC 10073 / RFC 10082).
+ * One algorithm-level hybrid value; requires a Majik Key composite keypair.
+ */
+export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ED25519_ALGORITHMS =
+  Object.freeze([COMPOSITE_ML_DSA_65_ED25519_KEY_ID] as const);
+
+
+/** Composite ML-DSA-65 + ECDSA P-256, the ETSI-recommended PAdES hybrid. */
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256;
+
+export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ECDSA_P256_ALGORITHMS =
+  Object.freeze([COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID] as const);
+
+/** Composite ML-DSA-44 + Ed25519 (RFC 10073 / RFC 10082), general-purpose. */
+export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_44_ED25519_ALGORITHMS =
+  Object.freeze([COMPOSITE_ML_DSA_44_ED25519_KEY_ID] as const);

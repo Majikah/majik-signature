@@ -27,6 +27,8 @@ import {
   slh_dsa_shake_256f,
 } from "@noble/post-quantum/slh-dsa.js";
 import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
+import { sha512 } from "@noble/hashes/sha2.js";
+import { p256 } from "@noble/curves/nist.js";
 import { MAX_ALGORITHM_ID_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD } from "../constants.js";
 import { isDenseDataArray } from "../security/untrusted-input.js";
 import {
@@ -54,6 +56,321 @@ export {
 /** Backward-compatible name for the registered signature-handler contract. */
 export type SignatureAlgorithm = SignatureHandler;
 
+/** RFC 10073 composite key identifier added by the coordinated Majik Key release. */
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_44_ED25519;
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ED25519;
+const COMPOSITE_PREFIX = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
+const COMPOSITE44_LABEL = new TextEncoder().encode("COMPSIG-MLDSA44-Ed25519-SHA512");
+const COMPOSITE_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-Ed25519-SHA512");
+
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID = KeyId.COMPOSITE_ML_DSA_65_ECDSA_P256;
+const COMPOSITE_P256_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
+const RFC10073_LABELS: Readonly<Record<string, Uint8Array>> = Object.freeze({
+  [COMPOSITE_ML_DSA_44_ED25519_KEY_ID]: COMPOSITE44_LABEL,
+  [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: COMPOSITE_LABEL,
+  [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: COMPOSITE_P256_LABEL,
+});
+export type RFC10073CompositeKeyId =
+  | typeof COMPOSITE_ML_DSA_44_ED25519_KEY_ID
+  | typeof COMPOSITE_ML_DSA_65_ED25519_KEY_ID
+  | typeof COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID;
+
+/** Build Prefix || Label || len(ctx) || ctx || SHA-512(message) per RFC 10073. */
+export function buildRFC10073MessageRepresentative(
+  message: Uint8Array,
+  keyId: RFC10073CompositeKeyId,
+  applicationContext: Uint8Array = new Uint8Array(),
+): Uint8Array {
+  if (!(message instanceof Uint8Array)) throw new TypeError("message must be a Uint8Array");
+  if (!(applicationContext instanceof Uint8Array)) throw new TypeError("applicationContext must be a Uint8Array");
+  if (applicationContext.byteLength > 255) throw new RangeError("RFC 10073 application context must not exceed 255 bytes");
+  if (!Object.hasOwn(RFC10073_LABELS, keyId)) {
+    throw new TypeError("Unsupported RFC 10073 composite key identifier: " + keyId);
+  }
+  const label = RFC10073_LABELS[keyId];
+  if (!label) throw new TypeError("Unsupported RFC 10073 composite key identifier: " + keyId);
+  const prehash = sha512(message);
+  const representative = new Uint8Array(
+    COMPOSITE_PREFIX.length + label.length + 1 + applicationContext.length + prehash.length,
+  );
+  let offset = 0;
+  representative.set(COMPOSITE_PREFIX, offset); offset += COMPOSITE_PREFIX.length;
+  representative.set(label, offset); offset += label.length;
+  representative[offset] = applicationContext.length; offset += 1;
+  representative.set(applicationContext, offset); offset += applicationContext.length;
+  representative.set(prehash, offset);
+  prehash.fill(0);
+  return representative;
+}
+
+function encodeDerInteger(value: Uint8Array): Uint8Array {
+  let first = 0;
+  while (first < value.length && value[first] === 0) first += 1;
+  if (first === value.length) {
+    throw new TypeError("ECDSA signature integer cannot be zero");
+  }
+  const significant = value.subarray(first);
+  const prefix = (significant[0]! & 0x80) !== 0 ? 1 : 0;
+  const output = new Uint8Array(2 + prefix + significant.length);
+  output[0] = 0x02;
+  output[1] = prefix + significant.length;
+  if (prefix) output[2] = 0;
+  output.set(significant, 2 + prefix);
+  return output;
+}
+
+/** Encode raw r||s as the RFC 3279 DER Ecdsa-Sig-Value representation. */
+function encodeEcdsaDerSignature(compact: Uint8Array): Uint8Array {
+  if (compact.length !== 64) {
+    throw new TypeError("P-256 compact ECDSA signature must contain exactly 64 bytes");
+  }
+  const r = encodeDerInteger(compact.subarray(0, 32));
+  const s = encodeDerInteger(compact.subarray(32, 64));
+  const bodyLength = r.length + s.length;
+  const output = new Uint8Array(2 + bodyLength);
+  output[0] = 0x30;
+  output[1] = bodyLength;
+  output.set(r, 2);
+  output.set(s, 2 + r.length);
+  return output;
+}
+
+function decodeDerInteger(
+  der: Uint8Array,
+  offset: number,
+): { readonly value: Uint8Array; readonly next: number } | undefined {
+  if (offset + 2 > der.length || der[offset] !== 0x02) return undefined;
+  const length = der[offset + 1]!;
+  const start = offset + 2;
+  const end = start + length;
+  if (length < 1 || length > 33 || end > der.length) return undefined;
+  const encoded = der.subarray(start, end);
+  if ((encoded[0]! & 0x80) !== 0) return undefined; // INTEGER must be non-negative.
+  if (encoded.length > 1 && encoded[0] === 0 && (encoded[1]! & 0x80) === 0) {
+    return undefined; // Reject unnecessary sign padding.
+  }
+  if (encoded.length === 33 && encoded[0] !== 0) return undefined;
+  const significant = encoded[0] === 0 ? encoded.subarray(1) : encoded;
+  if (significant.length === 0 || significant.length > 32 ||
+      significant.every((byte) => byte === 0)) return undefined;
+  const value = new Uint8Array(32);
+  value.set(significant, 32 - significant.length);
+  return { value, next: end };
+}
+
+/** Strict DER parser; rejects trailing data, non-minimal INTEGERs and invalid lengths. */
+function decodeEcdsaDerSignature(der: Uint8Array): Uint8Array | undefined {
+  if (der.length < 8 || der.length > 72 || der[0] !== 0x30 ||
+      der[1] !== der.length - 2) return undefined;
+  const r = decodeDerInteger(der, 2);
+  if (!r) return undefined;
+  const s = decodeDerInteger(der, r.next);
+  if (!s || s.next !== der.length) return undefined;
+  const compact = new Uint8Array(64);
+  compact.set(r.value, 0);
+  compact.set(s.value, 32);
+  return compact;
+}
+
+function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
+  const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID];
+  if (!definition || !definition.implemented ||
+      definition.purpose !== "signature" ||
+      (definition.status !== "stable" && definition.status !== "experimental")) {
+    return undefined;
+  }
+  return new MajikSignatureHandler({
+    keyId: COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID,
+    name: "Composite ML-DSA-65 + ECDSA P-256 (RFC 10073)",
+    sizes: {
+      publicKey: 2017,
+      privateKey: 64,
+      signature: { min: 3317, max: 3381 },
+    },
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID, context);
+      let mlDsaSecret: Uint8Array | undefined;
+      try {
+        const mlDsa = ml_dsa65.keygen(privateKey.subarray(0, 32));
+        mlDsaSecret = mlDsa.secretKey;
+        const p256Secret = privateKey.subarray(32, 64);
+        if (!p256.utils.isValidSecretKey(p256Secret)) {
+          throw new TypeError("Composite ECDSA P-256 private scalar is invalid");
+        }
+        const mlDsaSignature = ml_dsa65.sign(
+          representative,
+          mlDsaSecret,
+          { context: COMPOSITE_P256_LABEL },
+        );
+        // The registered traditional component is ecdsa-with-SHA256.
+        const compactEcdsaSignature = p256.sign(representative, p256Secret);
+        const derEcdsaSignature = encodeEcdsaDerSignature(compactEcdsaSignature);
+        const signature = new Uint8Array(mlDsaSignature.length + derEcdsaSignature.length);
+        signature.set(mlDsaSignature, 0);
+        signature.set(derEcdsaSignature, mlDsaSignature.length);
+        compactEcdsaSignature.fill(0);
+        derEcdsaSignature.fill(0);
+        return signature;
+      } finally {
+        representative.fill(0);
+        mlDsaSecret?.fill(0);
+      }
+    },
+    verify: ({ message, signature, publicKey, context }) => {
+      if (signature.length <= 3309) return false;
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID, context);
+      const compactEcdsaSignature = decodeEcdsaDerSignature(signature.subarray(3309));
+      if (!compactEcdsaSignature) {
+        representative.fill(0);
+        return false;
+      }
+      try {
+        const mlDsaValid = ml_dsa65.verify(
+          signature.subarray(0, 3309),
+          representative,
+          publicKey.subarray(0, 1952),
+          { context: COMPOSITE_P256_LABEL },
+        );
+        const ecdsaValid = p256.verify(
+          compactEcdsaSignature,
+          representative,
+          publicKey.subarray(1952, 2017),
+          // RFC 10073 does not impose low-S on received ECDSA signatures.
+          // Signing remains low-S by default; verification accepts any valid r,s.
+          { lowS: false },
+        );
+        return mlDsaValid && ecdsaValid;
+      } finally {
+        representative.fill(0);
+        compactEcdsaSignature.fill(0);
+      }
+    },
+  });
+}
+
+function compositeMlDsa44Ed25519Adapter(): SignatureHandler | undefined {
+  const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_44_ED25519_KEY_ID];
+  if (!definition || !definition.implemented ||
+      definition.purpose !== "signature" ||
+      (definition.status !== "stable" && definition.status !== "experimental")) {
+    return undefined;
+  }
+  return new MajikSignatureHandler({
+    keyId: COMPOSITE_ML_DSA_44_ED25519_KEY_ID,
+    name: "Composite ML-DSA-44 + Ed25519 (RFC 10073)",
+    sizes: { publicKey: 1344, privateKey: 64, signature: 2484 },
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_44_ED25519_KEY_ID, context);
+      let mlDsaSecret: Uint8Array | undefined;
+      let ed25519Secret: Uint8Array | undefined;
+      try {
+        const mlDsa = ml_dsa44.keygen(privateKey.subarray(0, 32));
+        mlDsaSecret = mlDsa.secretKey;
+        const classical = ed25519.generateKeyPairFromSeed(privateKey.subarray(32, 64));
+        ed25519Secret = classical.secretKey;
+        const mlDsaSignature = ml_dsa44.sign(
+          representative,
+          mlDsaSecret,
+          { context: COMPOSITE44_LABEL },
+        );
+        const ed25519Signature = ed25519.sign(ed25519Secret, representative);
+        const signature = new Uint8Array(2420 + 64);
+        signature.set(mlDsaSignature, 0);
+        signature.set(ed25519Signature, 2420);
+        return signature;
+      } finally {
+        representative.fill(0);
+        mlDsaSecret?.fill(0);
+        ed25519Secret?.fill(0);
+      }
+    },
+    verify: ({ message, signature, publicKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_44_ED25519_KEY_ID, context);
+      try {
+        const mlDsaValid = ml_dsa44.verify(
+          signature.subarray(0, 2420),
+          representative,
+          publicKey.subarray(0, 1312),
+          { context: COMPOSITE44_LABEL },
+        );
+        const ed25519Valid = ed25519.verify(
+          publicKey.subarray(1312, 1344),
+          representative,
+          signature.subarray(2420, 2484),
+        );
+        return mlDsaValid && ed25519Valid;
+      } finally {
+        representative.fill(0);
+      }
+    },
+  });
+}
+
+function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
+  const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID];
+  // Majik Signature remains importable with Majik Key 1.4.x while the
+  // coordinated 1.5.0 composite-key prerequisite is awaiting release.
+  if (!definition || !definition.implemented ||
+      definition.purpose !== "signature" ||
+      (definition.status !== "stable" && definition.status !== "experimental")) {
+    return undefined;
+  }
+  return new MajikSignatureHandler({
+    keyId: COMPOSITE_ML_DSA_65_ED25519_KEY_ID,
+    name: "Composite ML-DSA-65 + Ed25519 (RFC 10073)",
+    sizes: { publicKey: 1984, privateKey: 64, signature: 3373 },
+    applicationContext: { maxLength: 255 },
+    sign: ({ message, privateKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ED25519_KEY_ID, context);
+      let mlDsaSecret: Uint8Array | undefined;
+      let ed25519Secret: Uint8Array | undefined;
+      try {
+        const mlDsa = ml_dsa65.keygen(privateKey.subarray(0, 32));
+        mlDsaSecret = mlDsa.secretKey;
+        const classical = ed25519.generateKeyPairFromSeed(privateKey.subarray(32, 64));
+        ed25519Secret = classical.secretKey;
+        const mlDsaSignature = ml_dsa65.sign(
+          representative,
+          mlDsaSecret,
+          { context: COMPOSITE_LABEL },
+        );
+        const ed25519Signature = ed25519.sign(ed25519Secret, representative);
+        const signature = new Uint8Array(3309 + 64);
+        signature.set(mlDsaSignature, 0);
+        signature.set(ed25519Signature, 3309);
+        return signature;
+      } finally {
+        representative.fill(0);
+        mlDsaSecret?.fill(0);
+        ed25519Secret?.fill(0);
+      }
+    },
+    verify: ({ message, signature, publicKey, context }) => {
+      const representative = buildRFC10073MessageRepresentative(message, COMPOSITE_ML_DSA_65_ED25519_KEY_ID, context);
+      try {
+        // RFC 10073 serialization order: ML-DSA component first, Ed25519 second.
+        const mlDsaValid = ml_dsa65.verify(
+          signature.subarray(0, 3309),
+          representative,
+          publicKey.subarray(0, 1952),
+          { context: COMPOSITE_LABEL },
+        );
+        const ed25519Valid = ed25519.verify(
+          publicKey.subarray(1952, 1984),
+          representative,
+          signature.subarray(3309, 3373),
+        );
+        // Evaluate both components; a composite is valid iff both are valid.
+        return mlDsaValid && ed25519Valid;
+      } finally {
+        representative.fill(0);
+      }
+    },
+  });
+}
+
 interface NobleSignaturePrimitive {
   sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array;
   verify(
@@ -69,6 +386,13 @@ interface NobleSignaturePrimitive {
  * derivation recipe; it must agree with the selected KeyId's standard.
  */
 const SIGNATURE_SIZES: Readonly<Record<string, SignatureHandlerSizes>> = Object.freeze({
+  [COMPOSITE_ML_DSA_44_ED25519_KEY_ID]: { publicKey: 1344, privateKey: 64, signature: 2484 },
+  [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: { publicKey: 1984, privateKey: 64, signature: 3373 },
+  [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: {
+    publicKey: 2017,
+    privateKey: 64,
+    signature: { min: 3317, max: 3381 },
+  },
   [KeyId.ML_DSA_44]: { publicKey: 1312, privateKey: 2560, signature: 2420 },
   [KeyId.ML_DSA_65]: { publicKey: 1952, privateKey: 4032, signature: 3309 },
   [KeyId.ML_DSA_87]: { publicKey: 2592, privateKey: 4896, signature: 4627 },
@@ -128,6 +452,10 @@ function ed25519Adapter(): SignatureHandler {
   });
 }
 
+const compositeMlDsa44Ed25519 = compositeMlDsa44Ed25519Adapter();
+const compositeMlDsa65Ed25519 = compositeMlDsa65Ed25519Adapter();
+const compositeMlDsa65EcdsaP256 = compositeMlDsa65EcdsaP256Adapter();
+
 const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   ed25519Adapter(),
   nobleAdapter(KeyId.ML_DSA_44, "ML-DSA-44", ml_dsa44),
@@ -147,6 +475,9 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256F, "SLH-DSA-SHAKE-256f", slh_dsa_shake_256f),
   nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3, padded)", falcon512padded),
   nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3, padded)", falcon1024padded),
+  ...(compositeMlDsa44Ed25519 ? [compositeMlDsa44Ed25519] : []),
+  ...(compositeMlDsa65Ed25519 ? [compositeMlDsa65Ed25519] : []),
+  ...(compositeMlDsa65EcdsaP256 ? [compositeMlDsa65EcdsaP256] : []),
 ]);
 
 /**
