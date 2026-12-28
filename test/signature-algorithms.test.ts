@@ -4,7 +4,7 @@ import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as ed25519 from "@stablelib/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { p256 } from "@noble/curves/nist.js";
-import { KeyId } from "@majikah/majik-key";
+import { KEY_ALGORITHMS, KeyId } from "@majikah/majik-key";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   getSignatureAlgorithm,
@@ -387,7 +387,7 @@ describe("Majik Signature algorithm registry", () => {
     expect(handler.sizes.publicKey).toBe(publicKey.length);
     expect(handler.sizes.privateKey).toBe(secretKey.length);
     expect(handler.sizes.signature).toBe(primitive.lengths.signature);
-    expect(signature).toHaveLength(primitive.lengths.signature);
+    expect(signature).toHaveLength(primitive.lengths.signature as number);
     expect(primitive.verify(signature, message, publicKey)).toBe(true);
     expect(await handler.verify({ message, signature, publicKey })).toBe(true);
 
