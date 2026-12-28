@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import * as ed25519 from "@stablelib/ed25519";
+import { sha512 } from "@noble/hashes/sha2.js";
 import { KeyId, KEY_ALGORITHMS } from "@majikah/majik-key";
+
+const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
+  "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
   getSignatureAlgorithm,
@@ -79,6 +85,72 @@ describe("Majik Signature algorithm registry", () => {
         ]),
     ).toThrow(/duplicate/i);
   });
+
+  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID])(
+    "signs and verifies the RFC 10073 composite, requiring both component signatures",
+    async () => {
+      const mlSeed = new Uint8Array(32).fill(0x31);
+      const edSeed = new Uint8Array(32).fill(0x72);
+      const ml = ml_dsa65.keygen(mlSeed);
+      const ed = ed25519.generateKeyPairFromSeed(edSeed);
+      const privateKey = new Uint8Array(64);
+      privateKey.set(mlSeed, 0);
+      privateKey.set(edSeed, 32);
+      const publicKey = new Uint8Array(1984);
+      publicKey.set(ml.publicKey, 0);
+      publicKey.set(ed.publicKey, 1952);
+      const handler = getSignatureAlgorithm(COMPOSITE_ML_DSA_65_ED25519_KEY_ID)!;
+      const message = new TextEncoder().encode("RFC 10073 composite signature round trip");
+      const prefix = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
+      const label = new TextEncoder().encode("COMPSIG-MLDSA65-Ed25519-SHA512");
+      const prehash = sha512(message);
+      const representative = new Uint8Array(prefix.length + label.length + 1 + prehash.length);
+      let offset = 0;
+      representative.set(prefix, offset); offset += prefix.length;
+      representative.set(label, offset); offset += label.length;
+      representative[offset] = 0; offset += 1;
+      representative.set(prehash, offset);
+
+      try {
+        expect(handler.sizes).toEqual({ publicKey: 1984, privateKey: 64, signature: 3373 });
+        const signature = await handler.sign({ message, privateKey });
+        expect(signature).toHaveLength(3373);
+        expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+
+        const badMl = Uint8Array.from(signature);
+        badMl[0] ^= 0x01;
+        expect(await handler.verify({ message, signature: badMl, publicKey })).toBe(false);
+
+        const badEd = Uint8Array.from(signature);
+        badEd[3372] ^= 0x01;
+        expect(await handler.verify({ message, signature: badEd, publicKey })).toBe(false);
+
+        expect(await handler.verify({
+          message: new TextEncoder().encode("changed message"),
+          signature,
+          publicKey,
+        })).toBe(false);
+
+        expect(ml_dsa65.verify(
+          signature.subarray(0, 3309),
+          representative,
+          publicKey.subarray(0, 1952),
+          { context: label },
+        )).toBe(true);
+        expect(ed25519.verify(
+          publicKey.subarray(1952, 1984),
+          representative,
+          signature.subarray(3309, 3373),
+        )).toBe(true);
+      } finally {
+        privateKey.fill(0);
+        ml.secretKey.fill(0);
+        ed.secretKey.fill(0);
+        representative.fill(0);
+        prehash.fill(0);
+      }
+    },
+  );
 
   it("provides known algorithm sizes through uniform handlers", () => {
     const ed = getSignatureAlgorithm(KeyId.ED25519)!;

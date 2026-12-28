@@ -1,8 +1,8 @@
 {
   "name": "@majikah/majik-signature",
   "type": "module",
-  "description": "Algorithm-agile content signing and verification with versioned v1 compatibility, post-quantum signature handlers, file envelopes, detached signatures, and batch manifests.",
-  "version": "2.3.0",
+  "description": "Algorithm-agile content signing and verification with standalone and RFC 10073 composite post-quantum hybrid signature handlers.",
+  "version": "2.4.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -96,7 +96,11 @@
     "data-integrity",
     "content-authentication",
     "majikah",
-    "majik-signature"
+    "majik-signature",
+    "composite-signature",
+    "composite-ml-dsa",
+    "rfc-10073",
+    "rfc-10082"
   ],
   "homepage": "https://github.com/Majikah/majik-signature#readme",
   "bugs": {
