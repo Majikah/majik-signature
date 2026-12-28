@@ -3,6 +3,7 @@ import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as ed25519 from "@stablelib/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
+import { p256 } from "@noble/curves/nist.js";
 import { KeyId, KEY_ALGORITHMS } from "@majikah/majik-key";
 import {
   DEFAULT_SIGNATURE_ALGORITHMS,
@@ -17,6 +18,8 @@ import {
 
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
   "pq:composite-ml-dsa-65-ed25519" as keyof typeof KEY_ALGORITHMS;
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
+  "pq:composite-ml-dsa-65-ecdsa-p256" as keyof typeof KEY_ALGORITHMS;
 
 describe("Majik Signature algorithm registry", () => {
   it("defaults to Ed25519 plus ML-DSA-87", () => {
@@ -148,6 +151,69 @@ describe("Majik Signature algorithm registry", () => {
         ed.secretKey.fill(0);
         representative.fill(0);
         prehash.fill(0);
+      }
+    },
+  );
+
+  it.skipIf(!KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID])(
+    "signs and verifies the RFC 10073 ML-DSA-65 + ECDSA P-256 composite",
+    async () => {
+      const mlSeed = new Uint8Array(32).fill(0x31);
+      const p256Scalar = new Uint8Array(32);
+      p256Scalar[31] = 1;
+      const ml = ml_dsa65.keygen(mlSeed);
+      const p256PublicKey = p256.getPublicKey(p256Scalar, false);
+      const privateKey = new Uint8Array(64);
+      privateKey.set(mlSeed, 0);
+      privateKey.set(p256Scalar, 32);
+      const publicKey = new Uint8Array(2017);
+      publicKey.set(ml.publicKey, 0);
+      publicKey.set(p256PublicKey, 1952);
+      const handler = getSignatureAlgorithm(COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID)!;
+      const message = new TextEncoder().encode("RFC 10073 P-256 composite signature round trip");
+      const prefix = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
+      const label = new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
+      const prehash = sha512(message);
+      const representative = new Uint8Array(prefix.length + label.length + 1 + prehash.length);
+      let offset = 0;
+      representative.set(prefix, offset); offset += prefix.length;
+      representative.set(label, offset); offset += label.length;
+      representative[offset] = 0; offset += 1;
+      representative.set(prehash, offset);
+
+      try {
+        const signature = await handler.sign({ message, privateKey });
+        expect(signature.length).toBeGreaterThanOrEqual(3317);
+        expect(signature.length).toBeLessThanOrEqual(3381);
+        expect(await handler.verify({ message, signature, publicKey })).toBe(true);
+        const ecdsaDer = signature.subarray(3309);
+        expect(p256.verify(
+          ecdsaDer,
+          representative,
+          p256PublicKey,
+          { format: "der" },
+        )).toBe(true);
+
+        const badMl = Uint8Array.from(signature);
+        badMl[0] ^= 0x01;
+        expect(await handler.verify({ message, signature: badMl, publicKey })).toBe(false);
+
+        const badEcdsa = Uint8Array.from(signature);
+        badEcdsa[badEcdsa.length - 1] ^= 0x01;
+        expect(await handler.verify({ message, signature: badEcdsa, publicKey })).toBe(false);
+
+        expect(await handler.verify({
+          message: new TextEncoder().encode("changed P-256 composite message"),
+          signature,
+          publicKey,
+        })).toBe(false);
+      } finally {
+        privateKey.fill(0);
+        p256Scalar.fill(0);
+        ml.secretKey.fill(0);
+        representative.fill(0);
+        prehash.fill(0);
+        p256PublicKey.fill(0);
       }
     },
   );

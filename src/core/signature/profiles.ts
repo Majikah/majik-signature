@@ -53,3 +53,11 @@ export const SIGNATURE_PROFILE_MAXIMUM_PQ_ALGORITHMS = Object.freeze([
  */
 export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ED25519_ALGORITHMS =
   Object.freeze([COMPOSITE_ML_DSA_65_ED25519_KEY_ID] as const);
+
+
+/** Composite ML-DSA-65 + ECDSA P-256, the ETSI-recommended PAdES hybrid. */
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
+  "pq:composite-ml-dsa-65-ecdsa-p256" as MajikKeyId;
+
+export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ECDSA_P256_ALGORITHMS =
+  Object.freeze([COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID] as const);

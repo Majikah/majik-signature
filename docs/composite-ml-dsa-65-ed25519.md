@@ -32,3 +32,24 @@ Majik Key 1.5.0 before accepting the implementation as enabled.
 CMS and PAdES identifier semantics are implemented separately in
 MajikPAdES against RFC 10082. This handler does not claim independent
 interoperability certification.
+
+
+## PAdES-recommended ECDSA P-256 composite
+
+The preferred PAdES profile for the ETSI TS 119 312 V2.2.1 hybrid suite is
+RFC 10073 `id-MLDSA65-ECDSA-P256-SHA512` (OID
+`1.3.6.1.5.5.7.6.45`). It uses the same RFC 10073 composite message
+representative construction with the label
+`COMPSIG-MLDSA65-ECDSA-P256-SHA512`, an empty application context, and
+SHA-512 pre-hashing. ML-DSA-65 signs with the composite label as its FIPS 204
+context; ECDSA uses secp256r1 with SHA-256 as specified for the traditional
+component.
+
+The public key is ML-DSA-65 (1,952 bytes) followed by the uncompressed SEC 1
+P-256 point (65 bytes). The signature is the 3,309-byte ML-DSA-65 signature
+followed by DER `Ecdsa-Sig-Value`. The handler strictly parses canonical DER,
+rejects trailing bytes and malformed INTEGER encodings, and accepts a result
+only when both component verifications succeed.
+
+The Ed25519 composite remains a distinct general-purpose RFC 10073 profile and
+is not the PAdES-recommended profile in ETSI TS 119 312 V2.2.1 Table 3.3.

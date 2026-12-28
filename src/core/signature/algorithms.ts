@@ -28,6 +28,7 @@ import {
 } from "@noble/post-quantum/slh-dsa.js";
 import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
 import { sha512 } from "@noble/hashes/sha2.js";
+import { p256 } from "@noble/curves/nist.js";
 import { MAX_ALGORITHM_ID_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD } from "../constants.js";
 import { isDenseDataArray } from "../security/untrusted-input.js";
 import {
@@ -80,6 +81,171 @@ function compositeMessageRepresentative(message: Uint8Array): Uint8Array {
   representative.set(prehash, offset);
   prehash.fill(0);
   return representative;
+}
+
+/** RFC 10073 id-MLDSA65-ECDSA-P256-SHA512 composite identifier. */
+const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
+  "pq:composite-ml-dsa-65-ecdsa-p256" as MajikKeyId;
+const COMPOSITE_P256_LABEL =
+  new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
+
+function compositeP256MessageRepresentative(message: Uint8Array): Uint8Array {
+  const prehash = sha512(message);
+  const representative = new Uint8Array(
+    COMPOSITE_PREFIX.length + COMPOSITE_P256_LABEL.length + 1 + prehash.length,
+  );
+  let offset = 0;
+  representative.set(COMPOSITE_PREFIX, offset);
+  offset += COMPOSITE_PREFIX.length;
+  representative.set(COMPOSITE_P256_LABEL, offset);
+  offset += COMPOSITE_P256_LABEL.length;
+  representative[offset] = 0;
+  offset += 1;
+  representative.set(prehash, offset);
+  prehash.fill(0);
+  return representative;
+}
+
+function encodeDerInteger(value: Uint8Array): Uint8Array {
+  let first = 0;
+  while (first < value.length && value[first] === 0) first += 1;
+  if (first === value.length) {
+    throw new TypeError("ECDSA signature integer cannot be zero");
+  }
+  const significant = value.subarray(first);
+  const prefix = (significant[0]! & 0x80) !== 0 ? 1 : 0;
+  const output = new Uint8Array(2 + prefix + significant.length);
+  output[0] = 0x02;
+  output[1] = prefix + significant.length;
+  if (prefix) output[2] = 0;
+  output.set(significant, 2 + prefix);
+  return output;
+}
+
+/** Encode raw r||s as the RFC 3279 DER Ecdsa-Sig-Value representation. */
+function encodeEcdsaDerSignature(compact: Uint8Array): Uint8Array {
+  if (compact.length !== 64) {
+    throw new TypeError("P-256 compact ECDSA signature must contain exactly 64 bytes");
+  }
+  const r = encodeDerInteger(compact.subarray(0, 32));
+  const s = encodeDerInteger(compact.subarray(32, 64));
+  const bodyLength = r.length + s.length;
+  const output = new Uint8Array(2 + bodyLength);
+  output[0] = 0x30;
+  output[1] = bodyLength;
+  output.set(r, 2);
+  output.set(s, 2 + r.length);
+  return output;
+}
+
+function decodeDerInteger(
+  der: Uint8Array,
+  offset: number,
+): { readonly value: Uint8Array; readonly next: number } | undefined {
+  if (offset + 2 > der.length || der[offset] !== 0x02) return undefined;
+  const length = der[offset + 1]!;
+  const start = offset + 2;
+  const end = start + length;
+  if (length < 1 || length > 33 || end > der.length) return undefined;
+  const encoded = der.subarray(start, end);
+  if ((encoded[0]! & 0x80) !== 0) return undefined; // INTEGER must be non-negative.
+  if (encoded.length > 1 && encoded[0] === 0 && (encoded[1]! & 0x80) === 0) {
+    return undefined; // Reject unnecessary sign padding.
+  }
+  if (encoded.length === 33 && encoded[0] !== 0) return undefined;
+  const significant = encoded[0] === 0 ? encoded.subarray(1) : encoded;
+  if (significant.length === 0 || significant.length > 32 ||
+      significant.every((byte) => byte === 0)) return undefined;
+  const value = new Uint8Array(32);
+  value.set(significant, 32 - significant.length);
+  return { value, next: end };
+}
+
+/** Strict DER parser; rejects trailing data, non-minimal INTEGERs and invalid lengths. */
+function decodeEcdsaDerSignature(der: Uint8Array): Uint8Array | undefined {
+  if (der.length < 8 || der.length > 72 || der[0] !== 0x30 ||
+      der[1] !== der.length - 2) return undefined;
+  const r = decodeDerInteger(der, 2);
+  if (!r) return undefined;
+  const s = decodeDerInteger(der, r.next);
+  if (!s || s.next !== der.length) return undefined;
+  const compact = new Uint8Array(64);
+  compact.set(r.value, 0);
+  compact.set(s.value, 32);
+  return compact;
+}
+
+function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
+  const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID];
+  if (!definition || !definition.implemented ||
+      definition.purpose !== "signature" ||
+      (definition.status !== "stable" && definition.status !== "experimental")) {
+    return undefined;
+  }
+  return new MajikSignatureHandler({
+    keyId: COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID,
+    name: "Composite ML-DSA-65 + ECDSA P-256 (RFC 10073)",
+    sizes: {
+      publicKey: 2017,
+      privateKey: 64,
+      signature: { min: 3317, max: 3381 },
+    },
+    sign: ({ message, privateKey }) => {
+      const representative = compositeP256MessageRepresentative(message);
+      let mlDsaSecret: Uint8Array | undefined;
+      try {
+        const mlDsa = ml_dsa65.keygen(privateKey.subarray(0, 32));
+        mlDsaSecret = mlDsa.secretKey;
+        const p256Secret = privateKey.subarray(32, 64);
+        if (!p256.utils.isValidSecretKey(p256Secret)) {
+          throw new TypeError("Composite ECDSA P-256 private scalar is invalid");
+        }
+        const mlDsaSignature = ml_dsa65.sign(
+          representative,
+          mlDsaSecret,
+          { context: COMPOSITE_P256_LABEL },
+        );
+        // The registered traditional component is ecdsa-with-SHA256.
+        const compactEcdsaSignature = p256.sign(representative, p256Secret);
+        const derEcdsaSignature = encodeEcdsaDerSignature(compactEcdsaSignature);
+        const signature = new Uint8Array(mlDsaSignature.length + derEcdsaSignature.length);
+        signature.set(mlDsaSignature, 0);
+        signature.set(derEcdsaSignature, mlDsaSignature.length);
+        compactEcdsaSignature.fill(0);
+        derEcdsaSignature.fill(0);
+        return signature;
+      } finally {
+        representative.fill(0);
+        mlDsaSecret?.fill(0);
+      }
+    },
+    verify: ({ message, signature, publicKey }) => {
+      if (signature.length <= 3309) return false;
+      const representative = compositeP256MessageRepresentative(message);
+      const compactEcdsaSignature = decodeEcdsaDerSignature(signature.subarray(3309));
+      if (!compactEcdsaSignature) {
+        representative.fill(0);
+        return false;
+      }
+      try {
+        const mlDsaValid = ml_dsa65.verify(
+          signature.subarray(0, 3309),
+          representative,
+          publicKey.subarray(0, 1952),
+          { context: COMPOSITE_P256_LABEL },
+        );
+        const ecdsaValid = p256.verify(
+          compactEcdsaSignature,
+          representative,
+          publicKey.subarray(1952, 2017),
+        );
+        return mlDsaValid && ecdsaValid;
+      } finally {
+        representative.fill(0);
+        compactEcdsaSignature.fill(0);
+      }
+    },
+  });
 }
 
 function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
@@ -160,6 +326,11 @@ interface NobleSignaturePrimitive {
  */
 const SIGNATURE_SIZES: Readonly<Record<string, SignatureHandlerSizes>> = Object.freeze({
   [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: { publicKey: 1984, privateKey: 64, signature: 3373 },
+  [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: {
+    publicKey: 2017,
+    privateKey: 64,
+    signature: { min: 3317, max: 3381 },
+  },
   [KeyId.ML_DSA_44]: { publicKey: 1312, privateKey: 2560, signature: 2420 },
   [KeyId.ML_DSA_65]: { publicKey: 1952, privateKey: 4032, signature: 3309 },
   [KeyId.ML_DSA_87]: { publicKey: 2592, privateKey: 4896, signature: 4627 },
@@ -220,6 +391,7 @@ function ed25519Adapter(): SignatureHandler {
 }
 
 const compositeMlDsa65Ed25519 = compositeMlDsa65Ed25519Adapter();
+const compositeMlDsa65EcdsaP256 = compositeMlDsa65EcdsaP256Adapter();
 
 const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   ed25519Adapter(),
@@ -241,6 +413,7 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3, padded)", falcon512padded),
   nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3, padded)", falcon1024padded),
   ...(compositeMlDsa65Ed25519 ? [compositeMlDsa65Ed25519] : []),
+  ...(compositeMlDsa65EcdsaP256 ? [compositeMlDsa65EcdsaP256] : []),
 ]);
 
 /**
