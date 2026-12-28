@@ -57,15 +57,35 @@ export {
 export type SignatureAlgorithm = SignatureHandler;
 
 /** RFC 10073 composite key identifier added by the coordinated Majik Key release. */
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
+  "pq:composite-ml-dsa-44-ed25519" as MajikKeyId;
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
   "pq:composite-ml-dsa-65-ed25519" as MajikKeyId;
 const COMPOSITE_PREFIX = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
+const COMPOSITE44_LABEL = new TextEncoder().encode("COMPSIG-MLDSA44-Ed25519-SHA512");
 const COMPOSITE_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-Ed25519-SHA512");
 
 /**
  * Build RFC 10073 M' for the empty application context:
  * Prefix || Label || len(ctx) || ctx || SHA-512(message).
  */
+function composite44MessageRepresentative(message: Uint8Array): Uint8Array {
+  const prehash = sha512(message);
+  const representative = new Uint8Array(
+    COMPOSITE_PREFIX.length + COMPOSITE44_LABEL.length + 1 + prehash.length,
+  );
+  let offset = 0;
+  representative.set(COMPOSITE_PREFIX, offset);
+  offset += COMPOSITE_PREFIX.length;
+  representative.set(COMPOSITE44_LABEL, offset);
+  offset += COMPOSITE44_LABEL.length;
+  representative[offset] = 0;
+  offset += 1;
+  representative.set(prehash, offset);
+  prehash.fill(0);
+  return representative;
+}
+
 function compositeMessageRepresentative(message: Uint8Array): Uint8Array {
   const prehash = sha512(message);
   const representative = new Uint8Array(
@@ -251,6 +271,64 @@ function compositeMlDsa65EcdsaP256Adapter(): SignatureHandler | undefined {
   });
 }
 
+function compositeMlDsa44Ed25519Adapter(): SignatureHandler | undefined {
+  const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_44_ED25519_KEY_ID];
+  if (!definition || !definition.implemented ||
+      definition.purpose !== "signature" ||
+      (definition.status !== "stable" && definition.status !== "experimental")) {
+    return undefined;
+  }
+  return new MajikSignatureHandler({
+    keyId: COMPOSITE_ML_DSA_44_ED25519_KEY_ID,
+    name: "Composite ML-DSA-44 + Ed25519 (RFC 10073)",
+    sizes: { publicKey: 1344, privateKey: 64, signature: 2484 },
+    sign: ({ message, privateKey }) => {
+      const representative = composite44MessageRepresentative(message);
+      let mlDsaSecret: Uint8Array | undefined;
+      let ed25519Secret: Uint8Array | undefined;
+      try {
+        const mlDsa = ml_dsa44.keygen(privateKey.subarray(0, 32));
+        mlDsaSecret = mlDsa.secretKey;
+        const classical = ed25519.generateKeyPairFromSeed(privateKey.subarray(32, 64));
+        ed25519Secret = classical.secretKey;
+        const mlDsaSignature = ml_dsa44.sign(
+          representative,
+          mlDsaSecret,
+          { context: COMPOSITE44_LABEL },
+        );
+        const ed25519Signature = ed25519.sign(ed25519Secret, representative);
+        const signature = new Uint8Array(2420 + 64);
+        signature.set(mlDsaSignature, 0);
+        signature.set(ed25519Signature, 2420);
+        return signature;
+      } finally {
+        representative.fill(0);
+        mlDsaSecret?.fill(0);
+        ed25519Secret?.fill(0);
+      }
+    },
+    verify: ({ message, signature, publicKey }) => {
+      const representative = composite44MessageRepresentative(message);
+      try {
+        const mlDsaValid = ml_dsa44.verify(
+          signature.subarray(0, 2420),
+          representative,
+          publicKey.subarray(0, 1312),
+          { context: COMPOSITE44_LABEL },
+        );
+        const ed25519Valid = ed25519.verify(
+          publicKey.subarray(1312, 1344),
+          representative,
+          signature.subarray(2420, 2484),
+        );
+        return mlDsaValid && ed25519Valid;
+      } finally {
+        representative.fill(0);
+      }
+    },
+  });
+}
+
 function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
   const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID];
   // Majik Signature remains importable with Majik Key 1.4.x while the
@@ -328,6 +406,7 @@ interface NobleSignaturePrimitive {
  * derivation recipe; it must agree with the selected KeyId's standard.
  */
 const SIGNATURE_SIZES: Readonly<Record<string, SignatureHandlerSizes>> = Object.freeze({
+  [COMPOSITE_ML_DSA_44_ED25519_KEY_ID]: { publicKey: 1344, privateKey: 64, signature: 2484 },
   [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: { publicKey: 1984, privateKey: 64, signature: 3373 },
   [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: {
     publicKey: 2017,
@@ -393,6 +472,7 @@ function ed25519Adapter(): SignatureHandler {
   });
 }
 
+const compositeMlDsa44Ed25519 = compositeMlDsa44Ed25519Adapter();
 const compositeMlDsa65Ed25519 = compositeMlDsa65Ed25519Adapter();
 const compositeMlDsa65EcdsaP256 = compositeMlDsa65EcdsaP256Adapter();
 
@@ -415,6 +495,7 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   nobleAdapter(KeyId.SLH_DSA_SHAKE_256F, "SLH-DSA-SHAKE-256f", slh_dsa_shake_256f),
   nobleAdapter(KeyId.FALCON_512, "Falcon-512 (Round 3, padded)", falcon512padded),
   nobleAdapter(KeyId.FALCON_1024, "Falcon-1024 (Round 3, padded)", falcon1024padded),
+  ...(compositeMlDsa44Ed25519 ? [compositeMlDsa44Ed25519] : []),
   ...(compositeMlDsa65Ed25519 ? [compositeMlDsa65Ed25519] : []),
   ...(compositeMlDsa65EcdsaP256 ? [compositeMlDsa65EcdsaP256] : []),
 ]);
