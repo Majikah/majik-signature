@@ -1,4 +1,4 @@
-# Composite ML-DSA-65 + Ed25519 signature handler
+# Composite ML-DSA signature handlers
 
 This handler implements the RFC 10073 `id-MLDSA65-Ed25519-SHA512` composite
 as a single `SignatureHandler` registered under
