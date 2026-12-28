@@ -53,3 +53,23 @@ only when both component verifications succeed.
 
 The Ed25519 composite remains a distinct general-purpose RFC 10073 profile and
 is not the PAdES-recommended profile in ETSI TS 119 312 V2.2.1 Table 3.3.
+
+## ML-DSA-44 + Ed25519 general-purpose composite
+
+The RFC 10073 `id-MLDSA44-Ed25519-SHA512` profile uses OID
+`1.3.6.1.5.5.7.6.39`, label `COMPSIG-MLDSA44-Ed25519-SHA512`, and SHA-512
+pre-hashing. Majik Signature registers it as the distinct
+`pq:composite-ml-dsa-44-ed25519` handler when the matching Majik Key
+definition is installed.
+
+- Message representative: `CompositeAlgorithmSignatures2025 || Label || 0x00 || SHA-512(M)`.
+- ML-DSA-44 receives the composite label as its FIPS 204 context.
+- Public key: ML-DSA-44 (1,312 bytes) || Ed25519 (32 bytes), total 1,344 bytes.
+- Signature: ML-DSA-44 (2,420 bytes) || Ed25519 (64 bytes), total 2,484 bytes.
+- Private input: independent ML-DSA-44 seed (32 bytes) || Ed25519 seed (32 bytes).
+
+Verification requires both components to succeed. RFC 10073 Section 10.4
+recommends this pairing for performance- and bandwidth-sensitive use cases.
+It is a general-purpose hybrid, not the PAdES-recommended algorithm in the
+current ETSI profile policy; MajikPAdES recognizes OID .39 without permitting
+it as a PAdES signing profile.
