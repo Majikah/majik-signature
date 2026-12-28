@@ -58,9 +58,9 @@ export type SignatureAlgorithm = SignatureHandler;
 
 /** RFC 10073 composite key identifier added by the coordinated Majik Key release. */
 const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-44-ed25519" as MajikKeyId;
+  "pq:composite-ml-dsa-44-ed25519" as unknown as MajikKeyId;
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
-  "pq:composite-ml-dsa-65-ed25519" as MajikKeyId;
+  "pq:composite-ml-dsa-65-ed25519" as unknown as MajikKeyId;
 const COMPOSITE_PREFIX = new TextEncoder().encode("CompositeAlgorithmSignatures2025");
 const COMPOSITE44_LABEL = new TextEncoder().encode("COMPSIG-MLDSA44-Ed25519-SHA512");
 const COMPOSITE_LABEL = new TextEncoder().encode("COMPSIG-MLDSA65-Ed25519-SHA512");
@@ -105,7 +105,7 @@ function compositeMessageRepresentative(message: Uint8Array): Uint8Array {
 
 /** RFC 10073 id-MLDSA65-ECDSA-P256-SHA512 composite identifier. */
 const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
-  "pq:composite-ml-dsa-65-ecdsa-p256" as MajikKeyId;
+  "pq:composite-ml-dsa-65-ecdsa-p256" as unknown as MajikKeyId;
 const COMPOSITE_P256_LABEL =
   new TextEncoder().encode("COMPSIG-MLDSA65-ECDSA-P256-SHA512");
 
