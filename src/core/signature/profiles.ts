@@ -7,6 +7,8 @@
 import { KeyId, type KeyId as MajikKeyId } from "@majikah/majik-key";
 
 /** Added by Majik Key 1.5.0; cast keeps 1.4.x consumers source-compatible during coordinated rollout. */
+const COMPOSITE_ML_DSA_44_ED25519_KEY_ID =
+  "pq:composite-ml-dsa-44-ed25519" as MajikKeyId;
 const COMPOSITE_ML_DSA_65_ED25519_KEY_ID =
   "pq:composite-ml-dsa-65-ed25519" as MajikKeyId;
 
@@ -61,3 +63,7 @@ const COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID =
 
 export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_65_ECDSA_P256_ALGORITHMS =
   Object.freeze([COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID] as const);
+
+/** Composite ML-DSA-44 + Ed25519 (RFC 10073 / RFC 10082), general-purpose. */
+export const SIGNATURE_PROFILE_COMPOSITE_ML_DSA_44_ED25519_ALGORITHMS =
+  Object.freeze([COMPOSITE_ML_DSA_44_ED25519_KEY_ID] as const);
