@@ -244,7 +244,12 @@ const ECDSA_HANDLERS: readonly SignatureHandler[] = Object.freeze([
   }, true),
 ]);
 
-const ED448_HANDLER = nobleHandler(KeyId.ED448, "Ed448", ed448, {
+const ED448_PRIMITIVE: NobleSignaturePrimitive = {
+  sign: (message, secretKey) => ed448.sign(message, secretKey),
+  verify: (signature, message, publicKey) => ed448.verify(signature, message, publicKey),
+};
+
+const ED448_HANDLER = nobleHandler(KeyId.ED448, "Ed448", ED448_PRIMITIVE, {
   publicKey: 57, privateKey: 57, signature: 114,
 });
 

@@ -132,14 +132,15 @@ function copyRsaOptions(
   if (padding === "pkcs1-v1_5" && value.saltLength !== undefined) {
     throw new TypeError("saltLength is only valid with RSA-PSS");
   }
-  if (value.saltLength !== undefined &&
-      (!Number.isInteger(value.saltLength) || value.saltLength < 0 || value.saltLength > 512)) {
+  const saltLength = value.saltLength;
+  if (saltLength !== undefined &&
+      (typeof saltLength !== "number" || !Number.isInteger(saltLength) || saltLength < 0 || saltLength > 512)) {
     throw new TypeError("RSA-PSS saltLength must be an integer from 0 to 512 bytes");
   }
   return Object.freeze({
     padding,
     hashAlgorithm,
-    ...(value.saltLength === undefined ? {} : { saltLength: value.saltLength }),
+    ...(saltLength === undefined ? {} : { saltLength }),
   });
 }
 
