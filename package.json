@@ -2,7 +2,7 @@
   "name": "@majikah/majik-signature",
   "type": "module",
   "description": "Algorithm-agile signing and verification primitives for classical, post-quantum, and hybrid cryptography.",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
