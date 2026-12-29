@@ -132,8 +132,20 @@ export {
   SignatureHandlerRegistry,
   SIGNATURE_HANDLER_REGISTRY,
   SignatureValidator,
+  encodeEcdsaDerSignature,
+  decodeEcdsaDerSignature,
+  signBytes,
+  verifyBytes,
+  publicKeyFromMajikKey,
+  CLASSICAL_SIGNATURE_HANDLERS,
 } from "./core/signature/index.js";
 export type { RFC10073CompositeKeyId } from "./core/signature/index.js";
+export type {
+  RsaSignaturePadding,
+  RsaSignatureOptions,
+  SignBytesOptions,
+  VerifyBytesOptions,
+} from "./core/signature/index.js";
 export { MajikKeySignatureAdapter } from "./adapters/majik-key/index.js";
 export type {
   MajikKeySignatureReference,

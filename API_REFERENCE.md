@@ -18,6 +18,7 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [Legacy V1 workflow examples](#legacy-v1-workflow-examples)
 - [Current V2 API reference](#current-v2-api-reference)
 - [V2 signature algorithm selection](#v2-signature-algorithm-selection)
+- [Raw-byte primitives for format SDKs](#raw-byte-primitives-for-format-sdks)
 - [RFC 10073 composite handlers and key adapter](#rfc-10073-composite-handlers-and-key-adapter)
 - [Legacy V1 API reference](#legacy-v1-api-reference)
 - [Supported file formats](#supported-file-formats)
@@ -26,15 +27,61 @@ The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registe
 - [Error handling](#error-handling)
 - [Security considerations](#security-considerations)
 
+## Raw-byte primitives for format SDKs
+
+Majik Signature provides algorithm-level signing and verification without
+owning a higher-level format. Use these methods from dependent packages such
+as MajikX509 and MajikPAdES:
+
+```ts
+import { KeyId } from "@majikah/majik-key";
+import { MajikSignature } from "@majikah/majik-signature";
+
+const signature = await MajikSignature.signBytes(canonicalBytes, account, {
+  keyId: KeyId.ECDSA_P256,
+});
+const publicKey = MajikSignature.publicKeyFromMajikKey(account, KeyId.ECDSA_P256);
+const valid = await MajikSignature.verifyBytes(
+  canonicalBytes,
+  signature,
+  publicKey,
+  { keyId: KeyId.ECDSA_P256 },
+);
+```
+
+These methods consume the exact byte sequence defined by the calling standard.
+They return or consume raw algorithm signatures; they do not create a V1/V2
+record, certificate, CSR, CMS object, PDF byte range, or PAdES container.
+Verification uses the public key supplied by the caller and does not establish
+trust in it.
+
+ECDSA primitive signatures use fixed-width compact `r || s` encoding.
+Call `encodeEcdsaDerSignature(keyId, signature)` when the format requires
+ASN.1 DER `Ecdsa-Sig-Value`, and `decodeEcdsaDerSignature()` when importing a
+DER value for primitive verification. SPKI and AlgorithmIdentifier
+construction remain the format package's responsibility.
+
+Raw RSA APIs accept `rsa` parameters for `pss` or `pkcs1-v1_5` and
+SHA-256/384/512. Omitted options mean RSA-PSS/SHA-256 with a digest-length
+salt. The format package must encode matching algorithm parameters and pass
+the same tuple to verification. The current V2 record schema has no per-entry
+RSA parameter field, so V2 record signing uses the default tuple.
+
+Format-specific entry points belong in their own packages:
+`MajikX509.signCertificate()/verifyCertificate()` and
+`MajikPAdES.signPAdES()/verifyPAdES()`. CSR operations should identify the
+request object explicitly. This keeps Majik Signature independent from both
+packages and avoids circular dependencies.
+
 ## RFC 10073 composite handlers and key adapter
 
-Majik Signature registers three algorithm-level composite handlers when used with `@majikah/majik-key@^1.5.0`: ML-DSA-44 + Ed25519 (OID `1.3.6.1.5.5.7.6.39`), ML-DSA-65 + ECDSA P-256 (OID `1.3.6.1.5.5.7.6.45`), and ML-DSA-65 + Ed25519 (OID `1.3.6.1.5.5.7.6.48`). A composite key ID represents one composite keypair and one signature value; it is not the same as selecting two standalone key IDs.
+Majik Signature registers three algorithm-level composite handlers when used with `@majikah/majik-key@^1.6.0`: ML-DSA-44 + Ed25519 (OID `1.3.6.1.5.5.7.6.39`), ML-DSA-65 + ECDSA P-256 (OID `1.3.6.1.5.5.7.6.45`), and ML-DSA-65 + Ed25519 (OID `1.3.6.1.5.5.7.6.48`). A composite key ID represents one composite keypair and one signature value; it is not the same as selecting two standalone key IDs.
 
 Each composite handler implements RFC 10073 message construction. `buildRFC10073MessageRepresentative(message, keyId, applicationContext?)` returns `Prefix || Label || len(ctx) || ctx || SHA-512(message)`. The optional application context is 0–255 bytes and is separate from the ML-DSA FIPS 204 context, which is the fixed composite label. `SignatureHandler.sign()` and `.verify()` accept an optional `context` property only when the handler advertises `applicationContext` support.
 
 ### Account-scoped Majik Key access
 
-`MajikKeySignatureAdapter` implements the key-custody boundary expected by standards adapters such as MajikPAdES. It exposes `reference()`, `getPublicKey()`, and `withPrivateKey()`. References are bound to the account fingerprint and KeyId; every `withPrivateKey()` call uses a detached temporary byte array and wipes it in `finally`. The adapter also provides a direct `sign(keyId, message, context?)` convenience method.
+`MajikKeySignatureAdapter` implements the key-custody boundary expected by standards adapters such as MajikPAdES. It exposes `reference()`, `getPublicKey()`, and `withPrivateKey()`. References are bound to the account fingerprint and KeyId; every `withPrivateKey()` call uses a detached temporary byte array and wipes it in `finally`. The adapter also provides a direct `sign(keyId, message, context?, rsa?)` convenience method.
 
 ```ts
 import { KeyId } from "@majikah/majik-key";

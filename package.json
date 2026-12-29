@@ -1,7 +1,7 @@
 {
   "name": "@majikah/majik-signature",
   "type": "module",
-  "description": "Algorithm-agile content signing and verification with standalone and RFC 10073 composite post-quantum hybrid signature handlers.",
+  "description": "Algorithm-agile signing and verification primitives for classical, post-quantum, and hybrid cryptography.",
   "version": "2.4.0",
   "license": "Apache-2.0",
   "author": "Zelijah",
@@ -100,7 +100,15 @@
     "composite-signature",
     "composite-ml-dsa",
     "rfc-10073",
-    "rfc-10082"
+    "rfc-10082",
+    "ed448",
+    "ecdsa",
+    "rsa",
+    "x509",
+    "pkix",
+    "pades",
+    "cms",
+    "certificate-signing"
   ],
   "homepage": "https://github.com/Majikah/majik-signature#readme",
   "bugs": {
@@ -130,7 +138,7 @@
     "test:browser": "npm run build && node scripts/browser-smoke.mjs"
   },
   "dependencies": {
-    "@majikah/majik-key": "^1.5.0",
+    "@majikah/majik-key": "^1.6.0",
     "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.5.1",
     "@noble/post-quantum": "^0.8.0",

@@ -1,5 +1,6 @@
 import { KEY_ALGORITHMS, type KeyId, type MajikKey } from "@majikah/majik-key";
 import { getSignatureAlgorithm } from "../../core/signature/algorithms.js";
+import type { RsaSignatureOptions } from "../../core/signature/handler.js";
 
 /** Opaque reference bound to one Majik Key account and a single signing KeyId. */
 export interface MajikKeySignatureReference {
@@ -108,6 +109,7 @@ export class MajikKeySignatureAdapter implements MajikKeySignatureKeyProvider {
     keyId: string,
     message: Uint8Array,
     context?: Uint8Array,
+    rsa?: RsaSignatureOptions,
   ): Promise<Uint8Array> {
     const handler = getSignatureAlgorithm(keyId);
     if (!handler) {
@@ -119,6 +121,7 @@ export class MajikKeySignatureAdapter implements MajikKeySignatureKeyProvider {
         message,
         privateKey,
         ...(context === undefined ? {} : { context }),
+        ...(rsa === undefined ? {} : { rsa }),
       })),
     );
   }
