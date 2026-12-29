@@ -16,7 +16,12 @@ import {
 
 interface NobleSignaturePrimitive {
   sign(message: Uint8Array, secretKey: Uint8Array): Uint8Array;
-  verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean;
+  verify(
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array,
+    options?: { readonly lowS?: boolean },
+  ): boolean;
 }
 
 function nobleHandler(
@@ -24,14 +29,22 @@ function nobleHandler(
   name: string,
   primitive: NobleSignaturePrimitive,
   sizes: SignatureHandlerSizes,
+  allowHighS = false,
 ): SignatureHandler {
   return new MajikSignatureHandler({
     keyId,
     name,
     sizes,
     sign: ({ message, privateKey }) => primitive.sign(message, privateKey),
-    verify: ({ message, signature, publicKey }) =>
-      primitive.verify(signature, message, publicKey),
+    verify: ({ message, signature, publicKey }) => {
+      try {
+        return allowHighS
+          ? primitive.verify(signature, message, publicKey, { lowS: false })
+          : primitive.verify(signature, message, publicKey);
+      } catch {
+        return false;
+      }
+    },
   });
 }
 
@@ -139,23 +152,26 @@ async function rsaSign(
   const subtle = subtleCrypto();
   const parameters = rsaAlgorithmIdentifier(options);
   const pkcs8 = wrapRsaPrivateKey(privateKey);
+  let key: CryptoKey;
+  const keyData = toArrayBuffer(pkcs8);
   try {
-    const key = await subtle.importKey(
+    key = await subtle.importKey(
       "pkcs8",
-      toArrayBuffer(pkcs8),
+      keyData,
       parameters.importAlgorithm,
       false,
       ["sign"],
     );
-    const signature = await subtle.sign(
-      parameters.operation,
-      key,
-      toArrayBuffer(message),
-    );
-    return new Uint8Array(signature);
   } finally {
+    new Uint8Array(keyData).fill(0);
     pkcs8.fill(0);
   }
+  const signature = await subtle.sign(
+    parameters.operation,
+    key,
+    toArrayBuffer(message),
+  );
+  return new Uint8Array(signature);
 }
 
 async function rsaVerify(
@@ -207,25 +223,25 @@ function rsaHandler(keyId: MajikKeyId, bits: 2048 | 3072 | 4096): SignatureHandl
 const ECDSA_HANDLERS: readonly SignatureHandler[] = Object.freeze([
   nobleHandler(KeyId.ECDSA_P256, "ECDSA P-256", p256, {
     publicKey: 65, privateKey: 32, signature: 64,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_P384, "ECDSA P-384", p384, {
     publicKey: 97, privateKey: 48, signature: 96,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_P521, "ECDSA P-521", p521, {
     publicKey: 133, privateKey: 66, signature: 132,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_SECP256K1, "ECDSA secp256k1", secp256k1, {
     publicKey: 65, privateKey: 32, signature: 64,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_BRAINPOOL_P256R1, "ECDSA brainpoolP256r1", brainpoolP256r1, {
     publicKey: 65, privateKey: 32, signature: 64,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_BRAINPOOL_P384R1, "ECDSA brainpoolP384r1", brainpoolP384r1, {
     publicKey: 97, privateKey: 48, signature: 96,
-  }),
+  }, true),
   nobleHandler(KeyId.ECDSA_BRAINPOOL_P512R1, "ECDSA brainpoolP512r1", brainpoolP512r1, {
     publicKey: 129, privateKey: 64, signature: 128,
-  }),
+  }, true),
 ]);
 
 const ED448_HANDLER = nobleHandler(KeyId.ED448, "Ed448", ed448, {

@@ -106,7 +106,6 @@ export interface MajikSignatureHandlerOptions {
   ) => MaybePromise<boolean>;
 }
 
-function assertBytes(
 function copyRsaOptions(
   keyId: KeyId,
   value: RsaSignatureOptions | undefined,
@@ -144,6 +143,7 @@ function copyRsaOptions(
   });
 }
 
+function assertBytes(
   value: unknown,
   field: string,
 ): asserts value is Uint8Array {

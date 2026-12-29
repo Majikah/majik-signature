@@ -1,6 +1,7 @@
 import type { KeyId as MajikKeyId, MajikKey } from "@majikah/majik-key";
 import { MajikKeySignatureAdapter } from "../../adapters/majik-key/index.js";
 import { SignatureValidator } from "./validator.js";
+import { isPlainDataRecord } from "../security/untrusted-input.js";
 import type { RsaSignatureOptions } from "./handler.js";
 
 /** Options for signing raw bytes with exactly one registered KeyId. */
@@ -36,8 +37,11 @@ export async function signBytes(
   key: MajikKey,
   options: SignBytesOptions,
 ): Promise<Uint8Array> {
-  if (!options || typeof options !== "object" || typeof options.keyId !== "string") {
-    throw new TypeError("A signing KeyId is required");
+  if (!isPlainDataRecord(options) || typeof options.keyId !== "string") {
+    throw new TypeError("Signing options must be a plain data object with a KeyId");
+  }
+  if (Object.keys(options).some((key) => !["keyId", "context", "rsa"].includes(key))) {
+    throw new TypeError("Signing options contain an unsupported property");
   }
   const bytes = toMessageBytes(message);
   try {
@@ -62,8 +66,11 @@ export async function verifyBytes(
   publicKey: Uint8Array | string,
   options: VerifyBytesOptions,
 ): Promise<boolean> {
-  if (!options || typeof options !== "object" || typeof options.keyId !== "string") {
-    throw new TypeError("A verification KeyId is required");
+  if (!isPlainDataRecord(options) || typeof options.keyId !== "string") {
+    throw new TypeError("Verification options must be a plain data object with a KeyId");
+  }
+  if (Object.keys(options).some((key) => !["keyId", "context", "rsa"].includes(key))) {
+    throw new TypeError("Verification options contain an unsupported property");
   }
   const bytes = toMessageBytes(message);
   try {
