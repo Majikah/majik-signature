@@ -57,6 +57,23 @@ It validates that a requested KeyId is an enabled signature key, binds
 references to the Majik Key account fingerprint, gives callbacks a temporary
 private-key copy, and wipes that copy after the operation.
 
+## Majik Key composite keypair semantics
+
+Majik Key 1.6.0 also exposes `composeKeypair()` for packaging multiple
+available keypairs into an ordered, length-delimited MJKC bundle. This is a
+key-container utility, not a registered `KeyId`, a cryptographic composite
+signature algorithm, or an implicit AND/OR signature policy.
+
+Do not pass a generic composed bundle to `signBytes()` as though it were one
+algorithm, and do not infer a signature combiner from its `cmp:` label.
+Consumers should select a concrete component KeyId when the target format
+defines one signature algorithm. Where a standard or application protocol
+requires multi-algorithm signatures, the dependent format package must define
+the exact signed-message construction, component ordering, algorithm
+identifiers, signature container, and all-components verification policy.
+Registered RFC 10073 composite algorithms remain separate single-KeyId
+handlers with their own construction rules.
+
 ## Algorithm mapping and format parameters
 
 Majik Key 1.6.0 adds namespaced classical KeyIds. Majik Signature registers
