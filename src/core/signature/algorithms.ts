@@ -42,6 +42,7 @@ import {
   type SignatureHandlerSizes,
 } from "./handler.js";
 import { SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS } from "./profiles.js";
+import { CLASSICAL_SIGNATURE_HANDLERS } from "./classical.js";
 
 export {
   MajikSignatureHandler,
@@ -478,6 +479,7 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
   ...(compositeMlDsa44Ed25519 ? [compositeMlDsa44Ed25519] : []),
   ...(compositeMlDsa65Ed25519 ? [compositeMlDsa65Ed25519] : []),
   ...(compositeMlDsa65EcdsaP256 ? [compositeMlDsa65EcdsaP256] : []),
+  ...CLASSICAL_SIGNATURE_HANDLERS,
 ]);
 
 /**

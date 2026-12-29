@@ -2,3 +2,6 @@
 export * from "./algorithms.js";
 export * from "./profiles.js";
 export * from "./validator.js";
+export * from "./classical.js";
+export * from "./encoding.js";
+export * from "./primitive.js";

@@ -6,7 +6,20 @@
  * Verification dispatches only from the declared signature version and never
  * retries a failed v2 verification as v1.
  */
-import type { MajikKey } from "@majikah/majik-key";
+import type { MajikKey, KeyId as MajikKeyId } from "@majikah/majik-key";
+import {
+  signBytes as signPrimitiveBytes,
+  verifyBytes as verifyPrimitiveBytes,
+  publicKeyFromMajikKey as getPrimitivePublicKey,
+} from "./core/signature/primitive.js";
+import {
+  encodeEcdsaDerSignature as encodeEcdsaDer,
+  decodeEcdsaDerSignature as decodeEcdsaDer,
+} from "./core/signature/encoding.js";
+import type {
+  SignBytesOptions,
+  VerifyBytesOptions,
+} from "./core/signature/primitive.js";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
 import { decodeCBOR } from "./core/cbor/index.js";
 import { parseV1SignatureFromCBORValue } from "./protocol/v1/signature.js";
@@ -502,6 +515,46 @@ export class MajikSignature {
 
   /** The facade is static-only; use its class methods and handler properties. */
   private constructor() {}
+
+  /**
+   * Sign raw message bytes with one selected Majik Key algorithm.
+   * Unlike sign(), this does not create a Majik Signature record or envelope.
+   */
+  static signBytes(
+    message: Uint8Array | string,
+    key: MajikKey,
+    options: SignBytesOptions,
+  ): Promise<Uint8Array> {
+    return signPrimitiveBytes(message, key, options);
+  }
+
+  /**
+   * Verify raw message bytes with an explicitly supplied public key.
+   * Key trust and format-level AlgorithmIdentifier checks remain caller-owned.
+   */
+  static verifyBytes(
+    message: Uint8Array | string,
+    signature: Uint8Array | string,
+    publicKey: Uint8Array | string,
+    options: VerifyBytesOptions,
+  ): Promise<boolean> {
+    return verifyPrimitiveBytes(message, signature, publicKey, options);
+  }
+
+  /** Return a detached public-key copy for a signature-purpose KeyId. */
+  static publicKeyFromMajikKey(key: MajikKey, keyId: MajikKeyId): Uint8Array {
+    return getPrimitivePublicKey(key, keyId);
+  }
+
+  /** Convert compact ECDSA r||s bytes to the DER encoding used by X.509/CMS. */
+  static encodeEcdsaDerSignature(keyId: MajikKeyId, signature: Uint8Array): Uint8Array {
+    return encodeEcdsaDer(keyId, signature);
+  }
+
+  /** Convert an X.509/CMS DER ECDSA signature into compact r||s bytes. */
+  static decodeEcdsaDerSignature(keyId: MajikKeyId, signature: Uint8Array): Uint8Array {
+    return decodeEcdsaDer(keyId, signature);
+  }
 
   /**
    * Create a v2 signature record for content bytes or UTF-8 encoded text.

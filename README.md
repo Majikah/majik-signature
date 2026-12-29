@@ -36,11 +36,22 @@ The package-root `MajikSignature` facade uses **V2 for new signing operations**.
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 18 standalone signing algorithms. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented separately below; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+The registry in this release has 29 standalone signing algorithms. The expanded set includes the classical algorithms introduced by Majik Key 1.6.0. Majik Signature also exposes raw-byte primitives for dependent standards packages without taking a dependency on X.509 or PAdES. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented separately below; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
 
 | Majik Key ID | Algorithm | Standard / lineage | Status |
 | --- | --- | --- | --- |
 | classic:ed25519 | Ed25519 | RFC 8032 | Stable |
+| classic:ed448 | Ed448 | RFC 8032 / RFC 8410 | Stable |
+| classic:ecdsa-p256 | ECDSA P-256 | FIPS 186-5 / RFC 5480 | Stable |
+| classic:ecdsa-p384 | ECDSA P-384 | FIPS 186-5 / RFC 5480 | Stable |
+| classic:ecdsa-p521 | ECDSA P-521 | FIPS 186-5 / RFC 5480 | Stable |
+| classic:ecdsa-secp256k1 | ECDSA secp256k1 | SEC 2 | Experimental |
+| classic:ecdsa-brainpool-p256r1 | ECDSA brainpoolP256r1 | RFC 5639 | Experimental |
+| classic:ecdsa-brainpool-p384r1 | ECDSA brainpoolP384r1 | RFC 5639 | Experimental |
+| classic:ecdsa-brainpool-p512r1 | ECDSA brainpoolP512r1 | RFC 5639 | Experimental |
+| classic:rsa-2048 | RSA-2048 | RFC 8017 | Experimental |
+| classic:rsa-3072 | RSA-3072 | RFC 8017 | Experimental |
+| classic:rsa-4096 | RSA-4096 | RFC 8017 | Experimental |
 | pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
 | pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
 | pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
@@ -61,9 +72,18 @@ The registry in this release has 18 standalone signing algorithms. You can combi
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
+
+The namespaced `classic:x448` KeyId is a key-agreement key, not a signature algorithm; it is intentionally unavailable from the signature registry. RSA, secp256k1, and Brainpool retain their experimental registry status. RSA key generation in Majik Key uses JavaScript BigInt and is not constant-time or FIPS 140 validated.
+
+### Raw-byte primitives for standards integrations
+
+`MajikSignature.signBytes()` and `MajikSignature.verifyBytes()` expose one-algorithm raw message signing and verification without creating an MJKSIG record. They are intended for dependent packages such as MajikX509 and MajikPAdES. `publicKeyFromMajikKey()` returns a detached public-key copy. ECDSA helpers convert the internal fixed-width `r || s` signature to and from DER for X.509/CMS interoperability.
+
+Certificate/CSR and PDF/PAdES workflows remain in their respective dependent packages. See [Format integration architecture](./docs/format-integration.md) for the dependency graph and practical examples.
+
 ### RFC 10073 algorithm-level composite signatures
 
-These are single cryptographic algorithms backed by dedicated composite key IDs in Majik Key 1.5.0. They are not the same as selecting two standalone algorithms in a V2 multi-signature profile.
+These are single cryptographic algorithms backed by dedicated composite key IDs in Majik Key 1.6.0. They are not the same as selecting two standalone algorithms in a V2 multi-signature profile.
 
 | Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |
 | --- | --- | --- | ---: | ---: |

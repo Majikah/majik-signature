@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Upgrade `@majikah/majik-key` to `^1.6.0` and register Ed448, ECDSA P-256/P-384/P-521, secp256k1, Brainpool P-256/P-384/P-512, and RSA-2048/3072/4096 signature handlers.
+- Add raw-byte `MajikSignature.signBytes()`, `verifyBytes()`, and `publicKeyFromMajikKey()` APIs for dependent standards packages; keep X.509 and PAdES workflows out of this package.
+- Add strict compact/DER ECDSA signature conversion helpers for registered curves, and Web Crypto RSA-PSS / PKCS#1 v1.5 primitives with explicit hash parameters.
+- Document format-package dependency direction, experimental algorithm statuses, X448 key-agreement-only semantics, and the current V2 RSA parameter limitation.
+
 - Expand developer documentation for all currently registered V2 signature algorithms, key-availability requirements, stream and multi-signer workflows, CLI algorithm selection, contributor guidance, and coding-agent instructions.
 
 ## 2.3.0 - 2026-12-16

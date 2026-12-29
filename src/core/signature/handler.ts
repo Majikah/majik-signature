@@ -29,11 +29,25 @@ export interface SignatureHandlerSizes {
 }
 
 /** Inputs are named to prevent accidental message/key/signature argument swaps. */
+export type RsaSignaturePadding = "pss" | "pkcs1-v1_5";
+
+/** RSA scheme parameters for format-level signatures and verification. */
+export interface RsaSignatureOptions {
+  /** Defaults to RSA-PSS. PKCS#1 v1.5 must be explicitly requested. */
+  readonly padding?: RsaSignaturePadding;
+  /** Defaults to SHA-256. Format metadata must encode the same algorithm. */
+  readonly hashAlgorithm?: "SHA-256" | "SHA-384" | "SHA-512";
+  /** RSA-PSS salt length in bytes; defaults to the selected digest length. */
+  readonly saltLength?: number;
+}
+
 export interface SignatureSignInput {
   readonly message: Uint8Array;
   readonly privateKey: Uint8Array;
   /** RFC 10073 application context (composite handlers only). */
   readonly context?: Uint8Array;
+  /** Explicit RSA scheme parameters. */
+  readonly rsa?: RsaSignatureOptions;
 }
 
 /** Public verification inputs for one algorithm. */
@@ -43,6 +57,8 @@ export interface SignatureVerifyInput {
   readonly publicKey: Uint8Array;
   /** RFC 10073 application context (composite handlers only). */
   readonly context?: Uint8Array;
+  /** Must match the parameters used by the signer. */
+  readonly rsa?: RsaSignatureOptions;
 }
 
 /** A primitive may be synchronous (Noble) or asynchronous (WebCrypto/WASM). */
@@ -91,6 +107,43 @@ export interface MajikSignatureHandlerOptions {
 }
 
 function assertBytes(
+function copyRsaOptions(
+  keyId: KeyId,
+  value: RsaSignatureOptions | undefined,
+): RsaSignatureOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!String(keyId).startsWith("classic:rsa-")) {
+    throw new TypeError("RSA signature parameters are only valid for RSA KeyIds");
+  }
+  if (!isPlainDataRecord(value)) {
+    throw new TypeError("RSA signature parameters must be a plain data object without accessors");
+  }
+  const allowed = new Set(["padding", "hashAlgorithm", "saltLength"]);
+  if (Object.keys(value).some((key) => !allowed.has(key))) {
+    throw new TypeError("RSA signature parameters contain an unknown property");
+  }
+  const padding = value.padding ?? "pss";
+  const hashAlgorithm = value.hashAlgorithm ?? "SHA-256";
+  if (padding !== "pss" && padding !== "pkcs1-v1_5") {
+    throw new TypeError("RSA padding must be pss or pkcs1-v1_5");
+  }
+  if (hashAlgorithm !== "SHA-256" && hashAlgorithm !== "SHA-384" && hashAlgorithm !== "SHA-512") {
+    throw new TypeError("RSA hashAlgorithm must be SHA-256, SHA-384, or SHA-512");
+  }
+  if (padding === "pkcs1-v1_5" && value.saltLength !== undefined) {
+    throw new TypeError("saltLength is only valid with RSA-PSS");
+  }
+  if (value.saltLength !== undefined &&
+      (!Number.isInteger(value.saltLength) || value.saltLength < 0 || value.saltLength > 512)) {
+    throw new TypeError("RSA-PSS saltLength must be an integer from 0 to 512 bytes");
+  }
+  return Object.freeze({
+    padding,
+    hashAlgorithm,
+    ...(value.saltLength === undefined ? {} : { saltLength: value.saltLength }),
+  });
+}
+
   value: unknown,
   field: string,
 ): asserts value is Uint8Array {
@@ -223,12 +276,16 @@ export class MajikSignatureHandler implements SignatureHandler {
     // Snapshot untrusted caller-owned buffers before crossing an async boundary.
     // The application context is copied and wiped after the primitive completes.
     const context = this.#copyApplicationContext(input.context);
+    const rsa = copyRsaOptions(this.keyId, input.rsa);
     const message = Uint8Array.from(input.message);
     const privateKey = Uint8Array.from(input.privateKey);
     try {
-      const signature = await this.#sign(
-        context === undefined ? { message, privateKey } : { message, privateKey, context },
-      );
+      const signature = await this.#sign({
+        message,
+        privateKey,
+        ...(context === undefined ? {} : { context }),
+        ...(rsa === undefined ? {} : { rsa }),
+      });
       assertBytes(signature, "signature");
       assertByteLength(signature, this.sizes.signature, "signature");
       if (signature.byteLength === 0) {
@@ -256,6 +313,7 @@ export class MajikSignatureHandler implements SignatureHandler {
     assertByteLength(input.signature, this.sizes.signature, "signature");
     // Defend against caller mutation while an async primitive is running.
     const context = this.#copyApplicationContext(input.context);
+    const rsa = copyRsaOptions(this.keyId, input.rsa);
     try {
       return Boolean(
         await this.#verify({
@@ -263,6 +321,7 @@ export class MajikSignatureHandler implements SignatureHandler {
           signature: Uint8Array.from(input.signature),
           publicKey: Uint8Array.from(input.publicKey),
           ...(context === undefined ? {} : { context }),
+          ...(rsa === undefined ? {} : { rsa }),
         }),
       );
     } finally {

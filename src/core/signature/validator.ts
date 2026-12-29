@@ -9,6 +9,7 @@ import {
   type SignatureHandler,
 } from "./algorithms.js";
 import { isPlainDataRecord } from "../security/untrusted-input.js";
+import type { RsaSignatureOptions } from "./handler.js";
 import { MAX_ALGORITHM_ID_CHARS } from "../constants.js";
 
 type SignatureBytesInput = Uint8Array | string;
@@ -182,6 +183,7 @@ export class SignatureValidator {
     readonly signature: SignatureBytesInput;
     readonly publicKey: SignatureBytesInput;
     readonly context?: Uint8Array;
+    readonly rsa?: RsaSignatureOptions;
   }): Promise<boolean> {
     if (!isPlainDataRecord(input)) {
       throw new MajikSignatureValidationError(
@@ -199,6 +201,7 @@ export class SignatureValidator {
       signature,
       publicKey,
       ...(input.context === undefined ? {} : { context: input.context }),
+      ...(input.rsa === undefined ? {} : { rsa: input.rsa }),
     });
   }
 }
