@@ -20,6 +20,8 @@ describe("Majik Key 1.6.0 classical signature integration", () => {
     KeyId.ECDSA_BRAINPOOL_P384R1,
     KeyId.ECDSA_BRAINPOOL_P512R1,
     KeyId.RSA_2048,
+    KeyId.RSA_3072,
+    KeyId.RSA_4096,
   ] as const;
 
   function getKey(): MajikKey {
@@ -52,7 +54,7 @@ describe("Majik Key 1.6.0 classical signature integration", () => {
   it("signs and verifies Ed448 and every new ECDSA curve", async () => {
     const account = getKey();
     const message = new TextEncoder().encode("Majik Signature raw primitive test");
-    const ecdsaAndEd448 = algorithmIds.filter((id) => id !== KeyId.RSA_2048);
+    const ecdsaAndEd448 = algorithmIds.filter((id) => !id.startsWith("classic:rsa-"));
     for (const keyId of ecdsaAndEd448) {
       const signature = await MajikSignature.signBytes(message, account, { keyId });
       const publicKey = MajikSignature.publicKeyFromMajikKey(account, keyId);
@@ -83,19 +85,23 @@ describe("Majik Key 1.6.0 classical signature integration", () => {
     }
   });
 
-  it("supports explicit RSA-PSS and PKCS#1 v1.5 schemes for RSA-2048", async () => {
+  it("supports explicit RSA-PSS and PKCS#1 v1.5 schemes for RSA-2048, RSA-3072, and RSA-4096", async () => {
     const account = getKey();
-    const keyId = KeyId.RSA_2048;
     const message = new TextEncoder().encode("RSA format adapter integration");
-    const publicKey = MajikSignature.publicKeyFromMajikKey(account, keyId);
-    for (const rsa of [
+    const rsaKeyIds = [KeyId.RSA_2048, KeyId.RSA_3072, KeyId.RSA_4096] as const;
+    const rsaOptions = [
       { padding: "pss" as const, hashAlgorithm: "SHA-256" as const },
       { padding: "pkcs1-v1_5" as const, hashAlgorithm: "SHA-384" as const },
-    ]) {
-      const signature = await MajikSignature.signBytes(message, account, { keyId, rsa });
-      await expect(
-        MajikSignature.verifyBytes(message, signature, publicKey, { keyId, rsa }),
-      ).resolves.toBe(true);
+    ] as const;
+
+    for (const keyId of rsaKeyIds) {
+      const publicKey = MajikSignature.publicKeyFromMajikKey(account, keyId);
+      for (const rsa of rsaOptions) {
+        const signature = await MajikSignature.signBytes(message, account, { keyId, rsa });
+        await expect(
+          MajikSignature.verifyBytes(message, signature, publicKey, { keyId, rsa }),
+        ).resolves.toBe(true);
+      }
     }
   });
 
