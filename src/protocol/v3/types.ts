@@ -7,6 +7,10 @@
 import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { HashAlgorithmId, MajikHashJSON } from "../../core/hash/majik-hash.js";
 import type { TrustEvaluation, TrustProvider } from "../../core/trust/types.js";
+import type {
+  SignatureAlgorithmPolicyEvaluation,
+  SignatureAlgorithmPolicyProvider,
+} from "../../core/algorithm-policy/types.js";
 
 export interface SignerKeyEntryV3 {
   id: KeyId;
@@ -106,6 +110,7 @@ export interface SignTSAOptionsV3 {
   policyId?: string;
   algorithms?: readonly KeyId[];
   hashAlgorithm?: HashAlgorithmId;
+  algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
 export interface TSAVerificationOptionsV3 {
@@ -117,6 +122,7 @@ export interface TSAVerificationOptionsV3 {
   maxAgeMs?: number;
   /** Reject a timestamp this far ahead of verification time; defaults to zero. */
   maxFutureSkewMs?: number;
+  algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
 export interface TSAVerificationResultV3 {
@@ -189,6 +195,8 @@ export interface SignOptionsV3 {
   contentType?: string;
   timestamp?: string;
   validUntil?: string;
+  /** Optional caller-owned policy controlling algorithm use for new signatures. */
+  algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
   policyHash: import("../../core/hash/majik-hash.js").MajikHash;
   versionChainHash?: import("../../core/hash/majik-hash.js").MajikHash;
   sessionContextHash?: import("../../core/hash/majik-hash.js").MajikHash;
@@ -203,6 +211,7 @@ export interface VerificationResultV3 {
   timestamp: string;
   contentType?: string;
   expired?: boolean;
+  algorithmPolicy?: readonly SignatureAlgorithmPolicyEvaluation[];
   reason?: string;
 }
 
@@ -241,6 +250,8 @@ export interface SealVerificationV3 {
 
 export interface VerifyOptionsV3 {
   now?: Date;
+  /** Optional caller-owned policy for verifying algorithms, including verify-only states. */
+  algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
 export interface VerifyEnvelopeOptionsV3 {
@@ -257,6 +268,8 @@ export interface VerifyEnvelopeOptionsV3 {
   maxTimestampAgeMs?: number;
   /** Maximum accepted future timestamp skew; defaults to zero. */
   maxTimestampFutureSkewMs?: number;
+  /** Optional caller-owned lifecycle policy for signer, sealer, and TSA algorithms. */
+  algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
   requireTrustedSigners?: boolean;
   requireTrustedSealer?: boolean;
   requiredSigners?: readonly MajikKeyFingerprint[];
