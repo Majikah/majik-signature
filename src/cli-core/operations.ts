@@ -2441,7 +2441,6 @@ export async function runSeal(options: SealCliOptions): Promise<CliResult> {
 }
 
 /** Evaluate a key against the embedded envelope's signing policy without creating a signature. */
-/** Evaluate a key against the embedded envelope's signing policy without creating a signature. */
 export async function runCanSign(
   options: CanSignCliOptions,
 ): Promise<CliResult> {
