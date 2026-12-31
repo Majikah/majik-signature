@@ -200,6 +200,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   sign(input: ProtocolSignInput<SignOptionsV2>): Promise<MajikSignatureRecordV2>;
   /** @deprecated Use sign({ content, key, options }). */
   sign(content: Uint8Array | string, key: MajikKey, options?: SignOptionsV2): Promise<MajikSignatureRecordV2>;
+  /** Creates a V1 or V2 signature record for the supplied content and unlocked key. */
   sign(inputOrContent: ProtocolSignInput<SignOptionsV2> | Uint8Array | string, key?: MajikKey, options: SignOptionsV2 = {}): Promise<MajikSignatureRecordV2> {
     if (hasField(inputOrContent, "content")) {
       const args = inputOrContent as unknown as ProtocolSignInput<SignOptionsV2>;
@@ -213,6 +214,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   signStream(input: ProtocolSignStreamInput<V2StreamSignOptions>): Promise<MajikSignatureRecordV2>;
   /** @deprecated Use signStream({ source, key, options }). */
   signStream(source: StreamingByteSource, key: MajikKey, options?: V2StreamSignOptions): Promise<MajikSignatureRecordV2>;
+  /** Creates a V1 or V2 signature record from a streaming content source. */
   signStream(inputOrSource: ProtocolSignStreamInput<V2StreamSignOptions> | StreamingByteSource, key?: MajikKey, options: V2StreamSignOptions = {}): Promise<MajikSignatureRecordV2> {
     if (hasField(inputOrSource, "source")) {
       const args = inputOrSource as unknown as ProtocolSignStreamInput<V2StreamSignOptions>;
@@ -226,6 +228,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   verify(input: ProtocolVerifyInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, VerifyOptionsV2>): Promise<VerificationResultV2>;
   /** @deprecated Use verify({ content, signature, signer, options }). */
   verify(content: Uint8Array | string, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options?: VerifyOptionsV2): Promise<VerificationResultV2>;
+  /** Verifies content against a signature record using caller-supplied trusted signer keys. */
   verify(inputOrContent: ProtocolVerifyInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, VerifyOptionsV2> | Uint8Array | string, signature?: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer?: ExpectedSignerV2, options: VerifyOptionsV2 = {}): Promise<VerificationResultV2> {
     if (hasField(inputOrContent, "content")) {
       const args = inputOrContent as unknown as ProtocolVerifyInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, VerifyOptionsV2>;
@@ -239,6 +242,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   verifyStream(input: ProtocolVerifyStreamInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, V2StreamVerifyOptions>): Promise<VerificationResultV2>;
   /** @deprecated Use verifyStream({ source, signature, signer, options }). */
   verifyStream(source: StreamingByteSource, signature: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer: ExpectedSignerV2, options?: V2StreamVerifyOptions): Promise<VerificationResultV2>;
+  /** Verifies a signature record against a streaming content source without buffering the full content. */
   verifyStream(inputOrSource: ProtocolVerifyStreamInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, V2StreamVerifyOptions> | StreamingByteSource, signature?: MajikSignatureRecordV2 | MajikSignatureV2JSON, signer?: ExpectedSignerV2, options: V2StreamVerifyOptions = {}): Promise<VerificationResultV2> {
     if (hasField(inputOrSource, "source")) {
       const args = inputOrSource as unknown as ProtocolVerifyStreamInput<MajikSignatureRecordV2 | MajikSignatureV2JSON, ExpectedSignerV2, V2StreamVerifyOptions>;
@@ -257,6 +261,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   expectedSignerFromKey(input: ProtocolExpectedSignerInput): ExpectedSignerV2;
   /** @deprecated Use expectedSignerFromKey({ key, algorithms }). */
   expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): ExpectedSignerV2;
+  /** Builds the expected-signer descriptor for this protocol using public keys from the supplied Majik Key. */
   expectedSignerFromKey(inputOrKey: ProtocolExpectedSignerInput | MajikKey, algorithms?: readonly string[]): ExpectedSignerV2 {
     const args = hasField(inputOrKey, "key")
       ? inputOrKey as unknown as ProtocolExpectedSignerInput
@@ -268,6 +273,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   signFile(input: ProtocolFileSignInput<FileLike, SignFileV2Options>): Promise<SignFileV2Result>;
   /** @deprecated Use signFile({ file, key, options }). */
   signFile(file: FileLike, key: MajikKey, options?: SignFileV2Options): Promise<SignFileV2Result>;
+  /** Signs a file and embeds the protocol-specific signature envelope when the format handler supports it. */
   signFile(inputOrFile: ProtocolFileSignInput<FileLike, SignFileV2Options> | FileLike, key?: MajikKey, options: SignFileV2Options = {}): Promise<SignFileV2Result> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolFileSignInput<FileLike, SignFileV2Options>;
@@ -281,6 +287,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   signFileDetached(input: ProtocolFileDetachedSignInput<FileLike, SignFileV2Options>): Promise<SignFileDetachedV2Result>;
   /** @deprecated Use signFileDetached({ file, key, options }). */
   signFileDetached(file: FileLike, key: MajikKey, options?: SignFileV2Options): Promise<SignFileDetachedV2Result>;
+  /** Signs a file without embedding the signature and returns a detached envelope. */
   signFileDetached(inputOrFile: ProtocolFileDetachedSignInput<FileLike, SignFileV2Options> | FileLike, key?: MajikKey, options: SignFileV2Options = {}): Promise<SignFileDetachedV2Result> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolFileDetachedSignInput<FileLike, SignFileV2Options>;
@@ -315,9 +322,11 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
   }
 
+  /** Verifies signatures embedded in a file using the supplied signer or key requirements. */
   verifyFile(input: VerifyFileV2Input): Promise<FileVerificationV2>;
   /** @deprecated Use verifyFile({ file, options }). */
   verifyFile(file: FileLike, options?: VerifyFileV2Options): Promise<FileVerificationV2>;
+  /** Verifies signatures embedded in a file using the supplied signer or key requirements. */
   verifyFile(inputOrFile: VerifyFileV2Input | FileLike, options: VerifyFileV2Options = {}): Promise<FileVerificationV2> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as VerifyFileV2Input;
@@ -330,6 +339,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   verifyFileDetached(input: VerifyFileDetachedV2Input): Promise<FileVerificationV2>;
   /** @deprecated Use verifyFileDetached({ file, envelope, options }). */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInputV2, options?: VerifyFileV2Options): Promise<FileVerificationV2>;
+  /** Verifies file bytes against a separately supplied signature envelope. */
   verifyFileDetached(inputOrFile: VerifyFileDetachedV2Input | FileLike, envelope?: EnvelopeInputV2, options: VerifyFileV2Options = {}): Promise<FileVerificationV2> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as VerifyFileDetachedV2Input;
@@ -360,6 +370,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
   }
 
+  /** Verifies the authenticated signing order for the protocol-specific file envelope. */
   verifyFileOrder(
     file: FileLike,
     expectedOrder: readonly ExpectedSignerV2[],
@@ -440,6 +451,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.normalizeExpectedOrder(expectedOrder);
   }
 
+  /** Verifies the record's signed digest without requiring the original content bytes. */
   verifyDigest(
     expectedContentHash: import("../../core/hash/index.js").MajikHash | import("../../core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -454,6 +466,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     );
   }
 
+  /** Verifies content against a record using public keys from the supplied Majik Key. */
   verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -470,6 +483,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureRecordV2.verify(content, record, expected, options);
   }
 
+  /** Extracts the protocol-specific signature envelope from a supported file. */
   extractFrom(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -477,6 +491,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.extractFrom(file, options);
   }
 
+  /** Removes embedded signature metadata and returns the underlying file content. */
   stripFrom(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -484,6 +499,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.stripFrom(file, options);
   }
 
+  /** Reports whether a supported file contains an embedded signature envelope. */
   isSigned(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -491,6 +507,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.isSigned(file, options);
   }
 
+  /** Reports whether a supported file contains signature metadata. */
   hasSignature(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -498,6 +515,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.hasSignature(file, options);
   }
 
+  /** Returns the allowed signer identities recorded in the envelope. */
   getAllowlist(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -505,6 +523,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getAllowlist(file, options);
   }
 
+  /** Returns expected signers and their current signing status. */
   getSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -513,6 +532,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getSignatories(file, options, filter);
   }
 
+  /** Returns the expected signers who have already signed the envelope. */
   getSignedSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -520,6 +540,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getSignedSignatories(file, options);
   }
 
+  /** Returns the expected signers who have not yet signed the envelope. */
   getPendingSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -527,6 +548,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getPendingSignatories(file, options);
   }
 
+  /** Returns all expected signers represented by the envelope. */
   getAllSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -534,6 +556,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getAllSignatories(file, options);
   }
 
+  /** Returns the issuer or initial signer recorded in the envelope. */
   getIssuer(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -541,6 +564,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getIssuer(file, options);
   }
 
+  /** Returns a compact summary of the envelope's signer and signature state. */
   getEnvelopeInfo(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -548,6 +572,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getEnvelopeInfo(file, options);
   }
 
+  /** Reports whether the envelope represents a multi-signature workflow. */
   isMultiSig(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -555,6 +580,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.isMultiSig(file, options);
   }
 
+  /** Checks whether the supplied signer may add a signature under the envelope's current policy. */
   canSign(
     file: FileLike,
     signer: MajikKey | ExpectedSignerV2,
@@ -563,6 +589,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.canSign(file, signer, options);
   }
 
+  /** Applies the protocol-specific integrity seal to an envelope. */
   seal(
     file: FileLike,
     key: MajikKey,
@@ -571,6 +598,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.seal(file, key, options);
   }
 
+  /** Checks the integrity of the seal attached to an envelope. */
   verifySeal(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -578,6 +606,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.verifySeal(file, options);
   }
 
+  /** Returns the seal metadata without treating metadata inspection as a verification result. */
   getSealInfo(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -585,6 +614,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getSealInfo(file, options);
   }
 
+  /** Reports whether the envelope currently contains a seal. */
   isSealed(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -592,10 +622,12 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.isSealed(file, options);
   }
 
+  /** Builds the supported external-anchor memo for the supplied seal digest. */
   buildChainAnchorMemo(sealHash: string | import("../../core/hash/index.js").MajikHash | import("../../core/hash/index.js").MajikHashJSON): string {
     return MajikSignatureEmbedV2.buildChainAnchorMemo(sealHash);
   }
 
+  /** Checks whether the envelope contains the seal data required by the external-anchor workflow. */
   canAnchor(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -603,6 +635,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.canAnchor(file, options);
   }
 
+  /** Embeds externally obtained chain-anchor evidence in the envelope; it does not submit a transaction. */
   registerChainAnchor(
     file: FileLike,
     anchor: ChainAnchorV2,
@@ -611,6 +644,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.registerChainAnchor(file, anchor, options);
   }
 
+  /** Returns the external chain-anchor records stored in the envelope. */
   getChainAnchors(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -618,6 +652,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.getChainAnchors(file, options);
   }
 
+  /** Returns identifiers for the registered file-format handlers. */
   listHandlers(): string[] {
     return MajikSignatureEmbedV2.listHandlers();
   }
@@ -626,6 +661,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   extractEnvelope(input: ProtocolFileInput<FileLike, { mimeType?: string; forceFallback?: boolean }>): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope>;
   /** @deprecated Use extractEnvelope({ file, options }). */
   extractEnvelope(file: FileLike, options?: { mimeType?: string; forceFallback?: boolean }): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope>;
+  /** Parses and returns the protocol-specific envelope embedded in a file. */
   extractEnvelope(inputOrFile: ProtocolFileInput<FileLike, { mimeType?: string; forceFallback?: boolean }> | FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): ReturnType<typeof MajikSignatureEmbedV2.extractEnvelope> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolFileInput<FileLike, { mimeType?: string; forceFallback?: boolean }>;
@@ -638,6 +674,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   sealFile(input: ProtocolSealFileInput<FileLike, string, V2SealOptions>): Promise<V2SealResult>;
   /** @deprecated Use sealFile({ file, sealer, options }). */
   sealFile(file: FileLike, sealer: string, options?: V2SealOptions): Promise<V2SealResult>;
+  /** Applies the protocol-specific envelope seal and returns the updated file bytes. */
   sealFile(inputOrFile: ProtocolSealFileInput<FileLike, string, V2SealOptions> | FileLike, sealer?: string, options: V2SealOptions = {}): Promise<V2SealResult> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolSealFileInput<FileLike, string, V2SealOptions>;
@@ -651,6 +688,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   signTSA(input: ProtocolSignTSAInput<MajikTSARequestV2, { id: string; signerFingerprint: string }, SignTSAOptionsV2>): Promise<MajikTimestampV2>;
   /** @deprecated Use signTSA({ request, key, tsa, options }). */
   signTSA(request: MajikTSARequestV2, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options?: SignTSAOptionsV2): Promise<MajikTimestampV2>;
+  /** Creates a protocol-specific timestamp token for a validated timestamp request. */
   signTSA(inputOrRequest: ProtocolSignTSAInput<MajikTSARequestV2, { id: string; signerFingerprint: string }, SignTSAOptionsV2> | MajikTSARequestV2, key?: MajikKey, tsa?: { id: string; signerFingerprint: string }, options: SignTSAOptionsV2 = {}): Promise<MajikTimestampV2> {
     if (hasField(inputOrRequest, "request")) {
       const args = inputOrRequest as unknown as ProtocolSignTSAInput<MajikTSARequestV2, { id: string; signerFingerprint: string }, SignTSAOptionsV2>;
@@ -664,6 +702,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   signSessionFile(input: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptionsV2>): ReturnType<typeof MajikSignatureSessionV2.signFile>;
   /** @deprecated Use signSessionFile({ file, key, options }). */
   signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptionsV2): ReturnType<typeof MajikSignatureSessionV2.signFile>;
+  /** Signs a file with the protocol-specific SignRoom session context. */
   signSessionFile(inputOrFile: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptionsV2> | FileLike, key?: MajikKey, options?: SessionFileSignOptionsV2) {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolSignSessionFileInput<FileLike, SessionFileSignOptionsV2>;
@@ -677,6 +716,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   verifySessionFile(input: ProtocolVerifySessionFileInput<FileLike, EnvelopeInputV2, SessionFileVerifyOptionsV2>): Promise<SessionFileVerificationResultV2>;
   /** @deprecated Use verifySessionFile({ file, envelope, options }). */
   verifySessionFile(file: FileLike, envelope: EnvelopeInputV2, options: SessionFileVerifyOptionsV2): Promise<SessionFileVerificationResultV2>;
+  /** Verifies a file together with its protocol-specific session context. */
   verifySessionFile(inputOrFile: ProtocolVerifySessionFileInput<FileLike, EnvelopeInputV2, SessionFileVerifyOptionsV2> | FileLike, envelope?: EnvelopeInputV2, options?: SessionFileVerifyOptionsV2): Promise<SessionFileVerificationResultV2> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolVerifySessionFileInput<FileLike, EnvelopeInputV2, SessionFileVerifyOptionsV2>;
@@ -751,6 +791,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
   }
 
+  /** Verifies signatures embedded in a file using the supplied signer or key requirements. */
   static verifyFile(file: FileLike, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFile(file, options);
   }
@@ -779,6 +820,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     return MajikSignatureEmbedV2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
   }
 
+  /** Verifies the authenticated signing order for the protocol-specific file envelope. */
   static verifyFileOrder(
     file: FileLike,
     expectedOrder: readonly ExpectedSignerV2[],
@@ -828,6 +870,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   static normalizeExpectedOrder(expectedOrder: readonly (MajikKey | ExpectedSignerV2)[]) {
     return MajikSignatureEmbedV2.normalizeExpectedOrder(expectedOrder);
   }
+  /** Verifies the record's signed digest without requiring the original content bytes. */
   static verifyDigest(
     expectedContentHash: import("../../core/hash/index.js").MajikHash | import("../../core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -842,6 +885,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     );
   }
 
+  /** Verifies content against a record using public keys from the supplied Majik Key. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -854,69 +898,91 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
     const expected = MajikSignatureEmbedV2.expectedSignerFromKey(key, record.algorithms);
     return MajikSignatureRecordV2.verify(content, record, expected, options);
   }
+  /** Extracts the protocol-specific signature envelope from a supported file. */
   static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.extractFrom(file, options);
   }
+  /** Removes embedded signature metadata and returns the underlying file content. */
   static stripFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.stripFrom(file, options);
   }
+  /** Reports whether a supported file contains an embedded signature envelope. */
   static isSigned(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.isSigned(file, options);
   }
+  /** Reports whether a supported file contains signature metadata. */
   static hasSignature(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.hasSignature(file, options);
   }
+  /** Returns the allowed signer identities recorded in the envelope. */
   static getAllowlist(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getAllowlist(file, options);
   }
+  /** Returns expected signers and their current signing status. */
   static getSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}, filter?: SignatoriesFilterV2) {
     return MajikSignatureEmbedV2.getSignatories(file, options, filter);
   }
+  /** Returns the expected signers who have already signed the envelope. */
   static getSignedSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getSignedSignatories(file, options);
   }
+  /** Returns the expected signers who have not yet signed the envelope. */
   static getPendingSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getPendingSignatories(file, options);
   }
+  /** Returns all expected signers represented by the envelope. */
   static getAllSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getAllSignatories(file, options);
   }
+  /** Returns the issuer or initial signer recorded in the envelope. */
   static getIssuer(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getIssuer(file, options);
   }
+  /** Returns a compact summary of the envelope's signer and signature state. */
   static getEnvelopeInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getEnvelopeInfo(file, options);
   }
+  /** Reports whether the envelope represents a multi-signature workflow. */
   static isMultiSig(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.isMultiSig(file, options);
   }
+  /** Checks whether the supplied signer may add a signature under the envelope's current policy. */
   static canSign(file: FileLike, signer: MajikKey | ExpectedSignerV2, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.canSign(file, signer, options);
   }
+  /** Applies the protocol-specific integrity seal to an envelope. */
   static seal(file: FileLike, key: MajikKey, options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: SignOptionsV2["hashAlgorithm"] } = {}) {
     return MajikSignatureEmbedV2.seal(file, key, options);
   }
+  /** Checks the integrity of the seal attached to an envelope. */
   static verifySeal(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.verifySeal(file, options);
   }
+  /** Returns the seal metadata without treating metadata inspection as a verification result. */
   static getSealInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getSealInfo(file, options);
   }
+  /** Reports whether the envelope currently contains a seal. */
   static isSealed(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.isSealed(file, options);
   }
+  /** Builds the supported external-anchor memo for the supplied seal digest. */
   static buildChainAnchorMemo(sealHash: string | import("../../core/hash/index.js").MajikHash | import("../../core/hash/index.js").MajikHashJSON) {
     return MajikSignatureEmbedV2.buildChainAnchorMemo(sealHash);
   }
+  /** Checks whether the envelope contains the seal data required by the external-anchor workflow. */
   static canAnchor(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.canAnchor(file, options);
   }
+  /** Embeds externally obtained chain-anchor evidence in the envelope; it does not submit a transaction. */
   static registerChainAnchor(file: FileLike, anchor: ChainAnchorV2, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.registerChainAnchor(file, anchor, options);
   }
+  /** Returns the external chain-anchor records stored in the envelope. */
   static getChainAnchors(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV2.getChainAnchors(file, options);
   }
+  /** Returns identifiers for the registered file-format handlers. */
   static listHandlers() {
     return MajikSignatureEmbedV2.listHandlers();
   }

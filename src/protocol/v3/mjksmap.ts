@@ -218,6 +218,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     Object.freeze(this);
   }
 
+  /** Returns the protocol version implemented by this facade. */
   get version(): 3 { return 3; }
   get createdAt(): string { return this.#createdAt; }
   get size(): number { return this.#entries.length; }
@@ -242,6 +243,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     });
   }
 
+  /** Creates a V3 MJKSMAP manifest using the supplied file entries and issuer key. */
   static async create(
     entries: readonly MjksMapEntryV3[],
     issuer: MajikKey,
@@ -275,6 +277,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     return new MajikSignatureMapV3({ createdAt, entries: normalized, rootHash: rootHash.toJSON(), rootEnvelope });
   }
 
+  /** Parses and validates a V3 MJKSMAP JSON representation. */
   static fromJSON(input: MjksMapV3JSON | string): MajikSignatureMapV3 {
     let value: unknown;
     try {
@@ -306,6 +309,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     return manifest;
   }
 
+  /** Returns the canonical JSON representation of this V3 MJKSMAP manifest. */
   toJSON(): MjksMapV3JSON {
     return {
       version: 3,
@@ -316,6 +320,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     };
   }
 
+  /** Encodes the V3 MJKSMAP manifest using deterministic CBOR. */
   toCBOR(): Uint8Array {
     return encodeDeterministicCBOR({
       version: 3,
@@ -327,6 +332,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     });
   }
 
+  /** Encodes this V3 manifest as a complete MJKSMAP container byte sequence. */
   toMJKSMAPBytes(): Uint8Array {
     const payload = this.toCBOR();
     if (payload.byteLength === 0 || payload.byteLength > MAX_MJKSMAP_BYTES) {
@@ -343,12 +349,14 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     return output;
   }
 
+  /** Returns this V3 manifest as a Blob containing the MJKSMAP container. */
   toMJKSMAP(): Blob {
     const bytes = this.toMJKSMAPBytes();
     const owned = Uint8Array.from(bytes).buffer as ArrayBuffer;
     return new Blob([owned], { type: MJKSMAP_MEDIA_TYPE });
   }
 
+  /** Decodes and validates a V3 MJKSMAP deterministic-CBOR payload. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureMapV3 {
     const decoded = decodeDeterministicCBOR(input);
     if (!isRecord(decoded) || decoded.version !== 3 || typeof decoded.createdAt !== "string" ||
@@ -372,6 +380,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     });
   }
 
+  /** Decodes a complete MJKSMAP container and parses its V3 manifest. */
   static async fromMJKSMAP(input: Blob | Uint8Array): Promise<MajikSignatureMapV3> {
     const raw = input instanceof Blob
       ? new Uint8Array(await input.arrayBuffer())
@@ -394,6 +403,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     return MajikSignatureMapV3.fromCBOR(raw.subarray(MJKSMAP_HEADER_LEN));
   }
 
+  /** Verifies the canonical manifest root commitment and its issuer envelope. */
   async verifyRoot(options: VerifyEnvelopeOptionsV3 = {}): Promise<EnvelopeVerificationV3> {
     const computed = MajikHash.digest(this.manifestPayload(), MajikHash.fromJSON(this.#rootHash).alg);
     if (!computed.equals(MajikHash.fromJSON(this.#rootHash))) {
@@ -405,17 +415,20 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     });
   }
 
+  /** Returns the manifest entry whose normalized path matches the supplied path. */
   getByPath(path: string): MjksMapEntryV3 | undefined {
     const normalized = normalizePath(path);
     const entry = this.#entries.find((candidate) => candidate.path === normalized);
     return entry ? copyEntry(entry) : undefined;
   }
 
+  /** Returns the V3 signature envelope associated with the supplied file path. */
   getEnvelope(path: string): MajikSignatureEnvelopeV3 | null {
     const entry = this.getByPath(path);
     return entry ? MajikSignatureEnvelopeV3.fromJSON(entry.envelope) : null;
   }
 
+  /** Resolves a file's bytes against the manifest path and content commitments. */
   async resolveEntry(path: string, content: Uint8Array | Blob): Promise<MjksMapResolveResultV3> {
     const normalized = normalizePath(path);
     const bytes = content instanceof Blob ? new Uint8Array(await content.arrayBuffer()) : content;
@@ -435,6 +448,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
       : { status: "not_found" };
   }
 
+  /** Verifies the manifest root, path resolution, file content, and the selected entry envelope. */
   async verifyEntry(
     path: string,
     content: Uint8Array | Blob,
@@ -469,6 +483,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     };
   }
 
+  /** Returns a new V3 manifest with the supplied file entry added or replaced. */
   async withEntry(
     entry: MjksMapEntryV3,
     issuer: MajikKey,
@@ -482,6 +497,7 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
     });
   }
 
+  /** Returns a new V3 manifest with the selected normalized path removed. */
   async withoutPath(
     path: string,
     issuer: MajikKey,
