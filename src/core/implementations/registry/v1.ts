@@ -4,7 +4,6 @@ import { MajikSignatureMap } from "../../../protocol/v1/mjksmap.js";
 import { MajikSignatureEmbedV1 } from "../../../protocol/v1/embed.js";
 import { MajikSignatureV1 } from "../../../protocol/v1/handler.js";
 import type { MajikSignatureJSON } from "../../../protocol/v1/types.js";
-import type { MjksMapJSON } from "../../../protocol/v1/mjksmap.js";
 import type {
   MajikSignatureProtocolImplementationContract,
   MajikSignatureRecordFactoryContract,
@@ -31,7 +30,7 @@ const envelopeFactory = {
 
 const mapFactory = {
   fromJSON(input: unknown) {
-    return MajikSignatureMap.fromJSON(input as MjksMapJSON | string);
+    return MajikSignatureMap.fromJSON(input as Parameters<typeof MajikSignatureMap.fromJSON>[0]);
   },
 } satisfies MajikSignatureMapFactoryContract<unknown, MajikSignatureMap>;
 
