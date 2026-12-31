@@ -1,3 +1,4 @@
+import type { MajikSignatureRecordContract } from "../../core/implementations/contracts/signature-record.contract.js";
 /**
  * majik-signature.ts
  * MajikSignatureRecordV1 — hybrid Ed25519 + ML-DSA-87 content signing and verification.
@@ -176,7 +177,7 @@ const V1_RECORD_CONSTRUCTION_TOKEN = Symbol("V1 record construction");
  * Prefer the root V2 facade for new signatures; use this class to verify,
  * serialize, or explicitly maintain V1 records.
  */
-export class MajikSignatureRecordV1 {
+export class MajikSignatureRecordV1 implements MajikSignatureRecordContract<1, MajikKeyFingerprint, string, unknown> {
   readonly #recordBrand = true;
   private readonly _version: 1;
   private readonly _signerId: MajikKeyFingerprint;
