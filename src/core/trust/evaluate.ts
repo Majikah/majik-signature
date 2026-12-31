@@ -108,7 +108,7 @@ export function evaluateSignerTrust(
     ], sourceId);
   }
 
-  const keyStatuses: TrustEvaluation["keyStatuses"] = [];
+  const keyStatuses: Array<TrustEvaluation["keyStatuses"][number]> = [];
   let keySetMatched = resolvedKeys.size === subject.keys.length &&
     resolution.keys.length === subject.keys.length;
 
