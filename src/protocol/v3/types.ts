@@ -54,6 +54,86 @@ export type EnvelopePolicyOptionsV3 =
     quorum?: EnvelopeQuorumV3;
   };
 
+export type TSADigestScopeV3 = "content" | "signature";
+
+export interface MajikTSARequestV3 {
+  version: 3;
+  requestId: string;
+  digest: MajikHashJSON & { scope: TSADigestScopeV3 };
+  /** Requester-generated 32-byte nonce, echoed unchanged by the TSA. */
+  nonce: string;
+  /** Timestamp asserted by the signature whose digest is requested. */
+  signedAt: string;
+}
+
+export interface MajikTSAPayloadV3 {
+  requestId: string;
+  digest: MajikHashJSON & { scope: TSADigestScopeV3 };
+  nonce: string;
+  /** Timestamp asserted by the TSA signing operation. */
+  timestamp: string;
+  /** Optional TSA-declared accuracy; this is signed metadata, not independent clock proof. */
+  accuracyMs?: number;
+  tsa: {
+    id: string;
+    signerFingerprint: MajikKeyFingerprint;
+    policyId?: string;
+  };
+}
+
+export interface MajikTimestampPolicyV3 {
+  version: 3;
+  tsaId: string;
+  signerId: MajikKeyFingerprint;
+  /** Sorted signature KeyIds used by this timestamp authority. */
+  algorithms: KeyId[];
+}
+
+export interface MajikTimestampV3 {
+  version: 3;
+  payloadVersion: 3;
+  id: string;
+  payload: MajikTSAPayloadV3;
+  policy: MajikTimestampPolicyV3;
+  /** A V3 signature over the domain-separated timestamp payload; nested TSA tokens are prohibited. */
+  signature: Omit<MajikSignatureV3JSON, "tsa">;
+}
+
+export interface SignTSAOptionsV3 {
+  timestamp?: string;
+  id?: string;
+  accuracyMs?: number;
+  policyId?: string;
+  algorithms?: readonly KeyId[];
+  hashAlgorithm?: HashAlgorithmId;
+}
+
+export interface TSAVerificationOptionsV3 {
+  expectedTsa?: ExpectedSignerV3;
+  trustProvider?: TrustProvider;
+  expectedRequest?: MajikTSARequestV3;
+  now?: Date;
+  /** Reject tokens older than this many milliseconds; omitted means no maximum age. */
+  maxAgeMs?: number;
+  /** Reject a timestamp this far ahead of verification time; defaults to zero. */
+  maxFutureSkewMs?: number;
+}
+
+export interface TSAVerificationResultV3 {
+  valid: boolean;
+  cryptographicallyValid: boolean;
+  trusted: boolean;
+  requestMatched: boolean;
+  fresh: boolean;
+  tsaId?: string;
+  signerId?: MajikKeyFingerprint;
+  timestamp?: string;
+  digest?: MajikHashJSON & { scope: TSADigestScopeV3 };
+  accuracyMs?: number;
+  trustEvaluation?: TrustEvaluation;
+  reason?: string;
+}
+
 export interface MajikSignatureV3JSON {
   version: 3;
   payloadVersion: 3;
@@ -68,6 +148,8 @@ export interface MajikSignatureV3JSON {
   validUntil?: string;
   versionChainHash?: MajikHashJSON;
   sessionContextHash?: MajikHashJSON;
+  /** Optional V3-native timestamp attestation over the content or canonical signature record. */
+  tsa?: MajikTimestampV3;
 }
 
 export interface MajikSignatureCompactV3JSON {
@@ -168,6 +250,12 @@ export interface VerifyEnvelopeOptionsV3 {
   expectedSealer?: ExpectedSignerV3;
   /** Explicit caller-owned resolver used when a direct expected signer is not supplied. */
   trustProvider?: TrustProvider;
+  /** Require attached V3 timestamp tokens to be trusted by the caller's timestamp-authority source. */
+  requireTrustedTimestamps?: boolean;
+  /** Maximum age applied to attached timestamp tokens; omitted means no maximum age. */
+  maxTimestampAgeMs?: number;
+  /** Maximum accepted future timestamp skew; defaults to zero. */
+  maxTimestampFutureSkewMs?: number;
   requireTrustedSigners?: boolean;
   requireTrustedSealer?: boolean;
   requiredSigners?: readonly MajikKeyFingerprint[];
@@ -188,6 +276,7 @@ export interface EnvelopeVerificationV3 {
     trusted: boolean;
     keySource: "caller" | "embedded";
     trustEvaluation: TrustEvaluation;
+    timestamp?: TSAVerificationResultV3;
   }>;
   policyIntegrity: PolicyIntegrityV3;
   policyEvaluation: PolicyEvaluationV3;
