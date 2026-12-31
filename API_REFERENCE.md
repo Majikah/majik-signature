@@ -50,12 +50,14 @@ complete public-key set for a signer or sealer.
 - `retiredAt` / `revokedAt` record the effective time at which that key stopped being acceptable for new signatures.
 
 The evaluator compares those boundaries with the signature's asserted
-`timestamp`. A retired or revoked key can remain acceptable for a historical
-signature only when the provider supplies its effective retirement/revocation
-time and the record timestamp predates that time. Missing effective dates fail
-closed; unknown provider states remain `unknown`. `TrustEvaluation` exposes
-the provider's current key state and whether each key was valid at the asserted
-signing time.
+`timestamp`. A retired or revoked key with an explicit effective date may be
+reported as valid at the *asserted* signing time when the record predates that
+date. However, the overall trust result remains `unknown` with
+`timeEvidenceRequired: true` until that time is independently authenticated.
+The record's own timestamp is not sufficient: an attacker could backdate it.
+Missing effective dates fail closed; unknown provider states remain
+`unknown`. `TrustEvaluation` exposes the provider's current key state and the
+separate temporal result for each key.
 
 The verification time is passed to the provider as context so the application
 can resolve current status or freshness. This comparison does **not** establish
