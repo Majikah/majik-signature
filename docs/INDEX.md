@@ -6,7 +6,7 @@ Majik Signature is a versioned signing SDK. Use the guides below to install the 
 
 | Need | Read |
 | --- | --- |
-| Project overview and quick start | [Project README](./README.md) |
+| Project overview and quick start | [Project README](../README.md) |
 
 | Need | Read |
 | --- | --- |
@@ -38,4 +38,4 @@ Majik Signature is a versioned signing SDK. Use the guides below to install the 
 
 ## Repository-level documents
 
-The root directory retains the primary project entry points: [README](./README.md), [API reference](../API_REFERENCE.md), [CLI guide](../CLI_README.md), [contribution guide](../CONTRIBUTING.md), [security policy](../SECURITY.md), and [changelog](../CHANGELOG.md).
+The root directory retains the primary project entry points: [README](../README.md), [API reference](../API_REFERENCE.md), [CLI guide](../CLI_README.md), [contribution guide](../CONTRIBUTING.md), [security policy](../SECURITY.md), and [changelog](../CHANGELOG.md).
