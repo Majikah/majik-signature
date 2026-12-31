@@ -1,3 +1,4 @@
+import type { MajikSignatureRecordContract } from "../../core/implementations/contracts/signature-record.contract.js";
 /**
  * Immutable V3 signature record.
  *
@@ -434,7 +435,7 @@ async function evaluateAlgorithmPolicy(
   ));
 }
 
-export class MajikSignatureRecordV3 {
+export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, MajikKeyFingerprint, MajikHash, unknown> {
   readonly #data: MajikSignatureV3JSON;
 
   private constructor(data: MajikSignatureV3JSON, token: typeof V3_RECORD_TOKEN) {
