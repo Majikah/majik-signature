@@ -13,6 +13,7 @@ import type {
   MajikSignatureBatchImplementationContract,
   MajikSignatureStreamingBatchContract,
   MajikSignatureSessionImplementationContract,
+  MajikSignatureSessionEmbeddedFileContract,
   MajikSignatureSigningOrderContract,
   MajikSignatureRevisionChainContract,
   MajikSignatureChainAnchorContract,
@@ -154,6 +155,11 @@ type V3SessionSignInput = {
   key: Parameters<typeof MajikSignatureSessionV3.signFileDetached>[1];
   options: Parameters<typeof MajikSignatureSessionV3.signFileDetached>[2];
 };
+type V3SessionEmbeddedSignInput = {
+  file: Parameters<typeof MajikSignatureSessionV3.signFile>[0];
+  key: Parameters<typeof MajikSignatureSessionV3.signFile>[1];
+  options: Parameters<typeof MajikSignatureSessionV3.signFile>[2];
+};
 type V3SessionVerifyInput = {
   file: Parameters<typeof MajikSignatureSessionV3.verifyFileDetached>[0];
   envelope: Parameters<typeof MajikSignatureSessionV3.verifyFileDetached>[1];
@@ -162,6 +168,8 @@ type V3SessionVerifyInput = {
 const v3SessionCapabilities = {
   signFile: (input: V3SessionSignInput) =>
     MajikSignatureSessionV3.signFileDetached(input.file, input.key, input.options),
+  signFileEmbedded: (input: V3SessionEmbeddedSignInput) =>
+    MajikSignatureSessionV3.signFile(input.file, input.key, input.options),
   verifyFile: (input: V3SessionVerifyInput) =>
     MajikSignatureSessionV3.verifyFileDetached(input.file, input.envelope, input.options),
 } satisfies MajikSignatureSessionImplementationContract<
@@ -169,6 +177,9 @@ const v3SessionCapabilities = {
   Awaited<ReturnType<typeof MajikSignatureSessionV3.signFileDetached>>,
   V3SessionVerifyInput,
   Awaited<ReturnType<typeof MajikSignatureSessionV3.verifyFileDetached>>
+> & MajikSignatureSessionEmbeddedFileContract<
+  V3SessionEmbeddedSignInput,
+  Awaited<ReturnType<typeof MajikSignatureSessionV3.signFile>>
 >;
 
 type V3SigningOrderVerifyInput = {
