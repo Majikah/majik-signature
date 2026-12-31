@@ -191,7 +191,7 @@ export interface EnvelopeVerificationV3 {
   }>;
   policyIntegrity: PolicyIntegrityV3;
   policyEvaluation: PolicyEvaluationV3;
-  sealIntegrity: SealVerificationV3 | { valid: true; cryptographicallyValid: true; trusted: true };
+  sealIntegrity: SealVerificationV3;
   reason?: string;
 }
 

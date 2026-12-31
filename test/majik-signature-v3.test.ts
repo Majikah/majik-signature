@@ -18,6 +18,7 @@ import {
   verifyLegacyArtifactEvidenceV3,
 } from "../src/protocol/v3/migration.js";
 import type { ExpectedSignerV3 } from "../src/protocol/v3/types.js";
+import type { TrustProvider, TrustProviderRequest } from "../src/core/trust/types.js";
 
 const STAMP = "2026-12-31T12:00:00.000Z";
 const ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
@@ -200,8 +201,8 @@ describe("Majik Signature V3", () => {
     });
     const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
     const requests: Array<{ purpose: string; signerId: string }> = [];
-    const provider = {
-      resolveSigner: async (request: { signerId: string; purpose: "signer" | "sealer" | "policy-issuer" | "timestamp-authority"; algorithms: readonly (typeof ALGORITHMS)[number][] }) => {
+    const provider: TrustProvider = {
+      resolveSigner: async (request: TrustProviderRequest) => {
         requests.push({ purpose: request.purpose, signerId: request.signerId });
         const expected = expectedSigner(issuer);
         return {
@@ -227,8 +228,8 @@ describe("Majik Signature V3", () => {
     expect(trusted.sealIntegrity.trustEvaluation?.status).toBe("trusted");
     expect(requests.map((entry) => entry.purpose)).toEqual(["signer", "sealer"]);
 
-    const revokedProvider = {
-      resolveSigner: async (request: { signerId: string; purpose: "signer" | "sealer" | "policy-issuer" | "timestamp-authority"; algorithms: readonly (typeof ALGORITHMS)[number][] }) => {
+    const revokedProvider: TrustProvider = {
+      resolveSigner: async (request: TrustProviderRequest) => {
         const expected = expectedSigner(issuer);
         return {
           signerId: expected.signerId,
