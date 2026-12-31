@@ -36,6 +36,13 @@ interface MetadataBlock {
 }
 
 /** Handle embedding/extraction of signature metadata in FLAC audio metadata blocks. */
+class DuplicateMajikFlacBlockError extends Error {
+  constructor() {
+    super("FLAC contains multiple Majik APPLICATION signature blocks");
+    this.name = "DuplicateMajikFlacBlockError";
+  }
+}
+
 export class FlacHandler implements FormatHandler {
   readonly name = "FLAC";
   readonly supportedMimeTypes = ["audio/flac", "audio/x-flac"] as const;
@@ -89,21 +96,19 @@ export class FlacHandler implements FormatHandler {
         return null;
       }
 
-      for (const block of blocks) {
-        if (
+      const majikBlocks = blocks.filter(
+        (block) =>
           block.type === FlacBlockType.APPLICATION &&
-          block.data.length >= 4
-        ) {
-          const appId = textDecode(block.data.slice(0, 4));
-          // Inside FlacHandler.extract()
-          if (appId === "MAJK") {
-            const jsonStr = textDecode(block.data.slice(4));
-            return jsonStr.replace(/\0+$/, ""); // Strip trailing null padding if present
-          }
-        }
-      }
-      return null;
-    } catch {
+          block.data.length >= 4 &&
+          textDecode(block.data.slice(0, 4)) === "MAJK",
+      );
+      if (majikBlocks.length > 1) throw new DuplicateMajikFlacBlockError();
+      const majikBlock = majikBlocks[0];
+      return majikBlock
+        ? textDecode(majikBlock.data.slice(4)).replace(/\0+$/, "")
+        : null;
+    } catch (error) {
+      if (error instanceof DuplicateMajikFlacBlockError) throw error;
       return null;
     }
   }
@@ -114,6 +119,14 @@ export class FlacHandler implements FormatHandler {
 
     try {
       const { blocks, audioData } = this._parseMetadata(bytes);
+
+      const majikBlockCount = blocks.filter(
+        (block) =>
+          block.type === FlacBlockType.APPLICATION &&
+          block.data.length >= 4 &&
+          textDecode(block.data.slice(0, 4)) === "MAJK",
+      ).length;
+      if (majikBlockCount > 1) throw new DuplicateMajikFlacBlockError();
 
       // Filter out MAJK application metadata blocks
       const kept = blocks.filter((b) => {
@@ -141,7 +154,8 @@ export class FlacHandler implements FormatHandler {
       });
 
       return concatBytes(FLAC_MAGIC, ...rebuiltBlocks, audioData);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikFlacBlockError) throw error;
       return bytes;
     }
   }

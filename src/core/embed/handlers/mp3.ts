@@ -19,6 +19,13 @@ import { ID3_TXXX_DESCRIPTION } from "../constants.js";
 import { concatBytes, textDecode, textEncode } from "../utils.js";
 
 /** Handle embedding/extraction of signature metadata in MP3 ID3 metadata. */
+class DuplicateMajikMp3FrameError extends Error {
+  constructor() {
+    super("MP3 ID3 tag contains multiple Majik TXXX signature frames");
+    this.name = "DuplicateMajikMp3FrameError";
+  }
+}
+
 export class Mp3Handler implements FormatHandler {
   readonly name = "MP3";
   readonly supportedMimeTypes = ["audio/mpeg", "audio/mp3"] as const;
@@ -70,16 +77,17 @@ export class Mp3Handler implements FormatHandler {
 
     try {
       const frames = this._parseID3v2Frames(bytes);
-      for (const frame of frames) {
-        if (frame.id === "TXXX") {
-          const result = this._readTXXXFrame(frame.data);
-          if (result?.description === ID3_TXXX_DESCRIPTION) {
-            return result.value;
-          }
-        }
-      }
-      return null;
-    } catch {
+      const majikFrames = frames.filter((frame) =>
+        frame.id === "TXXX" &&
+        this._readTXXXFrame(frame.data)?.description === ID3_TXXX_DESCRIPTION,
+      );
+      if (majikFrames.length > 1) throw new DuplicateMajikMp3FrameError();
+      const majikFrame = majikFrames[0];
+      return majikFrame
+        ? this._readTXXXFrame(majikFrame.data)?.value ?? null
+        : null;
+    } catch (error) {
+      if (error instanceof DuplicateMajikMp3FrameError) throw error;
       return null;
     }
   }
@@ -97,6 +105,12 @@ export class Mp3Handler implements FormatHandler {
       const audioData = bytes.slice(tagEnd);
 
       const frames = this._parseID3v2Frames(bytes);
+      const majikFrameCount = frames.filter((frame) =>
+        frame.id === "TXXX" &&
+        this._readTXXXFrame(frame.data)?.description === ID3_TXXX_DESCRIPTION,
+      ).length;
+      if (majikFrameCount > 1) throw new DuplicateMajikMp3FrameError();
+
       const kept = frames.filter((f) => {
         if (f.id !== "TXXX") return true;
         const result = this._readTXXXFrame(f.data);
@@ -112,7 +126,8 @@ export class Mp3Handler implements FormatHandler {
       const framesData = concatBytes(...kept.map((f) => f.raw));
       const newHeader = this._buildID3v2HeaderFromFrames(framesData);
       return concatBytes(newHeader, audioData);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikMp3FrameError) throw error;
       return bytes;
     }
   }
