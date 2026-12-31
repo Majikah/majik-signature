@@ -199,7 +199,7 @@ describe("V2 detached batch compatibility", () => {
     const makeSource = () => (async function* () {
       yield streamBytes;
     })();
-    const streamed = await MajikSignaturePublic.signBatchDetachedStream(
+    const streamed = await MajikSignaturePublic.signBatchDetachedStreamV2(
       [{
         path: "root/streamed.txt",
         source: makeSource(),
@@ -209,7 +209,7 @@ describe("V2 detached batch compatibility", () => {
     );
     expect(streamed.mode).toBe("map");
     if (streamed.mode !== "map") throw new Error("Expected map mode");
-    const streamVerified = await MajikSignaturePublic.verifyFilesFromMjksMapStream(
+    const streamVerified = await MajikSignaturePublic.verifyFilesFromMjksMapStreamV2(
       streamed.map,
       [{
         path: "root/streamed.txt",
