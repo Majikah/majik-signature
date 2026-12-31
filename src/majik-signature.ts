@@ -236,16 +236,16 @@ export class MajikSignature {
   static readonly EmbedV3 = MajikSignatureProtocolImplementations.v3.Embed;
 
   /** Current V3 SignRoom session/context API. */
-  static readonly Session = MajikSignatureProtocolImplementations.v3.capabilities.Session;
-  static readonly SessionV3 = MajikSignatureProtocolImplementations.v3.capabilities.Session;
+  static readonly Session = MajikSignatureProtocolImplementations.v3.Session;
+  static readonly SessionV3 = MajikSignatureProtocolImplementations.v3.Session;
   /** Explicit V2 SignRoom session API for historical artifacts. */
-  static readonly SessionV2 = MajikSignatureProtocolImplementations.v2.capabilities.Session;
+  static readonly SessionV2 = MajikSignatureProtocolImplementations.v2.Session;
 
   /** Current V3 authenticated batch API. */
-  static readonly Batch = MajikSignatureProtocolImplementations.v3.capabilities.Batch;
-  static readonly BatchV3 = MajikSignatureProtocolImplementations.v3.capabilities.Batch;
+  static readonly Batch = MajikSignatureProtocolImplementations.v3.Batch;
+  static readonly BatchV3 = MajikSignatureProtocolImplementations.v3.Batch;
   /** Explicit V2 batch API for historical manifests and workflows. */
-  static readonly BatchV2 = MajikSignatureProtocolImplementations.v2.capabilities.Batch;
+  static readonly BatchV2 = MajikSignatureProtocolImplementations.v2.Batch;
 
   /** Typed descriptors for all supported protocol versions and their capabilities. */
   static readonly Implementations = MajikSignatureProtocolImplementations;
