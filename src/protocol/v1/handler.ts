@@ -1,3 +1,4 @@
+import type { MajikSignatureProtocolFacadeContract } from "../../core/implementations/contracts/protocol-facade.contract.js";
 /**
  * V1 protocol handler.
  *
@@ -148,7 +149,7 @@ function hasField<T extends string>(value: unknown, field: T): value is Record<T
  * Explicit legacy V1 handler. It preserves the V1 record and canonical-payload
  * semantics for compatibility; use the root facade or V2 handler for new writes.
  */
-export class MajikSignatureV1 implements V1Contract {
+export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacadeContract<1, typeof MajikSignatureRecordV1, typeof MajikSignatureEnvelope> {
   readonly version = 1 as const;
 
   /**
