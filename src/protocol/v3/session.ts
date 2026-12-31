@@ -70,9 +70,11 @@ function validateContexts(
   for (let index = 0; index < signatures.length; index++) {
     const signature = signatures[index]!;
     const context = contexts[index]!;
-    if (context.version !== 3 || context.sessionId !== first.sessionId ||
-        !MajikHash.fromJSON(context.policyHash).equals(policyHash)) {
-      return { valid: false, reason: "All V3 SignRoom participants must share one session ID and immutable policy hash" };
+    if (context.version !== 3 || context.sessionId !== first.sessionId) {
+      return { valid: false, reason: "All V3 SignRoom participants must share the same session ID" };
+    }
+    if (!MajikHash.fromJSON(context.policyHash).equals(policyHash)) {
+      return { valid: false, reason: "All V3 SignRoom participants must share the same immutable policy hash" };
     }
     if (!signature.sessionContextHash) {
       return { valid: false, reason: "A V3 SignRoom participant signature is missing its session-context commitment" };
