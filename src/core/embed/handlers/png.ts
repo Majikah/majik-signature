@@ -26,6 +26,13 @@ const PNG_SIGNATURE = new Uint8Array([
 const ITXT_TYPE = textEncode("iTXt");
 const IEND_TYPE = textEncode("IEND");
 
+class DuplicateMajikPngChunkError extends Error {
+  constructor() {
+    super("PNG contains multiple Majik iTXt signature chunks");
+    this.name = "DuplicateMajikPngChunkError";
+  }
+}
+
 /** Handle embedding/extraction of signature metadata in PNG ancillary chunks. */
 export class PngHandler implements FormatHandler {
   readonly name = "PNG";
@@ -59,35 +66,41 @@ export class PngHandler implements FormatHandler {
     return concatBytes(...parts);
   }
 
-  /** Extract the Majik-owned iTXt payload from a PNG, or return null when absent. */
+  /** Extract the sole Majik-owned iTXt payload; duplicate payloads are ambiguous and rejected. */
   async extract(bytes: Uint8Array): Promise<string | null> {
     if (!this.canHandle(bytes)) return null;
     try {
-      const chunks = this._parseChunks(bytes);
-      for (const chunk of chunks) {
-        if (chunk.type === "iTXt") {
-          const result = this._readITxtData(chunk.data);
-          if (result?.keyword === PNG_KEYWORD) return result.text;
-        }
-      }
-      return null;
-    } catch {
+      const payloads = this._parseChunks(bytes)
+        .filter((chunk) => chunk.type === "iTXt")
+        .map((chunk) => this._readITxtData(chunk.data))
+        .filter((entry): entry is { keyword: string; text: string } =>
+          entry?.keyword === PNG_KEYWORD,
+        );
+      if (payloads.length > 1) throw new DuplicateMajikPngChunkError();
+      return payloads[0]?.text ?? null;
+    } catch (error) {
+      if (error instanceof DuplicateMajikPngChunkError) throw error;
       return null;
     }
   }
 
-  /** Remove Majik-owned iTXt metadata while retaining other PNG chunks. */
+  /** Remove the sole Majik-owned iTXt chunk while retaining other PNG chunks. */
   async strip(bytes: Uint8Array): Promise<Uint8Array> {
     if (!this.canHandle(bytes)) return bytes;
     try {
       const chunks = this._parseChunks(bytes);
-      const kept = chunks.filter((c) => {
-        if (c.type !== "iTXt") return true;
-        const result = this._readITxtData(c.data);
-        return result?.keyword !== PNG_KEYWORD;
+      const owned = chunks.filter((chunk) => {
+        if (chunk.type !== "iTXt") return false;
+        return this._readITxtData(chunk.data)?.keyword === PNG_KEYWORD;
       });
-      return concatBytes(PNG_SIGNATURE, ...kept.map((c) => c.raw));
-    } catch {
+      if (owned.length > 1) throw new DuplicateMajikPngChunkError();
+      const kept = chunks.filter((chunk) => {
+        if (chunk.type !== "iTXt") return true;
+        return this._readITxtData(chunk.data)?.keyword !== PNG_KEYWORD;
+      });
+      return concatBytes(PNG_SIGNATURE, ...kept.map((chunk) => chunk.raw));
+    } catch (error) {
+      if (error instanceof DuplicateMajikPngChunkError) throw error;
       return bytes;
     }
   }

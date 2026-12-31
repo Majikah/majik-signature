@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Restrict GitHub OIDC `id-token: write` to the npm publish job, pin workflow actions to immutable commit SHAs, and isolate Slack notifications from publishing permissions. The `npm` GitHub environment and matching npm trusted-publisher environment binding must be configured by repository/package administrators before release.
+- Reject duplicate Majik-owned metadata blocks in JPEG, PNG, FLAC, MP3, MP4 and WAV during extraction and stripping; add format-specific duplicate-container regression tests.
+- Report V2 file verification's `cryptographicallyValid` and `trusted` outcomes separately, with per-signature trust metadata and an opt-in `requireTrustedSigners` requirement that overrides embedded-key fallback.
+- Add repeatable CLI `--trusted-signer` public-key-only descriptor inputs and `--require-trusted`; retain the existing Majik Key `--key` input and default embedded-key compatibility behavior.
+- Preserve V1/V2 wire payloads, historical signature records, and legacy hash-seal interpretation; this work does not introduce a new seal or alter existing signature bytes.
+
 - Upgrade `@majikah/majik-key` to `^1.6.0` and register Ed448, ECDSA P-256/P-384/P-521, secp256k1, Brainpool P-256/P-384/P-512, and RSA-2048/3072/4096 signature handlers.
 - Add raw-byte `MajikSignature.signBytes()`, `verifyBytes()`, and `publicKeyFromMajikKey()` APIs for dependent standards packages; keep X.509 and PAdES workflows out of this package.
 - Add strict compact/DER ECDSA signature conversion helpers for registered curves, and Web Crypto RSA-PSS / PKCS#1 v1.5 primitives with explicit hash parameters.

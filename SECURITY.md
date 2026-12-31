@@ -50,6 +50,17 @@ source and apply their own authorization, revocation, key-rotation, and
 business-policy decisions. A public key embedded in a signature record is
 evidence to verify against, not an independent trust anchor.
 
+For V2 file verification, the SDK exposes `cryptographicallyValid` and
+`trusted` separately. Embedded-key verification remains available for
+backward compatibility, but it reports `trusted: false`. Applications that
+require signer identity assurance should provide a complete trusted
+`ExpectedSignerV2` descriptor for every signer and set
+`requireTrustedSigners: true`. This option overrides
+`allowEmbeddedSigners`; a signature may remain cryptographically valid while
+the overall operation is rejected because one or more signer identities were
+not independently trusted. The CLI provides the equivalent
+`--trusted-signer` and `--require-trusted` options.
+
 ### Envelope policies
 
 V2 envelope policies are integrity commitments, not identity certificates.
@@ -87,6 +98,9 @@ including:
 
 - Explicit supported-version dispatch; a failed V2 parse or verification is
   not retried as V1.
+- Embedded verification rejects multiple Majik-owned signature blocks in
+  JPEG, PNG, FLAC, MP3, MP4 and WAV rather than extracting one while stripping
+  every duplicate.
 - Canonical Base64 and digest encodings, strict algorithm identifiers, and
   algorithm-specific public-key/signature lengths.
 - Duplicate and mismatched key/signature rejection, canonical algorithm order,

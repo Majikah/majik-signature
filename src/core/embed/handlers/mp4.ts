@@ -26,6 +26,13 @@ import {
 } from "../utils.js";
 
 /** Handle embedding/extraction of signature metadata in MP4/ISO-BMFF metadata. */
+class DuplicateMajikMp4BoxError extends Error {
+  constructor() {
+    super("MP4 metadata contains multiple Majik signature boxes");
+    this.name = "DuplicateMajikMp4BoxError";
+  }
+}
+
 export class Mp4Handler implements FormatHandler {
   readonly name = "MP4/MOV";
   readonly supportedMimeTypes = [
@@ -143,11 +150,12 @@ export class Mp4Handler implements FormatHandler {
         0,
         udta.data.length,
       );
-      const majk = udtaChildren.find((b) => b.type === MP4_BOX_TYPE);
-      if (!majk) return null;
-
-      return textDecode(majk.data);
-    } catch {
+      const majikBoxes = udtaChildren.filter((b) => b.type === MP4_BOX_TYPE);
+      if (majikBoxes.length > 1) throw new DuplicateMajikMp4BoxError();
+      const majk = majikBoxes[0];
+      return majk ? textDecode(majk.data) : null;
+    } catch (error) {
+      if (error instanceof DuplicateMajikMp4BoxError) throw error;
       return null;
     }
   }
@@ -185,6 +193,8 @@ export class Mp4Handler implements FormatHandler {
         0,
         udtaBox.data.length,
       );
+      const majikBoxCount = udtaChildren.filter((b) => b.type === MP4_BOX_TYPE).length;
+      if (majikBoxCount > 1) throw new DuplicateMajikMp4BoxError();
       const filteredUdta = udtaChildren.filter((b) => b.type !== MP4_BOX_TYPE);
 
       let newMoovChildren: Uint8Array[];
@@ -210,7 +220,8 @@ export class Mp4Handler implements FormatHandler {
       );
       const parts = boxes.map((b, i) => (i === moovIdx ? newMoov : b.raw));
       return concatBytes(...parts, topTrailing);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikMp4BoxError) throw error;
       return bytes;
     }
   }

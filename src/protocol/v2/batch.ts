@@ -612,10 +612,10 @@ async function verifyEnvelope(
   if (!Number.isFinite(now.getTime())) {
     throw new TypeError("Verification time must be a valid Date");
   }
-  const trusted = new Map(
+  const trustedSigners = new Map(
     (options.expectedSigners ?? []).map((signer) => [signer.signerId, signer]),
   );
-  if (trusted.size !== (options.expectedSigners ?? []).length) {
+  if (trustedSigners.size !== (options.expectedSigners ?? []).length) {
     throw new TypeError("expectedSigners must not contain duplicate signer IDs");
   }
 
@@ -653,6 +653,8 @@ async function verifyEnvelope(
         : "Envelope contains no signatures",
       keySource: "embedded",
       handler: "mjksmap",
+      trusted: false,
+      cryptographicallyValid: false,
     });
   } else {
     for (const record of records) {
@@ -667,6 +669,8 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          trusted: false,
+          cryptographicallyValid: false,
         });
         continue;
       }
@@ -685,6 +689,8 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          trusted: false,
+          cryptographicallyValid: false,
           ...(versionIndex >= 0 ? { revisionVersion: versions[versionIndex].version } : {}),
         });
         fileContentValid = false;
@@ -701,32 +707,15 @@ async function verifyEnvelope(
             ),
             keySource: "embedded",
             handler: "mjksmap",
+            trusted: false,
+            cryptographicallyValid: false,
           });
           fileContentValid = false;
           continue;
         }
       }
 
-      const callerSigner = trusted.get(record.signerId);
-      if (
-        !callerSigner &&
-        (options.expectedSigners !== undefined || options.expectedSignerId !== undefined) &&
-        !options.allowEmbeddedSigners
-      ) {
-        results.push({
-          ...invalidRecordResult(
-            record,
-            `No trusted public-key set was supplied for signer ${record.signerId}`,
-          ),
-          keySource: "embedded",
-          handler: "mjksmap",
-          ...(revisionAware && versionIndex < versions.length - 1
-            ? { commitmentOnly: true as const, revisionVersion: versions[versionIndex].version }
-            : {}),
-        });
-        continue;
-      }
-
+      const callerSigner = trustedSigners.get(record.signerId);
       const signer: ExpectedSignerV2 = callerSigner ?? {
         signerId: record.signerId,
         keys: record.keys.map((key) => ({ ...key })),
@@ -741,8 +730,21 @@ async function verifyEnvelope(
             : {}),
         },
       );
+      const trustedPolicyFailure =
+        !callerSigner &&
+        (options.requireTrustedSigners === true ||
+          ((options.expectedSigners !== undefined || options.expectedSignerId !== undefined) &&
+            !options.allowEmbeddedSigners));
+      const trustReason = trustedPolicyFailure
+        ? `No trusted public-key set was supplied for signer ${record.signerId}`
+        : undefined;
       results.push({
         ...verification,
+        cryptographicallyValid: verification.valid,
+        trusted: Boolean(callerSigner),
+        ...(trustedPolicyFailure
+          ? { valid: false, reason: trustReason, trustReason }
+          : {}),
         keySource: callerSigner ? "caller" : "embedded",
         handler: "mjksmap",
         ...(revisionAware && versionIndex < versions.length - 1
@@ -770,6 +772,14 @@ async function verifyEnvelope(
     ? envelope.verifySeal()
     : { valid: true };
   const signaturesValid = results.length > 0 && results.every((result) => result.valid);
+  const trusted = results.length > 0 && results.every((result) => result.trusted);
+  const cryptographicallyValid =
+    results.every((result) => result.cryptographicallyValid) &&
+    policyIntegrity.valid &&
+    versionChainIntegrity.valid &&
+    sealIntegrity.valid &&
+    fileContentValid &&
+    latestRevisionSignatureFound;
   const valid =
     signaturesValid &&
     policyIntegrity.valid &&
@@ -779,6 +789,8 @@ async function verifyEnvelope(
     latestRevisionSignatureFound;
   return {
     valid,
+    cryptographicallyValid,
+    trusted,
     results,
     envelope,
     handler: "mjksmap",

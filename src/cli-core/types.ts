@@ -87,6 +87,12 @@ export interface VerifyCliOptions {
    */
   keyPath?: string;
 
+  /** Repeatable public-key-only ExpectedSignerV2 JSON descriptors. */
+  trustedSignerPaths?: string[];
+
+  /** Fail the verification operation unless every signature has a caller-trusted key. */
+  requireTrusted?: boolean;
+
   /**
    * Detached .mjksig sidecar.
    */

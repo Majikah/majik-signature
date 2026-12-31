@@ -187,6 +187,12 @@ export interface SignFileV2Options extends SignOptionsV2 {
 export interface VerifyFileV2Options extends VerifyOptionsV2 {
   /** Verify non-listed signers with embedded keys while keeping their trust source explicit. */
   allowEmbeddedSigners?: boolean;
+  /**
+   * Require caller-supplied/resolved trusted public keys for every signature.
+   * This overrides allowEmbeddedSigners. The cryptographic result remains
+   * available separately as cryptographicallyValid.
+   */
+  requireTrustedSigners?: boolean;
   mimeType?: string;
   expectedSigners?: readonly ExpectedSignerV2[];
   forceFallback?: boolean;
@@ -194,6 +200,12 @@ export interface VerifyFileV2Options extends VerifyOptionsV2 {
 
 /** Per-signature V2 file result, including where the verification key came from. */
 export interface FileSignatureVerificationV2 extends VerificationResultV2 {
+  /** Whether the key was supplied by the caller rather than embedded in the envelope. */
+  trusted: boolean;
+  /** Signature/content verification result before applying signer-trust requirements. */
+  cryptographicallyValid: boolean;
+  /** Why the signer did not meet a requested trust requirement, when applicable. */
+  trustReason?: string;
   keySource: "caller" | "embedded";
   handler: string;
   /** True when this historical signature was checked against its signed commitment, not current bytes. */
@@ -204,7 +216,12 @@ export interface FileSignatureVerificationV2 extends VerificationResultV2 {
 
 /** Aggregate outcome for verifying all signatures and envelope integrity in a file. */
 export interface FileVerificationV2 {
+  /** Overall result after all requested verification and trust requirements. */
   valid: boolean;
+  /** Cryptographic and envelope-integrity result, excluding signer identity trust. */
+  cryptographicallyValid: boolean;
+  /** True only when every signature was checked against caller-supplied trusted keys. */
+  trusted: boolean;
   results: FileSignatureVerificationV2[];
   envelope?: MajikSignatureEnvelopeV2;
   handler?: string;
@@ -1330,6 +1347,8 @@ export class MajikSignatureEmbedV2 {
         timestamp: new Date().toISOString(),
         reason: "Envelope contains no signatures",
         keySource: "embedded",
+        trusted: false,
+        cryptographicallyValid: false,
         handler,
       });
     } else {
@@ -1394,16 +1413,18 @@ export class MajikSignatureEmbedV2 {
 
         const trustedPolicyFailure =
           !trusted &&
-          options.expectedSigners !== undefined &&
-          !options.allowEmbeddedSigners;
+          (options.requireTrustedSigners === true ||
+            (options.expectedSigners !== undefined && !options.allowEmbeddedSigners));
+        const trustReason = trustedPolicyFailure
+          ? `No trusted public-key set was supplied for signer ${signature.signerId}`
+          : undefined;
         results.push({
           ...verification,
-          ...(!verification.valid || !trustedPolicyFailure
-            ? {}
-            : {
-                valid: false,
-                reason: `No trusted public-key set was supplied for signer ${signature.signerId}`,
-              }),
+          cryptographicallyValid: verification.valid,
+          trusted: Boolean(trusted),
+          ...(trustedPolicyFailure
+            ? { valid: false, reason: trustReason, trustReason }
+            : {}),
           keySource: trusted ? "caller" : "embedded",
           handler,
           ...(commitmentOnly ? { commitmentOnly: true as const } : {}),
@@ -1431,6 +1452,15 @@ export class MajikSignatureEmbedV2 {
       ? envelope.verifySeal()
       : { valid: true };
     const signaturesValid = results.every((result) => result.valid);
+    const trusted =
+      results.length > 0 &&
+      results.every((result) => result.trusted);
+    const cryptographicallyValid =
+      results.every((result) => result.cryptographicallyValid) &&
+      policyIntegrity.valid &&
+      versionChainIntegrity.valid &&
+      sealIntegrity.valid &&
+      fileContentValid;
     const valid =
       signaturesValid &&
       policyIntegrity.valid &&
@@ -1448,6 +1478,8 @@ export class MajikSignatureEmbedV2 {
 
     return {
       valid,
+      cryptographicallyValid,
+      trusted,
       results,
       envelope,
       handler,

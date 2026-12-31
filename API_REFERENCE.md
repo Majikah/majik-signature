@@ -795,6 +795,24 @@ The file helper surface includes `extractFrom()`, `stripFrom()`,
 the full algorithm-indexed `ExpectedSignerV2` key set rather than projecting
 contacts into fixed Ed25519/ML-DSA-87 fields.
 
+V2 file verification reports three separate outcomes:
+- `cryptographicallyValid`: all included signatures, signed content and envelope-integrity commitments verify according to the protocol, without conflating signer identity trust.
+- `trusted`: every signature was matched to a caller-supplied `ExpectedSignerV2` descriptor or equivalent trusted-key resolver.
+- `valid`: the complete operation result, including any requested trust requirements, is accepted.
+
+The default remains backward compatible: embedded keys can still be used for cryptographic verification and are reported with `keySource: "embedded"` and `trusted: false`. To require caller-trusted public keys for every signer, set `requireTrustedSigners: true`. This requirement overrides `allowEmbeddedSigners`; when it fails, `valid` is false while `cryptographicallyValid` can remain true.
+
+```ts
+const verification = await MajikSignature.verifyFile(file, {
+  expectedSigners: trustedSigners,
+  requireTrustedSigners: true,
+});
+
+if (!verification.valid || !verification.trusted) {
+  throw new Error("The file did not satisfy the trusted-signer policy.");
+}
+```
+
 The V2 signature record also exposes
 `MajikSignatureRecordV2.expectedSignerFromKey()`, the algorithm-agile
 counterpart to V1's record-level helper. V2's

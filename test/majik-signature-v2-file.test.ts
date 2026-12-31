@@ -48,6 +48,8 @@ describe("MajikSignature v2 file workflows", () => {
       expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
+    expect(verified.cryptographicallyValid).toBe(true);
+    expect(verified.trusted).toBe(true);
     expect(verified.results).toHaveLength(1);
     expect(verified.results[0].keySource).toBe("caller");
     expect(verified.policyIntegrity.valid).toBe(true);
@@ -197,12 +199,26 @@ describe("MajikSignature v2 file workflows", () => {
 
     const noTrustedSet = await MajikSignature.verifyFile(signed.blob);
     expect(noTrustedSet.valid).toBe(true);
+    expect(noTrustedSet.cryptographicallyValid).toBe(true);
+    expect(noTrustedSet.trusted).toBe(false);
+    expect(noTrustedSet.results[0].trusted).toBe(false);
     expect(noTrustedSet.results[0].keySource).toBe("embedded");
+
+    const strictTrust = await MajikSignature.verifyFile(signed.blob, {
+      requireTrustedSigners: true,
+    });
+    expect(strictTrust.valid).toBe(false);
+    expect(strictTrust.cryptographicallyValid).toBe(true);
+    expect(strictTrust.trusted).toBe(false);
+    expect(strictTrust.results[0].cryptographicallyValid).toBe(true);
+    expect(strictTrust.results[0].trustReason).toMatch(/trusted public-key set/i);
 
     const missingTrust = await MajikSignature.verifyFile(signed.blob, {
       expectedSigners: [],
     });
     expect(missingTrust.valid).toBe(false);
+    expect(missingTrust.trusted).toBe(false);
+    expect(missingTrust.cryptographicallyValid).toBe(true);
     expect(missingTrust.results[0].reason).toMatch(/trusted public-key set/i);
   });
 

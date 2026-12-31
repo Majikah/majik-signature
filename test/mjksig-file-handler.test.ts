@@ -394,3 +394,329 @@ describe("MajikSignature File Format Handlers", () => {
     },
   );
 });
+
+
+describe("duplicate Majik embedded signature blocks", () => {
+  const textEncoder = new TextEncoder();
+  const jpegIdentifier = textEncoder.encode("MAJIK\0");
+
+  function duplicateJpegMajikSegment(bytes: Uint8Array): Uint8Array {
+    let offset = 2;
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      if (marker === 0xd9) break;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+        offset += 2;
+        continue;
+      }
+      const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      const end = offset + 2 + length;
+      if (length < 2 || end > bytes.length) break;
+      const dataStart = offset + 4;
+      if (
+        marker === 0xef &&
+        jpegIdentifier.every((byte, index) => bytes[dataStart + index] === byte)
+      ) {
+        const segment = bytes.slice(offset, end);
+        return new Uint8Array([
+          ...bytes.slice(0, end),
+          ...segment,
+          ...bytes.slice(end),
+        ]);
+      }
+      offset = end;
+    }
+    throw new Error("Test JPEG does not contain a Majik APP15 segment");
+  }
+
+  function duplicatePngMajikChunk(bytes: Uint8Array): Uint8Array {
+    const keyword = textEncoder.encode("majik-signature");
+    let offset = 8;
+    while (offset + 12 <= bytes.length) {
+      const length =
+        ((bytes[offset] << 24) |
+          (bytes[offset + 1] << 16) |
+          (bytes[offset + 2] << 8) |
+          bytes[offset + 3]) >>> 0;
+      const end = offset + 12 + length;
+      if (end > bytes.length) break;
+      const type = String.fromCharCode(
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
+      );
+      const dataStart = offset + 8;
+      if (
+        type === "iTXt" &&
+        keyword.every((byte, index) => bytes[dataStart + index] === byte) &&
+        bytes[dataStart + keyword.length] === 0
+      ) {
+        const chunk = bytes.slice(offset, end);
+        return new Uint8Array([
+          ...bytes.slice(0, end),
+          ...chunk,
+          ...bytes.slice(end),
+        ]);
+      }
+      offset = end;
+    }
+    throw new Error("Test PNG does not contain a Majik iTXt chunk");
+  }
+
+  it("rejects duplicate JPEG APP15 blocks instead of extracting or stripping only one", async () => {
+    const handler = new JpegHandler();
+    const embedded = await handler.embed(
+      loadFixture("sample.jpg"),
+      JSON.stringify({ version: 2, signatures: [] }),
+    );
+    const duplicated = duplicateJpegMajikSegment(embedded);
+
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik APP15/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik APP15/i);
+  });
+
+  it("rejects duplicate PNG iTXt blocks instead of extracting or stripping only one", async () => {
+    const handler = new PngHandler();
+    const embedded = await handler.embed(
+      loadFixture("sample.png"),
+      JSON.stringify({ version: 2, signatures: [] }),
+    );
+    const duplicated = duplicatePngMajikChunk(embedded);
+
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik iTXt/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik iTXt/i);
+  });
+});
+
+
+describe("duplicate Majik media metadata", () => {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  function readUint32BE(bytes: Uint8Array, offset: number): number {
+    return new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, false);
+  }
+
+  function writeUint32BE(value: number): Uint8Array {
+    const bytes = new Uint8Array(4);
+    new DataView(bytes.buffer).setUint32(0, value, false);
+    return bytes;
+  }
+
+  function readUint32LE(bytes: Uint8Array, offset: number): number {
+    return new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
+  }
+
+  function writeUint32LE(value: number): Uint8Array {
+    const bytes = new Uint8Array(4);
+    new DataView(bytes.buffer).setUint32(0, value, true);
+    return bytes;
+  }
+
+  function joinBytes(...parts: Uint8Array[]): Uint8Array {
+    const result = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
+  }
+
+  function duplicateFlacMajikBlock(bytes: Uint8Array): Uint8Array {
+    let offset = 4;
+    while (offset + 4 <= bytes.length) {
+      const header = bytes[offset];
+      const type = header & 0x7f;
+      const length = (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+      const end = offset + 4 + length;
+      if (end > bytes.length) break;
+      if (
+        type === 2 &&
+        length >= 4 &&
+        decoder.decode(bytes.subarray(offset + 4, offset + 8)) === "MAJK"
+      ) {
+        const original = bytes.slice(offset, end);
+        const duplicate = original.slice();
+        // If the source block ended the metadata section, the appended copy does.
+        duplicate[0] = (duplicate[0] & 0x7f) | 0x80;
+        const first = original.slice();
+        first[0] &= 0x7f;
+        return joinBytes(bytes.slice(0, offset), first, duplicate, bytes.slice(end));
+      }
+      offset = end;
+      if (header & 0x80) break;
+    }
+    throw new Error("Test FLAC does not contain a Majik APPLICATION block");
+  }
+
+  function duplicateMp3MajikFrame(bytes: Uint8Array): Uint8Array {
+    if (decoder.decode(bytes.subarray(0, 3)) !== "ID3") {
+      throw new Error("Test MP3 does not contain an ID3v2 tag");
+    }
+    const majorVersion = bytes[3];
+    const tagSize =
+      (bytes[6] << 21) | (bytes[7] << 14) | (bytes[8] << 7) | bytes[9];
+    const tagEnd = 10 + tagSize;
+    let offset = 10;
+
+    while (offset + 10 <= tagEnd) {
+      const id = decoder.decode(bytes.subarray(offset, offset + 4));
+      if (!id || id.charCodeAt(0) === 0) break;
+      const frameSize = majorVersion === 4
+        ? ((bytes[offset + 4] & 0x7f) << 21) |
+          ((bytes[offset + 5] & 0x7f) << 14) |
+          ((bytes[offset + 6] & 0x7f) << 7) |
+          (bytes[offset + 7] & 0x7f)
+        : readUint32BE(bytes, offset + 4);
+      const end = offset + 10 + frameSize;
+      if (end > tagEnd) break;
+      const payload = decoder.decode(bytes.subarray(offset + 10, end));
+      if (id === "TXXX" && payload.includes("MAJIK-SIGNATURE")) {
+        const frame = bytes.slice(offset, end);
+        const updatedSize = tagSize + frame.length;
+        const header = bytes.slice(0, 10);
+        header[6] = (updatedSize >> 21) & 0x7f;
+        header[7] = (updatedSize >> 14) & 0x7f;
+        header[8] = (updatedSize >> 7) & 0x7f;
+        header[9] = updatedSize & 0x7f;
+        return joinBytes(header, bytes.slice(10, tagEnd), frame, bytes.slice(tagEnd));
+      }
+      offset = end;
+    }
+    throw new Error("Test MP3 does not contain a Majik TXXX frame");
+  }
+
+  type Box = { type: string; start: number; end: number };
+  function boxes(bytes: Uint8Array, start: number, end: number): Box[] {
+    const result: Box[] = [];
+    let offset = start;
+    while (offset + 8 <= end) {
+      let size = readUint32BE(bytes, offset);
+      const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
+      if (size === 1) {
+        throw new Error("Test MP4 fixture unexpectedly uses extended-size boxes");
+      }
+      if (size === 0) size = end - offset;
+      if (size < 8 || offset + size > end) break;
+      result.push({ type, start: offset, end: offset + size });
+      offset += size;
+    }
+    return result;
+  }
+
+  function makeBox(type: string, data: Uint8Array): Uint8Array {
+    return joinBytes(writeUint32BE(data.length + 8), encoder.encode(type), data);
+  }
+
+  function duplicateMp4MajikBox(bytes: Uint8Array): Uint8Array {
+    const top = boxes(bytes, 0, bytes.length);
+    const moov = top.find((box) => box.type === "moov");
+    if (!moov) throw new Error("Test MP4 does not contain a moov box");
+    const moovData = bytes.subarray(moov.start + 8, moov.end);
+    const moovChildren = boxes(moovData, 0, moovData.length);
+    const udta = moovChildren.find((box) => box.type === "udta");
+    if (!udta) throw new Error("Test MP4 does not contain a udta box");
+    const udtaData = moovData.subarray(udta.start + 8, udta.end);
+    const udtaChildren = boxes(udtaData, 0, udtaData.length);
+    const majk = udtaChildren.find((box) => box.type === "majk");
+    if (!majk) throw new Error("Test MP4 does not contain a Majik box");
+    const duplicate = udtaData.slice(majk.start, majk.end);
+    const newUdtaData = joinBytes(udtaData, duplicate);
+    const newUdta = makeBox("udta", newUdtaData);
+    const newMoovData = joinBytes(
+      moovData.subarray(0, udta.start),
+      newUdta,
+      moovData.subarray(udta.end),
+    );
+    const newMoov = makeBox("moov", newMoovData);
+    return joinBytes(
+      bytes.subarray(0, moov.start),
+      newMoov,
+      bytes.subarray(moov.end),
+    );
+  }
+
+  function duplicateWavMajikChunk(bytes: Uint8Array): Uint8Array {
+    const outer: Uint8Array[] = [];
+    let offset = 12;
+    let duplicated = false;
+    while (offset + 8 <= bytes.length) {
+      const id = decoder.decode(bytes.subarray(offset, offset + 4));
+      const size = readUint32LE(bytes, offset + 4);
+      const end = offset + 8 + size + (size % 2);
+      if (end > bytes.length) break;
+      const raw = bytes.slice(offset, end);
+      if (id === "LIST" && size >= 4 && decoder.decode(bytes.subarray(offset + 8, offset + 12)) === "INFO") {
+        const infoData = bytes.subarray(offset + 12, offset + 8 + size);
+        let innerOffset = 0;
+        const inner: Uint8Array[] = [];
+        while (innerOffset + 8 <= infoData.length) {
+          const innerId = decoder.decode(infoData.subarray(innerOffset, innerOffset + 4));
+          const innerSize = readUint32LE(infoData, innerOffset + 4);
+          const innerEnd = innerOffset + 8 + innerSize + (innerSize % 2);
+          if (innerEnd > infoData.length) break;
+          const innerRaw = infoData.slice(innerOffset, innerEnd);
+          inner.push(innerRaw);
+          if (innerId === "ISIG" && !duplicated) {
+            inner.push(innerRaw);
+            duplicated = true;
+          }
+          innerOffset = innerEnd;
+        }
+        if (duplicated) {
+          const body = joinBytes(encoder.encode("INFO"), ...inner);
+          const listHeader = joinBytes(encoder.encode("LIST"), writeUint32LE(body.length));
+          outer.push(joinBytes(listHeader, body, body.length % 2 ? new Uint8Array([0]) : new Uint8Array()));
+        } else {
+          outer.push(raw);
+        }
+      } else {
+        outer.push(raw);
+      }
+      offset = end;
+    }
+    if (!duplicated) throw new Error("Test WAV does not contain a Majik ISIG chunk");
+    const body = joinBytes(...outer);
+    return joinBytes(
+      bytes.subarray(0, 4),
+      writeUint32LE(4 + body.length),
+      bytes.subarray(8, 12),
+      body,
+    );
+  }
+
+  it("rejects duplicate FLAC APPLICATION blocks", async () => {
+    const handler = new FlacHandler();
+    const embedded = await handler.embed(loadFixture("sample.flac"), JSON.stringify({ version: 2 }));
+    const duplicated = duplicateFlacMajikBlock(embedded);
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik APPLICATION/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik APPLICATION/i);
+  });
+
+  it("rejects duplicate MP3 TXXX frames", async () => {
+    const handler = new Mp3Handler();
+    const embedded = await handler.embed(loadFixture("sample.mp3"), JSON.stringify({ version: 2 }));
+    const duplicated = duplicateMp3MajikFrame(embedded);
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik TXXX/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik TXXX/i);
+  });
+
+  it("rejects duplicate MP4 Majik boxes", async () => {
+    const handler = new Mp4Handler();
+    const embedded = await handler.embed(loadFixture("sample.mp4"), JSON.stringify({ version: 2 }));
+    const duplicated = duplicateMp4MajikBox(embedded);
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik signature boxes/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik signature boxes/i);
+  });
+
+  it("rejects duplicate WAV ISIG subchunks", async () => {
+    const handler = new WavHandler();
+    const embedded = await handler.embed(loadFixture("sample.wav"), JSON.stringify({ version: 2 }));
+    const duplicated = duplicateWavMajikChunk(embedded);
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik ISIG/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik ISIG/i);
+  });
+});

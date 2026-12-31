@@ -299,14 +299,25 @@ const cases: {
 ];
 
 async function legacyAccepted(h: FormatHandler, F: Uint8Array, m: Uint8Array) {
-  const raw = await h.extract(m);
-  return raw !== null && bufferEqual(await h.strip(m), await h.strip(F));
+  try {
+    const raw = await h.extract(m);
+    return raw !== null && bufferEqual(await h.strip(m), await h.strip(F));
+  } catch {
+    // Explicit parser rejection (for example, ambiguous duplicate metadata)
+    // is a rejected verification result, not an accepted mutation.
+    return false;
+  }
 }
 async function fixedAccepted(h: FormatHandler, F: Uint8Array, m: Uint8Array) {
-  const raw = await h.extract(m);
-  if (raw === null) return false;
-  const c = await assertCanonical(h, m, raw);
-  return c.ok && bufferEqual(c.original, await h.strip(F));
+  try {
+    const raw = await h.extract(m);
+    if (raw === null) return false;
+    const c = await assertCanonical(h, m, raw);
+    return c.ok && bufferEqual(c.original, await h.strip(F));
+  } catch {
+    // Canonical parsing and handler ambiguity errors both mean rejection.
+    return false;
+  }
 }
 async function legacyDetached(h: FormatHandler, F: Uint8Array, m: Uint8Array) {
   return bufferEqual(await h.strip(m), await h.strip(F));

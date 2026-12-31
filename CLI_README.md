@@ -345,7 +345,9 @@ mjksig verify <input> [options]
 
 | Option | Description |
 | --- | --- |
-| `-k, --key <path>` | Optional Majik Key JSON backup used to pin a trusted signer identity. |
+| `-k, --key <path>` | Optional Majik Key JSON backup used to pin one trusted signer identity. |
+| `--trusted-signer <path>` | Public-key-only `ExpectedSignerV2` JSON descriptor; repeat for each trusted signer. |
+| `--require-trusted` | Fail unless every signature has a matching caller-supplied trusted public key. Requires `--key` or at least one `--trusted-signer`. |
 | `--detached <path>` | Detached `.mjksig` envelope to verify against the input file. |
 | `--map <path>` | MJKSMAP manifest used to verify the input directory. |
 | `--order <signers>` | Comma-separated signer fingerprints in expected chronological order. |
@@ -361,7 +363,36 @@ mjksig verify ./contract.pdf
 mjksig verify ./contract.pdf --key ./alice.json
 ```
 
-Without `--key`, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. Use `--key` when you need to pin a known signer key. The supplied key must identify a signer in the envelope.
+Without trusted signer inputs, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. The JSON result reports `cryptographicallyValid` and `trusted` separately. The default preserves the existing embedded-key behavior; use `--require-trusted` when every signature must be matched to a separately trusted public key.
+
+For multi-signer workflows, prefer public-key-only descriptor files instead of distributing private-key backups. A descriptor has the same shape returned by `MajikSignature.expectedSignerFromKey()`, but contains only the signer fingerprint and algorithm-indexed public keys:
+
+```json
+{
+  "signerId": "<base64 signer fingerprint>",
+  "keys": [
+    {
+      "id": "classic:ed25519",
+      "publicKey": "<canonical base64 public key>"
+    },
+    {
+      "id": "pq:ml-dsa-87",
+      "publicKey": "<canonical base64 public key>"
+    }
+  ]
+}
+```
+
+Only include the exact algorithm/key set belonging to that signer. The descriptor parser rejects unknown fields, duplicate algorithm IDs, empty keys, and non-canonical Base64.
+
+```bash
+mjksig verify ./contract.pdf \
+  --trusted-signer ./trust/alice.public.json \
+  --trusted-signer ./trust/bob.public.json \
+  --require-trusted
+```
+
+The existing `--key` option remains supported. It loads public keys from a Majik Key JSON backup without requiring the private key to be unlocked. When `--require-trusted` is enabled, every signer in the envelope must be represented by caller-supplied trusted keys.
 
 ### Detached verification
 

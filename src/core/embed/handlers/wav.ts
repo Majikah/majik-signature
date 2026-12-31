@@ -29,6 +29,13 @@ const INFO_TYPE = textEncode("INFO");
 const ISIG_TYPE = textEncode("ISIG");
 
 /** Handle embedding/extraction of signature metadata in WAV INFO/metadata chunks. */
+class DuplicateMajikWavChunkError extends Error {
+  constructor() {
+    super("WAV INFO metadata contains multiple Majik ISIG signature chunks");
+    this.name = "DuplicateMajikWavChunkError";
+  }
+}
+
 export class WavHandler implements FormatHandler {
   readonly name = "WAV";
   readonly supportedMimeTypes = [
@@ -89,21 +96,15 @@ export class WavHandler implements FormatHandler {
     if (!this.canHandle(bytes)) return null;
     try {
       const chunks = this._parseRiffChunks(bytes, 12);
-      for (const chunk of chunks) {
-        if (chunk.type === "LIST") {
-          const listType = textDecode(chunk.data.slice(0, 4));
-          if (listType === "INFO") {
-            const infoChunks = this._parseRiffChunks(chunk.data, 4);
-            for (const ic of infoChunks) {
-              if (ic.type === "ISIG") {
-                return textDecode(ic.data).replace(/\0+$/, ""); // strip null padding
-              }
-            }
-          }
-        }
-      }
-      return null;
-    } catch {
+      const majikChunks = chunks.flatMap((chunk) => {
+        if (chunk.type !== "LIST" || textDecode(chunk.data.slice(0, 4)) !== "INFO") return [];
+        return this._parseRiffChunks(chunk.data, 4).filter((infoChunk) => infoChunk.type === "ISIG");
+      });
+      if (majikChunks.length > 1) throw new DuplicateMajikWavChunkError();
+      const majik = majikChunks[0];
+      return majik ? textDecode(majik.data).replace(/\0+$/, "") : null;
+    } catch (error) {
+      if (error instanceof DuplicateMajikWavChunkError) throw error;
       return null;
     }
   }
@@ -113,6 +114,11 @@ export class WavHandler implements FormatHandler {
     if (!this.canHandle(bytes)) return bytes;
     try {
       const chunks = this._parseRiffChunks(bytes, 12);
+      const majikChunkCount = chunks.reduce((count, chunk) => {
+        if (chunk.type !== "LIST" || textDecode(chunk.data.slice(0, 4)) !== "INFO") return count;
+        return count + this._parseRiffChunks(chunk.data, 4).filter((infoChunk) => infoChunk.type === "ISIG").length;
+      }, 0);
+      if (majikChunkCount > 1) throw new DuplicateMajikWavChunkError();
       const kept: Uint8Array[] = [];
 
       for (const chunk of chunks) {
@@ -147,7 +153,8 @@ export class WavHandler implements FormatHandler {
       const newBody = concatBytes(...kept);
       const riffSize = writeUint32LE(4 + newBody.length);
       return concatBytes(RIFF_MAGIC, riffSize, WAVE_MAGIC, newBody);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikWavChunkError) throw error;
       return bytes;
     }
   }

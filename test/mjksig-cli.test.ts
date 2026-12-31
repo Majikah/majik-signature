@@ -832,6 +832,83 @@ describe("Majik Signature CLI", () => {
       );
       expect(cliVerification.ok).toBe(true);
       expect(cliVerification.trusted).toBe(true);
+      expect(cliVerification.cryptographicallyValid).toBe(true);
+    });
+
+    it("supports repeatable public-only V2 signer descriptors and strict trust verification", async () => {
+      const input = await createFixtureFile(
+        "embedded/v2-public-trust.txt",
+        "V2 CLI public-only multi-signer trust",
+      );
+      const alice = MajikSignature.expectedSignerFromKey(keyA, [
+        KeyId.ED25519,
+        KeyId.ML_DSA_87,
+      ]);
+      const bob = MajikSignature.expectedSignerFromKey(keyB, [
+        KeyId.ML_DSA_87,
+      ]);
+      const content = new Blob(["V2 CLI public-only multi-signer trust"], {
+        type: "text/plain",
+      });
+      const first = await MajikSignature.signFile(content, keyA, {
+        policy: {
+          signers: { mode: "allowlist", allowedSigners: [alice, bob] },
+          algorithms: { mode: "open" },
+        },
+        contentType: "text/plain",
+        timestamp: FIXED_TIMESTAMP,
+      });
+      const second = await MajikSignature.signFile(first.blob, keyB, {
+        algorithms: [KeyId.ML_DSA_87],
+        contentType: "text/plain",
+        timestamp: "2026-10-01T12:01:00.000Z",
+      });
+      await writeBinary(input, new Uint8Array(await second.blob.arrayBuffer()));
+
+      const alicePath = join(testRoot, "trusted-signers/alice.public.json");
+      const bobPath = join(testRoot, "trusted-signers/bob.public.json");
+      await writeBinary(alicePath, JSON.stringify(alice));
+      await writeBinary(bobPath, JSON.stringify(bob));
+
+      const strict = await runVerify(verifyOptions(input, {
+        schemaVersion: 2,
+        trustedSignerPaths: [alicePath, bobPath],
+        requireTrusted: true,
+      }));
+      expect(strict.ok).toBe(true);
+      expect(strict.valid).toBe(true);
+      expect(strict.cryptographicallyValid).toBe(true);
+      expect(strict.trusted).toBe(true);
+
+      const incomplete = await runVerify(verifyOptions(input, {
+        schemaVersion: 2,
+        trustedSignerPaths: [alicePath],
+        requireTrusted: true,
+      }));
+      expect(incomplete.ok).toBe(false);
+      expect(incomplete.valid).toBe(false);
+      expect(incomplete.cryptographicallyValid).toBe(true);
+      expect(incomplete.trusted).toBe(false);
+
+      const compatibility = await runVerify(verifyOptions(input, {
+        schemaVersion: 2,
+        trustedSignerPaths: [alicePath],
+      }));
+      expect(compatibility.ok).toBe(true);
+      expect(compatibility.cryptographicallyValid).toBe(true);
+      expect(compatibility.trusted).toBe(false);
+
+      await runCliArgs([
+        "verify",
+        input,
+        "--v2",
+        "--trusted-signer",
+        alicePath,
+        "--trusted-signer",
+        bobPath,
+        "--require-trusted",
+      ]);
+      expect(process.exitCode).toBe(0);
     });
 
     it("supports validUntil metadata", async () => {

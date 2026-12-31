@@ -190,7 +190,17 @@ export function createProgram(version = "test"): Command {
   program
     .command("verify <input>")
     .description("Verify an embedded signature, detached .mjksig, or MJKSMAP. V2 parsing is the default; use --v1 for legacy-only verification.")
-    .option("-k, --key <path>", "Optional Majik Key JSON backup used to pin a trusted signer.")
+    .option("-k, --key <path>", "Optional Majik Key JSON backup used to pin one trusted signer.")
+    .option(
+      "--trusted-signer <path>",
+      "Public-key-only ExpectedSignerV2 JSON descriptor; repeat for each trusted signer.",
+      collectValue,
+      [],
+    )
+    .option(
+      "--require-trusted",
+      "Fail unless every signature is verified against a caller-supplied trusted public key.",
+    )
     .option("--detached <path>", "Detached .mjksig envelope to verify against the input file.")
     .option("--map <path>", "MJKSMAP manifest used to verify the input directory.")
     .option(
@@ -207,10 +217,18 @@ export function createProgram(version = "test"): Command {
       if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
       if (options.map && options.detached) failUsage("--map and --detached cannot be combined.");
       if (options.strict && !(options.order?.length)) failUsage("--strict requires --order.");
+      if (options.v1 && (options.trustedSigner?.length || options.requireTrusted)) {
+        failUsage("--trusted-signer and --require-trusted require V2 verification.");
+      }
+      if (options.requireTrusted && !options.key && !(options.trustedSigner?.length)) {
+        failUsage("--require-trusted requires --key or at least one --trusted-signer.");
+      }
       const normalized: VerifyCliOptions = {
         schemaVersion: options.v1 ? 1 as const : 2 as const,
         input,
         keyPath: options.key,
+        trustedSignerPaths: options.trustedSigner ?? [],
+        requireTrusted: Boolean(options.requireTrusted),
         detachedPath: options.detached,
         mapPath: options.map,
         order: options.order ?? [],

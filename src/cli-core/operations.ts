@@ -82,6 +82,95 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Load a public-key-only ExpectedSignerV2 JSON descriptor.
+ * The accepted shape contains only signerId and algorithm-indexed public keys;
+ * private-key backups must never be necessary for verification.
+ */
+async function loadTrustedSignerDescriptorV2(path: string): Promise<ExpectedSignerV2> {
+  const value = await readJsonFile<unknown>(resolveCliPath(path));
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`Trusted signer descriptor "${path}" must be a JSON object.`);
+  }
+
+  const descriptor = value as Record<string, unknown>;
+  if (Object.keys(descriptor).some((key) => key !== "signerId" && key !== "keys")) {
+    throw new Error(`Trusted signer descriptor "${path}" may contain only signerId and keys.`);
+  }
+  if (typeof descriptor.signerId !== "string" || descriptor.signerId.trim().length === 0) {
+    throw new Error(`Trusted signer descriptor "${path}" has no valid signerId.`);
+  }
+  if (!Array.isArray(descriptor.keys) || descriptor.keys.length === 0) {
+    throw new Error(`Trusted signer descriptor "${path}" must contain at least one public key.`);
+  }
+
+  const seen = new Set<string>();
+  const keys = descriptor.keys.map((entry, index) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`Trusted signer descriptor "${path}" has an invalid keys[${index}] entry.`);
+    }
+    const key = entry as Record<string, unknown>;
+    if (
+      Object.keys(key).some((field) => field !== "id" && field !== "publicKey") ||
+      typeof key.id !== "string" ||
+      key.id.trim().length === 0 ||
+      typeof key.publicKey !== "string" ||
+      key.publicKey.length === 0
+    ) {
+      throw new Error(`Trusted signer descriptor "${path}" has an invalid keys[${index}] entry.`);
+    }
+    if (seen.has(key.id)) {
+      throw new Error(`Trusted signer descriptor "${path}" repeats algorithm ${key.id}.`);
+    }
+    const decoded = Buffer.from(key.publicKey, "base64");
+    if (decoded.length === 0 || decoded.toString("base64") !== key.publicKey) {
+      throw new Error(`Trusted signer descriptor "${path}" contains non-canonical base64 public-key data.`);
+    }
+    seen.add(key.id);
+    return { id: key.id as ExpectedSignerV2["keys"][number]["id"], publicKey: key.publicKey };
+  });
+
+  return {
+    signerId: descriptor.signerId as ExpectedSignerV2["signerId"],
+    keys,
+  };
+}
+
+function expectedSignersForEnvelopeV2(
+  envelope: MajikSignatureEnvelopeV2,
+  trustedKey: MajikKey | undefined,
+  publicDescriptors: readonly ExpectedSignerV2[],
+): ExpectedSignerV2[] {
+  const signers = publicDescriptors.filter((descriptor) =>
+    envelope.signatures.some((signature) => signature.signerId === descriptor.signerId),
+  );
+
+  if (trustedKey) {
+    const trustedRecord = envelope.signatures.find(
+      (signature) => signature.signerId === trustedKey.fingerprint,
+    );
+    if (!trustedRecord) {
+      throw new Error("The supplied trusted Majik Key does not identify a signer in the envelope.");
+    }
+    signers.push(
+      MajikSignatureEmbedV2.expectedSignerFromKey(
+        trustedKey,
+        trustedRecord.keys.map((entry) => entry.id),
+      ),
+    );
+  }
+
+  const bySigner = new Map<string, ExpectedSignerV2>();
+  for (const signer of signers) {
+    if (bySigner.has(signer.signerId)) {
+      throw new Error(`Multiple trusted-key inputs identify signer ${signer.signerId}; provide that signer only once.`);
+    }
+    bySigner.set(signer.signerId, signer);
+  }
+
+  return [...bySigner.values()];
+}
+
 function result(
   command: string,
   data: Record<string, unknown>,
@@ -1880,7 +1969,8 @@ async function verifyV2MapFolder(
   inputDirectory: string,
   mapPath: string,
   options: VerifyCliOptions,
-  trustedKey?: MajikKey,
+  trustedKey: MajikKey | undefined,
+  publicDescriptors: readonly ExpectedSignerV2[],
 ): Promise<CliResult> {
   const files = await readFolderFiles(inputDirectory);
   const map = await MajikSignatureMapV2.fromMJKSMAP(await readBlob(mapPath));
@@ -1891,6 +1981,7 @@ async function verifyV2MapFolder(
     reason?: string;
     signatures?: unknown[];
     order?: unknown;
+    cryptographicallyValid?: boolean;
     trusted?: boolean;
   }> = [];
 
@@ -1898,29 +1989,35 @@ async function verifyV2MapFolder(
     accountedFor.add(file.relativePath);
     const entry = map.getByPath(file.relativePath);
     if (!entry) {
-      fileResults.push({ path: file.relativePath, status: "not_in_map", reason: "The file is not present in the supplied .mjksmap." });
+      fileResults.push({ path: file.relativePath, status: "not_in_map", cryptographicallyValid: false, trusted: false, reason: "The file is not present in the supplied .mjksmap." });
       continue;
     }
     const bytes = new Uint8Array(await file.blob.arrayBuffer());
     const resolved = map.resolve(file.relativePath, bytes);
     if (!resolved.hashMatches) {
-      fileResults.push({ path: file.relativePath, status: "tampered", reason: "The file bytes do not match the algorithm-tagged digest in the manifest." });
+      fileResults.push({ path: file.relativePath, status: "tampered", cryptographicallyValid: false, trusted: false, reason: "The file bytes do not match the algorithm-tagged digest in the manifest." });
       continue;
     }
     const envelope = MajikSignatureEnvelopeV2.fromJSON(entry.envelope);
-    let expectedSigners: ExpectedSignerV2[] | undefined;
-    if (trustedKey) {
-      const trustedRecord = envelope.signatures.find((signature) => signature.signerId === trustedKey.fingerprint);
-      if (!trustedRecord) {
-        fileResults.push({ path: file.relativePath, status: "invalid", reason: "The supplied trusted key does not identify a signer in this map entry.", signatures: [] });
-        continue;
-      }
-      expectedSigners = [MajikSignatureEmbedV2.expectedSignerFromKey(trustedKey, trustedRecord.keys.map((key) => key.id))];
+    let expectedSigners: ExpectedSignerV2[];
+    try {
+      expectedSigners = expectedSignersForEnvelopeV2(envelope, trustedKey, publicDescriptors);
+    } catch (error) {
+      fileResults.push({
+        path: file.relativePath,
+        status: "invalid",
+        reason: errorMessage(error),
+        signatures: [],
+        cryptographicallyValid: false,
+        trusted: false,
+      });
+      continue;
     }
     const verification = await MajikSignatureEmbedV2.verifyFileDetached(file.blob, envelope, {
       mimeType: entry.mimeType ?? file.mimeType,
-      expectedSigners,
-      allowEmbeddedSigners: true,
+      ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
+      allowEmbeddedSigners: !options.requireTrusted,
+      requireTrustedSigners: Boolean(options.requireTrusted),
     });
     let order: { valid: boolean; expected: string[]; actual: string[] } | undefined;
     if (options.order.length > 0) {
@@ -1933,24 +2030,25 @@ async function verifyV2MapFolder(
       order = { valid: expected.length === actual.length && expected.every((id, index) => id === actual[index]), expected, actual };
     }
     const valid = verification.valid && (order?.valid ?? true);
-    const identityTrusted =
-      verification.results.length > 0 &&
-      verification.results.every((entry) => entry.keySource === "caller");
     fileResults.push({
       path: file.relativePath,
       status: valid ? "verified" : "invalid",
       signatures: verification.results,
       order,
-      trusted: identityTrusted,
+      cryptographicallyValid: verification.cryptographicallyValid,
+      trusted: verification.trusted,
       reason: valid ? undefined : verification.reason ?? (order && !order.valid ? "Signing order does not match." : "V2 signature verification failed."),
     });
   }
 
   const missing = map.entries.map((entry) => entry.path).filter((path) => !accountedFor.has(path));
   for (const path of missing) {
-    fileResults.push({ path, status: "not_in_map", reason: "The map contains this path, but the file was not supplied for verification." });
+    fileResults.push({ path, status: "not_in_map", cryptographicallyValid: false, trusted: false, reason: "The map contains this path, but the file was not supplied for verification." });
   }
   const allValid = fileResults.every((file) => file.status === "verified");
+  const allCryptographicallyValid =
+    fileResults.length > 0 &&
+    fileResults.every((file) => file.cryptographicallyValid === true);
   const allIdentityTrusted =
     fileResults.length > 0 &&
     fileResults.every((file) => file.status === "verified" && file.trusted === true);
@@ -1958,6 +2056,7 @@ async function verifyV2MapFolder(
     input: inputDirectory, map: mapPath, schemaVersion: 2,
     verdict: allValid ? "valid" : "invalid",
     valid: allValid,
+    cryptographicallyValid: allCryptographicallyValid,
     trusted: allIdentityTrusted,
     files: fileResults, missing, entries: map.size,
   }, allValid, allValid
@@ -1970,10 +2069,11 @@ async function verifyV2MapFolder(
 async function verifyV2File(
   inputPath: string,
   options: VerifyCliOptions,
-  trustedKey?: MajikKey,
+  trustedKey: MajikKey | undefined,
+  publicDescriptors: readonly ExpectedSignerV2[],
 ): Promise<CliResult> {
   if (options.mapPath) {
-    return verifyV2MapFolder(inputPath, resolveCliPath(options.mapPath), options, trustedKey);
+    return verifyV2MapFolder(inputPath, resolveCliPath(options.mapPath), options, trustedKey, publicDescriptors);
   }
 
   const file = await readBlob(inputPath);
@@ -2001,49 +2101,34 @@ async function verifyV2File(
     );
   }
 
-  let expectedSigners: ExpectedSignerV2[] | undefined;
-  if (trustedKey) {
-    const trustedRecord = expectedEnvelope.signatures.find(
-      (entry) => entry.signerId === trustedKey.fingerprint,
+  let expectedSigners: ExpectedSignerV2[];
+  try {
+    expectedSigners = expectedSignersForEnvelopeV2(expectedEnvelope, trustedKey, publicDescriptors);
+  } catch (error) {
+    return result(
+      "verify",
+      {
+        input: inputPath,
+        detached: options.detachedPath,
+        schemaVersion: 2,
+        verdict: "invalid",
+        signatures: [],
+        reason: errorMessage(error),
+      },
+      false,
+      "Trusted signer could not be resolved.",
     );
-    if (!trustedRecord) {
-      return result(
-        "verify",
-        {
-          input: inputPath,
-          detached: options.detachedPath,
-          schemaVersion: 2,
-          verdict: "invalid",
-          signatures: [],
-          reason: "The supplied trusted key does not identify a signer in the envelope.",
-        },
-        false,
-        "Trusted signer was not found.",
-      );
-    }
-    expectedSigners = [
-      MajikSignatureEmbedV2.expectedSignerFromKey(
-        trustedKey,
-        trustedRecord.keys.map((entry) => entry.id),
-      ),
-    ];
   }
 
+  const verificationOptions = {
+    mimeType: mimeTypeForPath(inputPath),
+    ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
+    allowEmbeddedSigners: !options.requireTrusted,
+    requireTrustedSigners: Boolean(options.requireTrusted),
+  };
   const verification = options.detachedPath
-    ? await MajikSignatureEmbedV2.verifyFileDetached(
-        file,
-        expectedEnvelope,
-        {
-          mimeType: mimeTypeForPath(inputPath),
-          expectedSigners,
-          allowEmbeddedSigners: Boolean(trustedKey),
-        },
-      )
-    : await MajikSignatureEmbedV2.verifyFile(file, {
-        mimeType: mimeTypeForPath(inputPath),
-        expectedSigners,
-        allowEmbeddedSigners: Boolean(trustedKey),
-      });
+    ? await MajikSignatureEmbedV2.verifyFileDetached(file, expectedEnvelope, verificationOptions)
+    : await MajikSignatureEmbedV2.verifyFile(file, verificationOptions);
 
   let orderResult: { valid: boolean; expected: string[]; actual: string[] } | undefined;
   if (options.order.length > 0) {
@@ -2059,18 +2144,17 @@ async function verifyV2File(
       : options.order.filter((signer) => chronological.includes(signer));
     orderResult = { valid: expected.length === actual.length && expected.every((id, i) => id === actual[i]), expected, actual };
   }
-  const allIdentityTrusted =
-    verification.results.length > 0 &&
-    verification.results.every((entry) => entry.keySource === "caller");
+  const accepted = verification.valid && (orderResult?.valid ?? true);
   return result(
     "verify",
     {
       input: inputPath,
       detached: options.detachedPath,
       schemaVersion: 2,
-      verdict: verification.valid ? "valid" : "invalid",
+      verdict: accepted ? "valid" : "invalid",
       valid: verification.valid,
-      trusted: allIdentityTrusted,
+      cryptographicallyValid: verification.cryptographicallyValid,
+      trusted: verification.trusted,
       algorithms: verification.envelope?.alg ?? [],
       signatures: verification.results,
       order: orderResult,
@@ -2078,14 +2162,20 @@ async function verifyV2File(
       versionChainIntegrity: verification.versionChainIntegrity,
       sealIntegrity: verification.sealIntegrity,
       sealed: verification.envelope?.isSealed ?? false,
-      reason: verification.reason,
+      reason: verification.reason ?? (
+        options.requireTrusted && !verification.trusted
+          ? "Every signature must be verified against a caller-supplied trusted public key."
+          : undefined
+      ),
     },
-    verification.valid && (orderResult?.valid ?? true),
-    verification.valid && (orderResult?.valid ?? true)
-      ? allIdentityTrusted
+    accepted,
+    accepted
+      ? verification.trusted
         ? "V2 signature verification passed with trusted signer keys."
         : "V2 cryptographic verification passed; one or more signer identities rely on embedded keys."
-      : orderResult && !orderResult.valid ? "V2 signature cryptography passed, but signing order did not match." : "V2 signature verification failed.",
+      : orderResult && !orderResult.valid
+        ? "V2 signature cryptography passed, but signing order did not match."
+        : "V2 signature verification failed.",
   );
 }
 
@@ -2098,11 +2188,18 @@ export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
     const trustedKey = options.keyPath
       ? await loadMajikKey(options.keyPath)
       : undefined;
+    const publicDescriptors = await Promise.all(
+      (options.trustedSignerPaths ?? []).map(loadTrustedSignerDescriptorV2),
+    );
     try {
-      return await verifyV2File(inputPath, options, trustedKey);
+      return await verifyV2File(inputPath, options, trustedKey, publicDescriptors);
     } finally {
       if (trustedKey?.isUnlocked) lockKey(trustedKey);
     }
+  }
+
+  if (options.requireTrusted || options.trustedSignerPaths?.length) {
+    throw new Error("--require-trusted and --trusted-signer are available only for V2 verification.");
   }
 
   const kind = await getPathKind(inputPath);
