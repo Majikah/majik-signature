@@ -157,12 +157,10 @@ function entryToCBOR(entry: MjksMapEntryV3): Record<string, unknown> {
 }
 
 function entryFromCBOR(input: unknown, index: number): MjksMapEntryV3 {
-  if (!isRecord(input) || !(input.contentHash instanceof Uint8Array) && !isRecord(input.contentHash)) {
-    throw new MajikSignatureSerializationError("MJKSMAP V3 CBOR entry " + index + " is malformed");
+  if (!isRecord(input) || !isRecord(input.contentHash)) {
+    throw new MajikSignatureSerializationError("MJKSMAP V3 CBOR entry " + index + " or its hash map is malformed");
   }
-  const hash = input.contentHash instanceof Uint8Array
-    ? MajikHash.fromCBOR(input.contentHash).toJSON()
-    : MajikHash.fromCBOR(encodeDeterministicCBOR(input.contentHash)).toJSON();
+  const hash = MajikHash.fromCBOR(input.contentHash).toJSON();
   if (!isRecord(input.envelope)) {
     throw new MajikSignatureSerializationError("MJKSMAP V3 CBOR entry " + index + " envelope is malformed");
   }
