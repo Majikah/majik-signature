@@ -600,7 +600,7 @@ export class SignatureHandlerRegistry {
 /** Immutable registry of concrete signature primitives supported by this SDK build. */
 export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
-/** Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
+/** Default hybrid signing profile for V2 and V3: Ed25519 plus ML-DSA-87. */
 export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] =
   SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 
