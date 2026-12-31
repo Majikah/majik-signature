@@ -57,6 +57,34 @@ export interface ChainAnchorProviderV3 {
   ): ChainAnchorProviderResultV3 | Promise<ChainAnchorProviderResultV3>;
 }
 
+/** Validate data returned by an external chain verifier before using it in a trust decision. */
+function isChainAnchorProviderResultV3(
+  value: unknown,
+): value is ChainAnchorProviderResultV3 {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const result = value as Record<string, unknown>;
+  const status = result.status;
+  const confirmations = result.confirmations;
+  const finalized = result.finalized;
+  const sourceId = result.sourceId;
+  const reason = result.reason;
+
+  return typeof result.valid === "boolean" &&
+    (status === "submitted" || status === "confirmed" ||
+      status === "finalized" || status === "failed") &&
+    typeof confirmations === "number" &&
+    Number.isSafeInteger(confirmations) &&
+    confirmations >= 0 &&
+    typeof finalized === "boolean" &&
+    typeof sourceId === "string" &&
+    sourceId.trim().length > 0 &&
+    sourceId.length <= 256 &&
+    (reason === undefined || (typeof reason === "string" && reason.length <= 4096)) &&
+    !(result.valid === true && status === "failed") &&
+    !(finalized === true && status !== "finalized") &&
+    !(status === "finalized" && finalized !== true);
+}
+
 export interface ChainAnchorVerificationV3 {
   valid: boolean;
   sealMatched: boolean;
@@ -213,30 +241,7 @@ export async function verifyChainAnchorV3(
     throw new TypeError("provider must implement verifyEvidence()");
   }
   const providerResult: unknown = await provider.verifyEvidence(request, evidence);
-  if (
-    !providerResult ||
-    typeof providerResult !== "object" ||
-    Array.isArray(providerResult) ||
-    typeof (providerResult as ChainAnchorProviderResultV3).valid !== "boolean" ||
-    !["submitted", "confirmed", "finalized", "failed"].includes(
-      (providerResult as ChainAnchorProviderResultV3).status,
-    ) ||
-    !Number.isSafeInteger((providerResult as ChainAnchorProviderResultV3).confirmations) ||
-    (providerResult as ChainAnchorProviderResultV3).confirmations < 0 ||
-    typeof (providerResult as ChainAnchorProviderResultV3).finalized !== "boolean" ||
-    typeof (providerResult as ChainAnchorProviderResultV3).sourceId !== "string" ||
-    (providerResult as ChainAnchorProviderResultV3).sourceId.trim().length === 0 ||
-    (providerResult as ChainAnchorProviderResultV3).sourceId.length > 256 ||
-    ((providerResult as ChainAnchorProviderResultV3).reason !== undefined &&
-      (typeof (providerResult as ChainAnchorProviderResultV3).reason !== "string" ||
-        (providerResult as ChainAnchorProviderResultV3).reason.length > 4096)) ||
-    ((providerResult as ChainAnchorProviderResultV3).valid &&
-      (providerResult as ChainAnchorProviderResultV3).status === "failed") ||
-    ((providerResult as ChainAnchorProviderResultV3).finalized &&
-      (providerResult as ChainAnchorProviderResultV3).status !== "finalized") ||
-    ((providerResult as ChainAnchorProviderResultV3).status === "finalized" &&
-      !(providerResult as ChainAnchorProviderResultV3).finalized)
-  ) {
+  if (!isChainAnchorProviderResultV3(providerResult)) {
     return {
       valid: false,
       sealMatched,
@@ -250,7 +255,7 @@ export async function verifyChainAnchorV3(
       reason: "Chain anchor provider returned an invalid verification result",
     };
   }
-  const verified = providerResult as ChainAnchorProviderResultV3;
+  const verified = providerResult;
   const enoughConfirmations = verified.confirmations >= minimumConfirmations;
   const finalitySatisfied = !requireFinalized || verified.finalized;
   const providerStatusMatches = verified.status === evidence.status &&
