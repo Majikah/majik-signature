@@ -612,10 +612,10 @@ async function verifyEnvelope(
   if (!Number.isFinite(now.getTime())) {
     throw new TypeError("Verification time must be a valid Date");
   }
-  const trusted = new Map(
+  const trustedSigners = new Map(
     (options.expectedSigners ?? []).map((signer) => [signer.signerId, signer]),
   );
-  if (trusted.size !== (options.expectedSigners ?? []).length) {
+  if (trustedSigners.size !== (options.expectedSigners ?? []).length) {
     throw new TypeError("expectedSigners must not contain duplicate signer IDs");
   }
 
@@ -707,13 +707,15 @@ async function verifyEnvelope(
             ),
             keySource: "embedded",
             handler: "mjksmap",
+            trusted: false,
+            cryptographicallyValid: false,
           });
           fileContentValid = false;
           continue;
         }
       }
 
-      const callerSigner = trusted.get(record.signerId);
+      const callerSigner = trustedSigners.get(record.signerId);
       const signer: ExpectedSignerV2 = callerSigner ?? {
         signerId: record.signerId,
         keys: record.keys.map((key) => ({ ...key })),
