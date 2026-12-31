@@ -205,7 +205,7 @@ V2 policy schema v0/v1 envelopes remain verifiable; the V3 policy has its own
 versioned canonical commitment.
 
 
-The current SDK registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The full algorithm IDs, standards lineage, maturity status, and selection guidance are maintained in the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The [RFC 10073 composite guide](./ietf/composite-ml-dsa-65-ed25519.md) describes the three composite IDs.
+The current SDK registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The full algorithm IDs, standards lineage, maturity status, and selection guidance are maintained in the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md) describes the three composite IDs.
 
 You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the protocol record limit of 32 entries. Each selected algorithm must have a matching private key in the supplied Majik Key. New keys include Ed25519 and ML-DSA-87 by default; additional algorithms must be included when the key is created/restored or added later through Majik Key. The CLI does not create a missing keypair or substitute another algorithm. Falcon-512 and Falcon-1024 remain experimental padded Round 3 implementations, not FN-DSA / FIPS 206. Reserved or unsupported IDs (including FN-DSA and LMS) cannot be selected; ML-KEM is for key encapsulation, not signing.
 

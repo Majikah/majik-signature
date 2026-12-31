@@ -6,7 +6,7 @@ should not be interpreted as a claim of independent cryptographic certification.
 
 ## Long-term evidence preservation
 
-Applications that need durable verification should preserve the original artifact bytes, versioned signature/envelope records, timestamp requests and tokens, trust and authorization snapshots, applicable policy versions, historical revision bytes, separate signing-order attestations, and independently verifiable external-anchor evidence. A verification report is a derived record and does not replace its supporting evidence. See [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) for a structured application-owned retention model. The SDK does not provide archival storage, trusted trust-bundle distribution, or retention enforcement.
+Applications that need durable verification should preserve the original artifact bytes, versioned signature/envelope records, timestamp requests and tokens, trust and authorization snapshots, applicable policy versions, historical revision bytes, separate signing-order attestations, and independently verifiable external-anchor evidence. A verification report is a derived record and does not replace its supporting evidence. See [LONG_TERM_EVIDENCE_PRESERVATION.md](./docs/TRUST_AND_EVIDENCE.md) for a structured application-owned retention model. The SDK does not provide archival storage, trusted trust-bundle distribution, or retention enforcement.
 
 ## Reporting a vulnerability
 
@@ -194,7 +194,7 @@ The explicit `migrate*V1ToV2()` helpers convert supported V1 records, envelopes,
 Majik Signature uses algorithm definitions and identifiers provided by Majik
 Key, together with an immutable signature-handler registry in this SDK. Only
 algorithms registered for the signature purpose and backed by an installed
-handler can be selected. The current registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The complete standalone list, standards lineage, and maturity status are maintained in the [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The three composite handlers are distinct algorithm IDs rather than two separately selected component algorithms; see the [RFC 10073 composite guide](./ietf/composite-ml-dsa-65-ed25519.md).
+handler can be selected. The current registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The complete standalone list, standards lineage, and maturity status are maintained in the [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The three composite handlers are distinct algorithm IDs rather than two separately selected component algorithms; see the [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 V2 accepts a non-empty, duplicate-free selected set of up to 32 algorithm
 entries per signer record. The value 32 is the parser/protocol bound, not a
@@ -284,6 +284,6 @@ source digest. It does not verify, re-sign, or upgrade those signatures. Use
 the historical version-specific verifier for the preserved artifact. V3 does
 not silently retry a failed V1/V2 or V3 verification as another version.
 
-See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for the precise payload and
-wire rules, and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for
+See [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md) for the precise payload and
+wire rules, and [V3_COMPATIBILITY_MATRIX.md](./docs/COMPATIBILITY_MATRIX.md) for
 current workflow coverage and release gates.

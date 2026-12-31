@@ -2,7 +2,7 @@
 
 This document contains the detailed TypeScript SDK reference: protocol behavior, workflow examples, method summaries, serialization, file formats, errors, and security guidance.
 
-Start with the [main README](./README.md) for the package overview, supported algorithms, and quick start. Use the [developer installation guide](./INSTALLATION_GUIDE.md) for copy-ready application examples and the [CLI guide](./CLI_README.md) for command syntax and automation.
+Start with the [main README](./README.md) for the package overview, supported algorithms, and quick start. Use the [developer installation guide](./docs/INSTALLATION_GUIDE.md) for copy-ready application examples and the [CLI guide](./CLI_README.md) for command syntax and automation.
 
 ## Protocol versions
 
@@ -10,7 +10,7 @@ The package-root `MajikSignature` facade uses **V3 by default** for new raw reco
 
 The root `Map`, `Batch`, and `Session` properties preserve the V3 model class references. `MapV2`, `BatchV2`, and `SessionV2` preserve the corresponding V2 class references. The normalized workflow adapters remain available through `MajikSignature.Implementations.vN.capabilities`. The explicit `MajikSignature.v2` handler and root `...V2` aliases retain V2-native MJKSMAP, batch, SignRoom, V2 TSA tokens, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. V3 has its own timestamp-token format and does not reinterpret V1/V2 TSA records. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
 
-The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a mandatory issuer policy commitment and participant-authenticated envelope seals. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
+The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a mandatory issuer policy commitment and participant-authenticated envelope seals. See [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./docs/MIGRATION_GUIDE.md), and [V3_COMPATIBILITY_MATRIX.md](./docs/COMPATIBILITY_MATRIX.md).
 
 ## V3 API
 
@@ -135,7 +135,7 @@ A self-consistent token can be `valid` and `cryptographicallyValid` while
 internally as trusted time evidence for historical key/authorization lifecycle
 checks. A signed `accuracyMs` value is TSA-declared metadata, not proof of
 clock accuracy. The nonce and request ID bind a response to a saved request;
-they do not replace server-side replay tracking. See [TSA_SPEC.md](./TSA_SPEC.md)
+they do not replace server-side replay tracking. See [TSA_SPEC.md](./docs/TSA_SPEC.md)
 and [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json).
 
 ### V3 algorithm lifecycle policy
@@ -254,7 +254,7 @@ const anchorResult = await verifyChainAnchorV3(
 ```
 
 A transaction ID or self-reported `finalized` status is not proof by itself.
-See [V3 revision/order/anchor specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md) and the [long-term evidence-preservation guidance](./LONG_TERM_EVIDENCE_PRESERVATION.md) for application-owned archival responsibilities.
+See [V3 revision/order/anchor specification](./docs/V3_PROTOCOL_SPEC.md) and the [long-term evidence-preservation guidance](./docs/TRUST_AND_EVIDENCE.md) for application-owned archival responsibilities.
 
 ### Caller-supplied V3 trust and key lifecycle
 
@@ -353,7 +353,7 @@ packages and avoids circular dependencies.
 
 ## Standards-facing algorithms and interoperability
 
-Majik Signature exposes raw algorithm primitives and RFC 10073 composite handlers for dependent format packages. The detailed composite profiles, RFC message construction, application-context rules, key/signature layouts, MajikPAdES integration, and independent vectors are maintained in the canonical [IETF standards workspace](./ietf/README.md), including the [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
+Majik Signature exposes raw algorithm primitives and RFC 10073 composite handlers for dependent format packages. The detailed composite profiles, RFC message construction, application-context rules, key/signature layouts, MajikPAdES integration, and independent vectors are maintained in the canonical [IETF standards workspace](./docs/ietf/README.md), including the [RFC 10073 composite handler guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 This API reference documents the SDK surface; it does not duplicate standards-facing wire specifications.
 
@@ -647,9 +647,9 @@ console.log('TSA still valid:', signature.verifyTSA().valid);
 
 #### Timestamp protocol documentation
 
-MajikTimestamp is a versioned, Majik-native timestamp-attestation format. Its protocol model, operational policy, and native test vectors are documented in [TSA_SPEC.md](./TSA_SPEC.md), [TSA_POLICY.md](./TSA_POLICY.md), and [TSA_TEST_VECTORS.md](./TSA_TEST_VECTORS.md).
+MajikTimestamp is a versioned, Majik-native timestamp-attestation format. Its protocol model, operational policy, and native test vectors are documented in [TSA_SPEC.md](./docs/TSA_SPEC.md), [TSA_POLICY.md](./docs/TSA_POLICY_AND_TEST_VECTORS.md), and [TSA_TEST_VECTORS.md](./docs/TSA_POLICY_AND_TEST_VECTORS.md).
 
-All standards-facing material—including RFC 3161 / RFC 5035 / RFC 5816 interoperability analysis and any future RFC Editor submission preparation—is maintained under the canonical [IETF workspace](./ietf/README.md).
+All standards-facing material—including RFC 3161 / RFC 5035 / RFC 5816 interoperability analysis and any future RFC Editor submission preparation—is maintained under the canonical [IETF workspace](./docs/ietf/README.md).
 
 The native MajikTimestamp format is **not** an RFC 3161 token and does not claim RFC 3161/RFC 5816 conformance.
 
@@ -838,7 +838,7 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
+This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
@@ -1270,7 +1270,7 @@ The package declares Node.js **22.12.0 or later** in its `engines` field. The ro
 ## Legacy v1 API reference
 
 The detailed API section below describes the legacy v1 class surface retained
-for migration. Access these methods through `MajikSignature.v1.Signature`, or through `MajikSignatureV1.Signature` from the explicit `/v1` entry point. For new V3 raw-record and single-file integrations, use the root facade shown above. Use `MajikSignature.v2` or explicitly import the `/v2` entry point for V2-only workflows. For exact method and return-type changes, see [MIGRATION_V2.md](./MIGRATION_V2.md).
+for migration. Access these methods through `MajikSignature.v1.Signature`, or through `MajikSignatureV1.Signature` from the explicit `/v1` entry point. For new V3 raw-record and single-file integrations, use the root facade shown above. Use `MajikSignature.v2` or explicitly import the `/v2` entry point for V2-only workflows. For exact method and return-type changes, see [MIGRATION_V2.md](./docs/MIGRATION_GUIDE.md).
 
 
 ### Content Signing (bytes/strings)
@@ -2158,7 +2158,7 @@ Order and batch verification methods follow the same philosophy: `SignatureOrder
 - [MJKSIG envelope format](./MJKSIG_SPEC.md) — detached signature envelope and container format.
 - [MJKSMAP manifest format](./MJKSMAP_SPEC.md) — batch manifest structure, lookup, and verification semantics.
 - [Security policy](./SECURITY.md) — security model, untrusted-input handling, and responsible disclosure.
-- [V2 migration guide](./MIGRATION_V2.md) — root API changes and legacy compatibility.
-- [Timestamp protocol](./TSA_SPEC.md) — MajikTimestamp wire and verification model.
-- [V3 protocol specification](./V3_PROTOCOL_SPEC.md) — deterministic payloads, policy commitments, and authenticated seals.
-- [V3 migration guide](./MIGRATION_V3.md) — V3-default 3.0.0 migration and safe legacy preservation.
+- [V2 migration guide](./docs/MIGRATION_GUIDE.md) — root API changes and legacy compatibility.
+- [Timestamp protocol](./docs/TSA_SPEC.md) — MajikTimestamp wire and verification model.
+- [V3 protocol specification](./docs/V3_PROTOCOL_SPEC.md) — deterministic payloads, policy commitments, and authenticated seals.
+- [V3 migration guide](./docs/MIGRATION_GUIDE.md) — V3-default 3.0.0 migration and safe legacy preservation.

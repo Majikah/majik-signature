@@ -1,361 +1,160 @@
 # Majik Signature
 
-[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+[![npm version](https://img.shields.io/npm/v/@majikah/majik-signature)](https://www.npmjs.com/package/@majikah/majik-signature)
+[![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature)](https://www.npmjs.com/package/@majikah/majik-signature)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE.md)
+[![TypeScript](https://img.shields.io/badge/TypeScript-ready-blue.svg)](https://www.typescriptlang.org/)
+[![IANA MJKSIG](https://img.shields.io/badge/IANA-MJKSIG-green.svg)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig)
+[![IANA MJKSMAP](https://img.shields.io/badge/IANA-MJKSMAP-green.svg)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-![npm](https://img.shields.io/npm/v/@majikah/majik-signature) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-signature) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-signature)](https://badge.socket.dev/npm/package/@majikah/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+**Majik Signature** is a TypeScript SDK for signing content and verifying that it has not changed. It supports classical, post-quantum, and hybrid signature algorithms, with versioned formats designed to keep older signed records readable as the SDK evolves.
 
-[![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
+The package-root API uses **V3** for new signing and supported file workflows. V1 and V2 remain available through explicit compatibility APIs for existing records. The default hybrid signature profile combines **Ed25519** and **ML-DSA-87 (FIPS 204)**.
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and compatibility; V3 adds separately versioned SDK protocols for MJKSMAP, batch signing, SignRoom, timestamp attestations, revision chains, signing-order attestations, and authenticated external-chain anchor requests.
+## What you can build
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, participant-authenticated seals, request-bound timestamp tokens, caller-controlled algorithm lifecycle policy, authenticated MJKSMAP manifests, batch signing, context-bound SignRoom sessions, revision chains, signing-order attestations, and seal-bound anchor requests. The explicit V2 handler continues to read and write historical V2 formats without reinterpreting them as V3.
+- **Sign data:** create verifiable signatures for text, binary content, and supported streams.
+- **Sign files:** embed signatures in supported file formats or create detached signature files.
+- **Verify safely:** verify signatures against public keys your application obtains from a trusted source.
+- **Coordinate signers:** use issuer-authenticated policies, co-signing, quorum rules, and context-bound SignRoom sessions.
+- **Sign batches:** create authenticated MJKSMAP manifests for collections of signed files.
+- **Preserve history:** use versioned timestamp tokens, revision commitments, signing-order attestations, and external chain-anchor requests.
+- **Choose algorithms:** use supported classical and post-quantum algorithms through explicit profiles and algorithm selection.
 
-[![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
+The SDK does not decide whether a public key belongs to a trusted person or organization. Your application supplies the expected signer keys or a caller-configured trust provider when verifying.
 
-[![Majik Signature](https://github.com/user-attachments/assets/8b5df018-b42a-465c-919a-c72e3663a11f)](https://majikah.solutions/products/majik-signature)
+## Install
 
-
-
----
-
-## Overview
-
-The package-root `MajikSignature` facade uses **V3 by default** for new raw records, single-file signing and verification, authenticated seals, TSA issuance, SignRoom file workflows, and MJKSMAP/batch signing and verification. The root `Map`, `Batch`, and `Session` properties retain the original V3 class references; explicit `MapV2`, `BatchV2`, `SessionV2`, `MajikSignature.v2`, and `...V2` root APIs retain historical V2 classes and workflows. The implementation registry separately exposes normalized named-input workflow adapters under each descriptor's `capabilities` property. The V2 handler preserves V2 MJKSMAP, batch, SignRoom, TSA-token, archive revision/order, and chain-anchor formats; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
-
-The versioned implementation contracts and V1/V2/V3 registry are documented in [Versioned implementation contracts](./docs/architecture/versioned-implementation-contracts.md). The public contracts and registry are also available through the `@majikah/majik-signature/implementations` and `@majikah/majik-signature/implementations/contracts` package subpaths.
-
-| Capability | What it provides |
-| --- | --- |
-| **Content signing** | Sign UTF-8 text, binary data, or supported streams. |
-| **File signing** | Embed envelopes into supported formats or produce detached signatures. |
-| **Multi-party workflows** | V3 policy-bound co-signing, participant-authenticated seals, context-bound SignRoom, and signed signing-order attestations; V2 historical workflows remain available. |
-| **Batch workflows** | V3 authenticated MJKSMAP and batch SDK APIs; V2 folder/CLI workflows and historical manifests remain supported. |
-| **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V3 and V2 workflows. |
-| **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2/V3 `.mjksmap` containers use CBOR transport while legacy V1 JSON containers remain readable. |
-
-
-### Supported signature algorithms
-
-V3 and V2 let an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
-
-The registry in this release has 29 standalone signing algorithms. The expanded set includes the classical algorithms introduced by Majik Key 1.6.0. Majik Signature also exposes raw-byte primitives for dependent standards packages without taking a dependency on X.509 or PAdES. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented in the canonical IETF workspace; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
-
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| classic:ed448 | Ed448 | RFC 8032 / RFC 8410 | Stable |
-| classic:ecdsa-p256 | ECDSA P-256 | FIPS 186-5 / RFC 5480 | Stable |
-| classic:ecdsa-p384 | ECDSA P-384 | FIPS 186-5 / RFC 5480 | Stable |
-| classic:ecdsa-p521 | ECDSA P-521 | FIPS 186-5 / RFC 5480 | Stable |
-| classic:ecdsa-secp256k1 | ECDSA secp256k1 | SEC 2 | Experimental |
-| classic:ecdsa-brainpool-p256r1 | ECDSA brainpoolP256r1 | RFC 5639 | Experimental |
-| classic:ecdsa-brainpool-p384r1 | ECDSA brainpoolP384r1 | RFC 5639 | Experimental |
-| classic:ecdsa-brainpool-p512r1 | ECDSA brainpoolP512r1 | RFC 5639 | Experimental |
-| classic:rsa-2048 | RSA-2048 | RFC 8017 | Experimental |
-| classic:rsa-3072 | RSA-3072 | RFC 8017 | Experimental |
-| classic:rsa-4096 | RSA-4096 | RFC 8017 | Experimental |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-
-Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
-
-
-The namespaced `classic:x448` KeyId is a key-agreement key, not a signature algorithm; it is intentionally unavailable from the signature registry. RSA, secp256k1, and Brainpool retain their experimental registry status. RSA key generation in Majik Key uses JavaScript BigInt and is not constant-time or FIPS 140 validated.
-
-### Raw-byte primitives for standards integrations
-
-`MajikSignature.signBytes()` and `MajikSignature.verifyBytes()` expose one-algorithm raw message signing and verification without creating an MJKSIG record. They are intended for dependent packages such as MajikX509 and MajikPAdES. `publicKeyFromMajikKey()` returns a detached public-key copy. ECDSA helpers convert the internal fixed-width `r || s` signature to and from DER for X.509/CMS interoperability.
-
-Certificate/CSR and PDF/PAdES workflows remain in their respective dependent packages. See [Format integration architecture](./docs/format-integration.md) for the dependency graph and practical examples.
-
-### Algorithm-level composite signatures
-
-Majik Signature includes RFC 10073 composite handlers as distinct algorithm IDs. The canonical standards guide contains the registered profiles, message construction, key/signature layouts, MajikPAdES integration, and independent reference vectors: [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
-
-**Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
-
-The default signature profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
-
-~~~ts
-import { MajikKey, KeyId } from "@majikah/majik-key";
-import { MajikSignature } from "@majikah/majik-signature";
-
-const mnemonic = await MajikKey.generateMnemonic();
-const passphrase = process.env.MAJIK_KEY_PASSPHRASE;
-if (!passphrase) throw new Error("Set MAJIK_KEY_PASSPHRASE before running this example");
-
-const extraAlgorithms = [KeyId.SLH_DSA_SHA2_128S] as const;
-
-const key = await MajikKey.create(
-  mnemonic,
-  passphrase,
-  "Application signing key",
-  { keys: [...extraAlgorithms] },
-);
-
-const algorithms = [
-  KeyId.ED25519,
-  KeyId.ML_DSA_87,
-  KeyId.SLH_DSA_SHA2_128S,
-] as const;
-
-if (!key.hasKeys(algorithms)) {
-  throw new Error("This Majik Key does not contain every selected signing key");
-}
-
-const signature = await MajikSignature.sign("The exact content", key, {
-  algorithms,
-});
-
-const trustedSigner = MajikSignature.expectedSignerFromKey(key, algorithms);
-const verification = await MajikSignature.verify(
-  "The exact content",
-  signature,
-  trustedSigner,
-  { requiredAlgorithms: algorithms },
-);
-
-if (!verification.valid) {
-  throw new Error(verification.reason ?? "Signature verification failed");
-}
-~~~
-
-`algorithms` selects signature primitives. `hashAlgorithm` is a separate option that selects the digest used for content and commitment hashes.
-
-
-Verification is public-key-only; it does not require a private key. For V2 and V3 verification, supply the expected signer's public-key set from a source your application trusts. Public keys embedded in an envelope are not, by themselves, proof of signer identity.
-
-## Installation
+Requires Node.js **22.12.0 or newer**.
 
 ```bash
-npm install @majikah/majik-signature
-
-# Add this directly only if your application imports Majik Key.
-npm install @majikah/majik-key
+npm install @majikah/majik-signature @majikah/majik-key
 ```
 
-The SDK uses standard JavaScript binary and Web APIs for its core workflows. The package declares Node.js `>=22.12.0`; the `mjksig` CLI requires Node.js 22.12 or newer.
+Majik Key is installed as a runtime dependency. Install it directly when your application imports it, as in the example below.
 
-## Quick Start
+## Quick start
 
-The root facade uses V3. This example creates a key, signs content, and verifies it against an expected signer key set.
+This complete ESM example creates a key, signs a message, and verifies the result against the expected signer key set.
 
-```typescript
+Save it as `example.mjs`:
+
+```js
 import { MajikKey } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 
-// Create and unlock a signing key.
-// Store real recovery phrases and passphrases securely; do not hard-code them.
-const mnemonic = await MajikKey.generateMnemonic();
-const key = await MajikKey.create(mnemonic, "<your-passphrase>", "Example key");
+const passphrase = process.env.MAJIK_KEY_PASSPHRASE;
+if (!passphrase) {
+  throw new Error("Set MAJIK_KEY_PASSPHRASE before running this example.");
+}
 
-const content = "This is the original content.";
-const signature = await MajikSignature.sign(content, key);
+const recoveryPhrase = await MajikKey.generateMnemonic();
+// Back up the phrase using a secure recovery process.
+// Never commit it to source control or write it to application logs.
+const key = await MajikKey.create(
+  recoveryPhrase,
+  passphrase,
+  "Example signing key",
+);
 
-// Build the trusted signer descriptor from the key's public keys.
+const message = "The exact content that will be signed.";
+const signature = await MajikSignature.sign(message, key);
+
+// For this local example, the key just created is the expected signer.
+// For remote verification, resolve expected public keys independently.
 const expectedSigner = MajikSignature.expectedSignerFromKey(key);
-const result = await MajikSignature.verify(content, signature, expectedSigner);
+const result = await MajikSignature.verify(
+  message,
+  signature,
+  expectedSigner,
+);
 
 if (!result.valid) {
-  throw new Error(result.reason ?? "Signature verification failed");
+  throw new Error(result.reason ?? "Signature verification failed.");
 }
+
+console.log("Signature is valid.");
 ```
 
-### Sign and verify a file
+Run it:
 
-```typescript
-const { blob: signedFile } = await MajikSignature.signFile(file, key);
+```bash
+# PowerShell
+$env:MAJIK_KEY_PASSPHRASE = "replace-with-a-strong-secret"
+node example.mjs
+```
 
-const verification = await MajikSignature.verifyFile(signedFile, {
+The example creates a fresh key when it runs. In a real application, use Majik Key's documented import, storage, unlock, and recovery lifecycle to reuse the same protected key. Do not create a new signing identity for each document unless that is intentional.
+
+## Sign and verify a file
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+
+// Reuse an unlocked key and expectedSigner from your key-management layer.
+const source = new Uint8Array(await readFile("./report.pdf"));
+const { blob: signedBlob } = await MajikSignature.signFile(source, key);
+
+await writeFile(
+  "./report.signed.pdf",
+  new Uint8Array(await signedBlob.arrayBuffer()),
+);
+
+const signedBytes = new Uint8Array(await readFile("./report.signed.pdf"));
+const verification = await MajikSignature.verifyFile(signedBytes, {
   expectedSigners: [expectedSigner],
 });
 
-console.log("Valid:", verification.valid);
+if (!verification.valid) {
+  throw new Error(verification.reason ?? "File verification failed.");
+}
 ```
 
-### Detached signing
+For detached signatures, use `signFileDetached()` and `verifyFileDetached()`. The original file remains separate from the signature envelope. The full workflow, including sidecar storage, is in the [installation guide](./docs/INSTALLATION_GUIDE.md).
 
-Use detached signing when the envelope should be stored or transported separately from the file.
+## Command-line use
 
-```typescript
-const { blob, envelope } = await MajikSignature.signFileDetached(file, key);
-
-const detachedVerification = await MajikSignature.verifyFileDetached(
-  blob,
-  envelope,
-  { expectedSigners: [expectedSigner] },
-);
-
-console.log("Valid:", detachedVerification.valid);
-```
-
-### V3 TSA, SignRoom, and batch workflows
-
-The root facade uses V3 for these operations. A V2 artifact should be handled through `MajikSignature.v2` or its explicit root `...V2` compatibility method.
-
-```typescript
-// Issue a V3 timestamp for an existing V3 signature record.
-const request = signature.buildTSARequestPayload("signature");
-const timestamp = await MajikSignature.signTSA(request, tsaKey, {
-  id: "tsa.example",
-  signerFingerprint: tsaKey.fingerprint,
-});
-
-// Sign a file with participant-specific SignRoom context (detached).
-const sessionContext = {
-  version: 3 as const,
-  sessionId: "session-123",
-  challengeId: "participant-challenge-456",
-  policyHash: sessionPolicyHash.toJSON(),
-};
-const sessionResult = await MajikSignature.signSessionFile(file, key, {
-  context: sessionContext,
-});
-const sessionVerification = await MajikSignature.verifySessionFile(
-  file,
-  sessionResult.envelope,
-  {
-    expectedSessionContexts: { [key.fingerprint]: sessionContext },
-    expectedSigners: [expectedSigner],
-    requireTrustedSigners: true,
-  },
-);
-
-// Buffered V3 batch: each file gets a detached envelope and the set gets
-// an issuer-authenticated MJKSMAP manifest.
-const batch = await MajikSignature.signBatchDetached(
-  [{ path: "contracts/contract.pdf", file }],
-  key,
-);
-const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
-  batch.manifest,
-  [{ path: "contracts/contract.pdf", file }],
-  { expectedSigners: [expectedSigner], requireTrustedSigners: true },
-);
-```
-
-For streamed batches, `signBatchDetachedStream()` and `verifyFilesFromMjksMapStream()` consume one-shot sources. Supply exact unsigned bytes; stream workflows do not perform format-aware embedded-metadata stripping.
-
-For session-bound file signing, request-bound V3 timestamp issuance, authenticated buffered/streaming batch workflows, serialization, and explicit V1/V2 compatibility methods, see the [full API reference](./API_REFERENCE.md).
-
-## Command-Line Interface
-
-The `mjksig` executable signs and verifies files and folders, creates and verifies MJKSMAP manifests, seals envelopes, checks signing permissions, and inspects signature metadata.
+The `mjksig` command is installed with the package:
 
 ```bash
-# Run without a global install
-npx --yes @majikah/majik-signature@latest --help
-npx --yes @majikah/majik-signature@latest sign ./report.pdf --key ./alice.json
-npx --yes @majikah/majik-signature@latest verify ./report.pdf
-
-# Or install globally
-npm install --global @majikah/majik-signature
-mjksig --help
+npx @majikah/majik-signature --help
+npx @majikah/majik-signature sign ./report.pdf --key ./alice.json
+npx @majikah/majik-signature verify ./report.pdf
 ```
 
-The CLI uses V3 by default for single-file signing, verification, authenticated sealing, and V3 timestamp request/attachment. V3 MJKSMAP, batch, SignRoom, revision-chain, signing-order, and anchor capabilities are SDK APIs; dedicated CLI commands for those V3 workflows are not included in 3.0.0. The CLI continues to route folder/MJKSMAP/batch, SignRoom, legacy V2 TSA-token input, and signing-order operations through `--v2`; `--v1` is reserved for legacy V1 workflows. See [CLI_README.md](./CLI_README.md) for the exact command boundary.
-
-[![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
+The CLI defaults to V3 for supported single-file signing, verification, authenticated sealing, and V3 timestamp request/attachment. Dedicated V3 commands for batch/MJKSMAP, SignRoom, revision-chain, signing-order, and anchor workflows are not included in 3.0.0; the CLI retains explicit V2 routes for the historical folder and batch workflows. See the [CLI guide](./CLI_README.md) for exact command coverage.
 
 ## Documentation
 
-- [V3 MJKSMAP manifest protocol](./MJKSMAP_V3_SPEC.md)
-- [V3 SignRoom protocol](./SIGNROOM_V3_SPEC.md)
-- [V3 revision, signing-order, and chain-anchor protocol](./V3_REVISION_ORDER_ANCHOR_SPEC.md)
-
-
-| Document | Covers |
+| Guide | What it covers |
 | --- | --- |
-| [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
-| [API_REFERENCE.md](./API_REFERENCE.md) | Complete V3, V2, and V1 API contracts, options, types, serialization, formats, and error semantics. |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
-| [AGENTS.md](./AGENTS.md) | Repository-specific instructions for coding agents and automated contributors. |
-| [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
-| [MIGRATION_V2.md](./MIGRATION_V2.md) | Historical migration from the V1-default API to the V2 protocol. |
-| [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
-| [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) | V3 deterministic-CBOR signing payloads, policy commitments, authenticated seals, and wire-version separation. |
-| [MIGRATION_V3.md](./MIGRATION_V3.md) | V3-default 3.0.0 migration and non-destructive V1/V2 evidence preservation. |
-| [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) | V3 milestone coverage, compatibility invariants, and 3.0.0 release gates. |
-| [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
-| [TRUST_LIFECYCLE.md](./TRUST_LIFECYCLE.md) | Caller-configured V3 trust providers, identity/authorization separation, and current key lifecycle outcomes. |
-| [SECURITY_ASSURANCE.md](./SECURITY_ASSURANCE.md) | Deterministic parser fuzzing, coverage thresholds, dependency audit, SBOM artifacts, CodeQL, and optional browser smoke. |
-| [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) | Application-owned archival evidence, trusted-time and trust snapshots, revision retention, and long-term re-verification boundaries. |
-| [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Shared `.mjksig` transport framing and legacy V1 payload details; current V3 logical schema is specified separately. |
-| [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |
-| [TSA_SPEC.md](./TSA_SPEC.md) | MajikTimestamp protocol, canonical payloads, and verification model. |
-| [TSA_POLICY.md](./TSA_POLICY.md) | Timestamp service trust-policy baseline and assurance boundaries. |
-| [ietf/README.md](./ietf/README.md) | Canonical index for RFC 10073, timestamp interoperability, standards references, and RFC preparation material. |
-| [CHANGELOG.md](./CHANGELOG.md) | Release history and notable changes. |
+| [Installation and developer guide](./docs/INSTALLATION_GUIDE.md) | Copy-ready setup, key creation, signing, verification, file workflows, and compatibility use. |
+| [API reference](./API_REFERENCE.md) | Exported classes, methods, types, options, and result shapes. |
+| [CLI guide](./CLI_README.md) | Commands, options, exit codes, and automation. |
+| [Documentation index](./docs/README.md) | Complete map of guides, protocol specifications, and architecture notes. |
+| [Migration guide](./docs/MIGRATION_GUIDE.md) | Moving existing V1/V2 integrations to the V3-default API. |
+| [Compatibility matrix](./docs/COMPATIBILITY_MATRIX.md) | Historical V2 preservation and V3 compatibility boundaries. |
+| [Security policy](./SECURITY.md) | Security model, limitations, and vulnerability reporting. |
+| [Changelog](./CHANGELOG.md) | Version history and release notes. |
 
----
+### Protocol specifications
 
-## The Majikah Ecosystem
+- [MJKSIG specification](./MJKSIG_SPEC.md) — signature records and container framing.
+- [MJKSMAP specification](./MJKSMAP_SPEC.md) — manifests and batch-file mapping, including logical schema V3.
+- [V3 protocol guide](./docs/V3_PROTOCOL_SPEC.md) — authenticated envelopes, SignRoom, revision chains, signing order, and external anchors.
+- [Timestamp protocol](./docs/TSA_SPEC.md) — timestamp requests, tokens, and verification.
 
+## Security notes
 
-[![Majik Signature](https://github.com/user-attachments/assets/b52e1732-d5a5-41ce-bcc7-a74555899b90)](https://majikah.solutions/products/majik-signature/download)
+- A signature proves that a particular key signed a particular byte sequence. It does not, by itself, prove who controls that key.
+- Do not trust keys merely because they are included in an envelope. Verify using expected public keys or a trust provider obtained from an independent, authenticated source.
+- Verification does not rewrite the original signed content. Preserve original bytes when long-term evidence matters.
+- The SDK is not a certified cryptographic module, and its automated tests are not a substitute for an independent security audit.
 
-This repository contains the **TypeScript SDK**, not the standalone desktop/web application or Majikah's hosted services. Separate products in the ecosystem may use this SDK as one of their cryptographic components. Their application features, account entitlements, online services, and quotas are outside this package and are documented by the respective products.
+Read [SECURITY.md](./SECURITY.md) before using the SDK to protect sensitive or legally significant records.
 
-- **[Majik Signature](https://majikah.solutions/products/majik-signature)** — standalone desktop/web application built on the SDK.
-- **Majik Buwiz** — invoicing and financial-management product in the Majikah ecosystem.
-- **[Majik Message](https://message.majikah.solutions)** — messaging product in the Majikah ecosystem.
-- **Majik Universal ID** — identity and credential product in the Majikah ecosystem.
+## Project and license
 
-## Related Projects
+Majik Signature is part of the [Majikah](https://majikah.solutions) software ecosystem and is maintained by [Zelijah](https://thezelijah.world).
 
-### [Majik Signature for Rust](https://github.com/Majikah/majik-signature-rs)
-
-[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![crates downloads](https://img.shields.io/crates/d/majik-signature?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature/1.6.0)](https://badge.socket.dev/cargo/package/majik-signature/1.6.0) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
-
-A Rust SDK for applications built with Rust. It is designed to stay aligned with the TypeScript SDK's protocol behavior and core signing and verification capabilities, while exposing an idiomatic Rust API. See the [Rust SDK README](https://github.com/Majikah/majik-signature-rs#readme) and [API reference](https://github.com/Majikah/majik-signature-rs/blob/master/API_REFERENCE.md).
-
-### [Majik Key](https://www.npmjs.com/package/@majikah/majik-key)
-Seed phrase/key-management library — installed automatically as a runtime dependency. Install it directly only when your application imports Majik Key itself.
-
-### [Majik Message](https://message.majikah.solutions)
-Secure messaging platform using Majik Keys and Majik Signatures for identity-bound communication.
-
----
-
-## Contributing
-
-Contributions are welcome. Start with [CONTRIBUTING.md](./CONTRIBUTING.md) for the development setup and pull-request process. Please report security vulnerabilities using the private process in [SECURITY.md](./SECURITY.md), not a public issue.
-
----
-
-## License
-
-[Apache-2.0](LICENSE) — free for personal and commercial use.
-
----
-
-## Author
-
-Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
-
-- **Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
-- **GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
-- **Project Repository**: [https://github.com/Majikah/majik-signature](https://github.com/Majikah/majik-signature)
-
----
-
-## Contact
-
-- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
-- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
-- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
+Licensed under [Apache-2.0](./LICENSE.md).

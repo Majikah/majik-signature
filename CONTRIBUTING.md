@@ -7,7 +7,7 @@ handlers, serialization formats, and security tests.
 Before making a change, read:
 
 - [README.md](./README.md) for the package overview and supported algorithms.
-- [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) for application-level usage.
+- [INSTALLATION_GUIDE.md](./docs/INSTALLATION_GUIDE.md) for application-level usage.
 - [API_REFERENCE.md](./API_REFERENCE.md) for public API contracts.
 - [SECURITY.md](./SECURITY.md) before changing cryptographic, parsing, or key-trust code.
 - [AGENTS.md](./AGENTS.md) for repository-specific engineering instructions.

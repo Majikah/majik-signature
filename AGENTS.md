@@ -6,9 +6,9 @@ in this repository.
 ## Start with repository truth
 
 - Read [README.md](./README.md), [API_REFERENCE.md](./API_REFERENCE.md),
-  [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md), and [SECURITY.md](./SECURITY.md)
+  [INSTALLATION_GUIDE.md](./docs/INSTALLATION_GUIDE.md), and [SECURITY.md](./SECURITY.md)
   before changing public behavior.
-- Read [MIGRATION_V2.md](./MIGRATION_V2.md), [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md), [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) before touching versioned behavior.
+- Read [MIGRATION_V2.md](./docs/MIGRATION_GUIDE.md), [V2_COMPATIBILITY_MATRIX.md](./docs/COMPATIBILITY_MATRIX.md), [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md), and [V3_COMPATIBILITY_MATRIX.md](./docs/COMPATIBILITY_MATRIX.md) before touching versioned behavior.
 - Inspect the current source and tests. Do not rely on an old example, a
   stale generated type, or an assumption about an API.
 - The package requires Node.js 22.12.0 or newer and uses ESM.
