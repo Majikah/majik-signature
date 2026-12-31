@@ -227,6 +227,16 @@ export interface MjksMapResolveResultV3 {
   originalPath?: string;
 }
 
+export interface MjksMapEntryVerificationV3 {
+  valid: boolean;
+  status: MjksMapResolveStatusV3;
+  rootVerification: EnvelopeVerificationV3;
+  entryVerification?: EnvelopeVerificationV3;
+  entry?: MjksMapEntryV3;
+  originalPath?: string;
+  reason?: string;
+}
+
 /** V3 SignRoom context is independently supplied by the session service. */
 export interface MajikSessionSigningContextV3 {
   version: 3;
