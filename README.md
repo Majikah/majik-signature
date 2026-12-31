@@ -20,7 +20,7 @@ Sign raw content or streams, embed signatures into supported file formats, or ke
 
 ## Overview
 
-The package-root `MajikSignature` facade uses **V3 by default** for new raw records, single-file signing and verification, authenticated seals, TSA issuance, SignRoom file workflows, and MJKSMAP/batch signing and verification. The root `Map`, `Batch`, and `Session` models are V3; explicit `MapV2`, `SessionV2`, `MajikSignature.v2`, and `...V2` root methods retain historical V2 APIs. The V2 handler preserves V2 MJKSMAP, batch, SignRoom, TSA-token, archive revision/order, and chain-anchor formats; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
+The package-root `MajikSignature` facade uses **V3 by default** for new raw records, single-file signing and verification, authenticated seals, TSA issuance, SignRoom file workflows, and MJKSMAP/batch signing and verification. The root `Map`, `Batch`, and `Session` models are V3; explicit `MapV2`, `BatchV2`, `SessionV2`, `MajikSignature.v2`, and `...V2` root methods retain historical V2 APIs. The V2 handler preserves V2 MJKSMAP, batch, SignRoom, TSA-token, archive revision/order, and chain-anchor formats; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
 
 | Capability | What it provides |
 | --- | --- |
