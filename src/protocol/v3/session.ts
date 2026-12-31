@@ -16,6 +16,7 @@ import {
 } from "../../core/payload-v3.js";
 import { MajikSignatureEmbedV3, type EnvelopeInputV3, type VerifyFileV3Options, type SignFileV3Options, type SignFileV3Result, type SignFileDetachedV3Result } from "./embed.js";
 import { MajikSignatureEnvelopeV3 } from "./envelope.js";
+import { MajikSignatureV3, type CreateEnvelopeV3Options } from "./handler.js";
 import type {
   FileLike,
 } from "../v1/types.js";
@@ -93,6 +94,75 @@ function validateContexts(
 }
 
 export class MajikSignatureSessionV3 {
+  /** Create the issuer's initial V3 SignRoom envelope with its participant context committed. */
+  static async createEnvelope(
+    content: Uint8Array | string,
+    issuer: MajikKey,
+    context: MajikSessionSigningContextV3,
+    options: Omit<CreateEnvelopeV3Options, "sessionContextHash">,
+  ): Promise<MajikSignatureEnvelopeV3> {
+    const sessionContextHash = buildSignRoomContextHashV3(
+      context,
+      options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
+    );
+    return new MajikSignatureV3().createEnvelope(content, issuer, {
+      ...options,
+      sessionContextHash,
+    });
+  }
+
+  /** Add one participant using their own session challenge commitment. */
+  static async coSign(
+    content: Uint8Array | string,
+    envelope: MajikSignatureEnvelopeV3,
+    signer: MajikKey,
+    context: MajikSessionSigningContextV3,
+    options: {
+      algorithms?: readonly import("@majikah/majik-key").KeyId[];
+      hashAlgorithm?: HashAlgorithmId;
+      timestamp?: string;
+      contentType?: string;
+      validUntil?: string;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    const sessionContextHash = buildSignRoomContextHashV3(
+      context,
+      options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
+    );
+    return new MajikSignatureV3().coSign(content, envelope, signer, {
+      ...options,
+      sessionContextHash,
+    });
+  }
+
+  /** Verify authoritative participant contexts and then verify the full V3 envelope. */
+  static async verifyEnvelope(
+    content: Uint8Array | string,
+    envelope: MajikSignatureEnvelopeV3,
+    options: {
+      expectedSessionContexts: Readonly<Record<string, MajikSessionSigningContextV3>>;
+    } & VerifyEnvelopeOptionsV3,
+  ): Promise<SessionFileVerificationResultV3> {
+    const { expectedSessionContexts, ...verifyOptions } = options;
+    const context = validateContexts(
+      envelope.signatures.map((signature) => signature.toJSON()),
+      expectedSessionContexts,
+    );
+    const verification = await envelope.verify({
+      ...verifyOptions,
+      content,
+    });
+    return {
+      valid: context.valid && verification.valid,
+      contextValid: context.valid,
+      ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+      ...(context.policyHash ? { policyHash: context.policyHash } : {}),
+      envelope: verification,
+      ...(!context.valid ? { reason: context.reason } : (!verification.valid ? { reason: verification.reason ?? "V3 SignRoom envelope verification failed" } : {})),
+    };
+  }
+
   static buildContextHash(
     context: MajikSessionSigningContextV3,
     algorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
