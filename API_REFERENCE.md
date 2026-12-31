@@ -2,7 +2,7 @@
 
 This document contains the detailed TypeScript SDK reference: protocol behavior, workflow examples, method summaries, serialization, file formats, errors, and security guidance.
 
-Start with the [main README](./docs/README.md) for the package overview, supported algorithms, and quick start. Use the [developer installation guide](./docs/INSTALLATION_GUIDE.md) for copy-ready application examples and the [CLI guide](./CLI_README.md) for command syntax and automation.
+Start with the [main README](./README.md) for the package overview, supported algorithms, and quick start. Use the [developer installation guide](./docs/INSTALLATION_GUIDE.md) for copy-ready application examples and the [CLI guide](./CLI_README.md) for command syntax and automation.
 
 ## Protocol versions
 
@@ -457,7 +457,7 @@ A V1 sealed envelope's seal hash can be committed to an external blockchain (han
 
 ---
 
-> The following workflow recipes preserve the legacy V1 API. They use `MajikSignature.v1` deliberately; new integrations should start with the V2 examples in the [main README](./docs/README.md) and the [current V2 API reference](#current-v2-api-reference).
+> The following workflow recipes preserve the legacy V1 API. They use `MajikSignature.v1` deliberately; new integrations should start with the V2 examples in the [main README](./README.md) and the [current V2 API reference](#current-v2-api-reference).
 
 ## Legacy v1 workflow examples
 
@@ -838,7 +838,7 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./docs/README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
+This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
