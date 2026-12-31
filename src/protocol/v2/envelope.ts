@@ -225,15 +225,17 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
   }
 
   let requiredSigners: string[] | undefined;
-  if (input.requiredSigners !== undefined) {
+  const requiredSignerInput: unknown = input.requiredSigners;
+  if (requiredSignerInput !== undefined) {
     if (
-      !isDenseDataArray(input.requiredSigners, MAX_ALLOWLIST_ENTRIES) ||
-      input.requiredSigners.length === 0 ||
-      input.requiredSigners.some((entry) => typeof entry !== "string")
+      !isDenseDataArray(requiredSignerInput, MAX_ALLOWLIST_ENTRIES) ||
+      !Array.isArray(requiredSignerInput) ||
+      requiredSignerInput.length === 0 ||
+      requiredSignerInput.some((entry: unknown) => typeof entry !== "string")
     ) {
       throw new TypeError("Policy requiredSigners must be a non-empty array of signer fingerprints");
     }
-    requiredSigners = input.requiredSigners.map((entry, index) => {
+    requiredSigners = (requiredSignerInput as string[]).map((entry: string, index: number) => {
       const fingerprint = canonicalBase64(entry, `policy.requiredSigners[${index}]`, 32);
       if (fingerprint.byteLength !== 32) {
         throw new TypeError(`policy.requiredSigners[${index}] must encode a 32-byte fingerprint`);
@@ -404,19 +406,26 @@ function policyFromCBOR(input: unknown): EnvelopePolicyDataV2 {
     throw new TypeError("CBOR policy algorithms rule is unsupported");
   }
 
+  const requiredSignerBytes: unknown = input.requiredSigners;
+  if (
+    requiredSignerBytes !== undefined &&
+    (!Array.isArray(requiredSignerBytes) ||
+      !isDenseDataArray(requiredSignerBytes, MAX_ALLOWLIST_ENTRIES) ||
+      requiredSignerBytes.some((entry: unknown) => !(entry instanceof Uint8Array)))
+  ) {
+    throw new TypeError("CBOR policy requiredSigners is malformed");
+  }
+
   return canonicalEnvelopePolicy({
     version: input.version,
     issuerSignerId: bytesToBase64(input.issuerSignerId),
     signers,
     algorithms,
-    ...(input.requiredSigners !== undefined
+    ...(requiredSignerBytes !== undefined
       ? {
-          requiredSigners: input.requiredSigners.map((entry, index) => {
-            if (!(entry instanceof Uint8Array)) {
-              throw new TypeError(`CBOR policy requiredSigners[${index}] is malformed`);
-            }
-            return bytesToBase64(entry);
-          }),
+          requiredSigners: (requiredSignerBytes as Uint8Array[]).map((entry: Uint8Array) =>
+            bytesToBase64(entry),
+          ),
         }
       : {}),
     ...(input.quorum !== undefined ? { quorum: input.quorum } : {}),
