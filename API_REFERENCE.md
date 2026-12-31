@@ -91,7 +91,7 @@ const envelope = await MajikSignature.v3.createEnvelope(contentBytes, signerKey,
 const subjectSignature = envelope.signatures[0]!;
 const request = subjectSignature.buildTSARequestPayload("signature");
 
-const token = await MajikSignature.v3.signTSA(
+const token = await MajikSignature.signTSA(
   request,
   tsaKey,
   {
