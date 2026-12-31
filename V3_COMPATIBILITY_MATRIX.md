@@ -1,7 +1,7 @@
 # V3 Compatibility and Release Matrix
 
 **Target package release:** 3.0.0  
-**Release branch:** `release/3.0.0-cli-docs-security`  
+**Finalization PR:** [#37](https://github.com/Majikah/majik-signature/pull/37)  
 **Protocol default:** V3 for new raw records and single-file workflows
 
 ## Protocol routing
