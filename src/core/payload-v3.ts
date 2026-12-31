@@ -4,7 +4,7 @@
  * All cryptographic payloads are domain-separated deterministic CBOR. V3
  * deliberately does not reuse V1/V2 JSON.stringify preimages.
  */
-import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
+import type { MajikKeyFingerprint } from "@majikah/majik-key";
 import type {
   MajikSignatureV3JSON,
   MajikTSAPayloadV3,
