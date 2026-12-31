@@ -142,10 +142,32 @@ export class MajikSignatureV3 {
     issuer: MajikKey,
     options: CreateEnvelopeV3Options,
   ): Promise<MajikSignatureEnvelopeV3> {
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("V3 envelope content must be bytes or UTF-8 text");
+    const contentHash = MajikHash.digest(bytes, options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256);
+    return this.createEnvelopeFromHash(contentHash, issuer, options);
+  }
+
+  /**
+   * Create a V3 issuer envelope from a previously computed digest.
+   * This is used by bounded-memory batch/stream workflows so the source is
+   * consumed once and the exact digest is signed without materializing bytes.
+   */
+  async createEnvelopeFromHash(
+    contentHash: MajikHash,
+    issuer: MajikKey,
+    options: CreateEnvelopeV3Options,
+  ): Promise<MajikSignatureEnvelopeV3> {
+    if (!(contentHash instanceof MajikHash)) {
+      throw new TypeError("createEnvelopeFromHash() requires a validated MajikHash");
+    }
+    const selectedHash = options.hashAlgorithm ?? contentHash.alg;
+    if (selectedHash !== contentHash.alg) {
+      throw new TypeError("hashAlgorithm must match the supplied content hash algorithm");
+    }
     const algorithms = [...resolveSignatureAlgorithms(
       options.issuerAlgorithms ?? DEFAULT_SIGNATURE_ALGORITHMS,
     )].map((entry) => entry.keyId);
-    const selectedHash = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
     const policy = MajikSignatureEnvelopeV3.empty({
       signers: options.signers,
       algorithms: options.algorithms,
@@ -153,7 +175,7 @@ export class MajikSignatureV3 {
       ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
     }, issuer.fingerprint, algorithms);
     const commitment = policy.createPolicyHash(selectedHash);
-    const signature = await MajikSignatureRecordV3.sign(content, issuer, {
+    const signature = await MajikSignatureRecordV3.signHash(contentHash, issuer, {
       algorithms,
       hashAlgorithm: selectedHash,
       policyHash: commitment,
