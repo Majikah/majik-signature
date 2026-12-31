@@ -41,6 +41,17 @@ The CI job captures the complete JSON audit report, generates a CycloneDX SBOM f
 
 The SBOM is a dependency inventory. It does not prove that a dependency is safe, that a particular binary was built from these sources, or that the published package has a specific provenance unless that provenance is independently verified.
 
+### Known moderate findings: TypeDoc / minimatch
+
+The current dependency audit reports two moderate advisories through the development-only TypeDoc dependency tree:
+
+- `GHSA-g3hv-75wg-m249` — glob-parts amplification in affected `minimatch` releases; the advisory identifies 11.0.1 as the first fixed release.
+- `GHSA-c859-jr93-m5j4` — `minimatch.escape()` may not produce literal-only matches; fixed in 11.0.8.
+
+The locked dependency is `typedoc@0.28.20` with `minimatch@10.2.6`. A trial override to `minimatch@11.0.8` was rejected after a real TypeDoc run failed with `TypeError: mini.matchOne is not a function`: TypeDoc 0.28.20 uses a Minimatch method removed in v11. Do not force this major-version override or downgrade TypeDoc to satisfy the audit. Keep the full audit report visible, retain the high/critical CI failure threshold, and revisit the moderate findings when TypeDoc supports a patched Minimatch version or publishes a compatible release.
+
+These are development-tooling findings in the TypeDoc dependency tree, not evidence of a vulnerability in the SDK's runtime signing path. That distinction does not remove the need to track and remediate them.
+
 ## Full-source static analysis
 
 GitHub's managed CodeQL **default setup is already enabled for this repository**. An attempted advanced workflow upload was rejected by GitHub with the configuration error that advanced CodeQL analyses cannot be processed while default setup is enabled. To avoid creating a conflicting duplicate scanner, this PR leaves the repository's managed default setup in place and does not add a second advanced CodeQL workflow.
