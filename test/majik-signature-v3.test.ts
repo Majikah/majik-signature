@@ -1,0 +1,231 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { MajikKey } from "@majikah/majik-key";
+import { KeyId } from "@majikah/majik-key";
+import { getTestKey } from "./helpers/crypto.js";
+import {
+  decodeDeterministicCBOR,
+  encodeDeterministicCBOR,
+} from "../src/core/cbor/deterministic.js";
+import {
+  HASH_ALGORITHM_ID,
+  MajikHash,
+} from "../src/core/hash/index.js";
+import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
+import { MajikSignatureEnvelopeV3 } from "../src/protocol/v3/envelope.js";
+import { MajikSignature } from "../src/majik-signature.js";
+import {
+  preserveLegacyArtifactForV3,
+  verifyLegacyArtifactEvidenceV3,
+} from "../src/protocol/v3/migration.js";
+import type { ExpectedSignerV3 } from "../src/protocol/v3/types.js";
+
+const STAMP = "2026-12-31T12:00:00.000Z";
+const ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
+
+function expectedSigner(key: MajikKey): ExpectedSignerV3 {
+  return MajikSignatureRecordV3.expectedSignerFromKey(key, ALGORITHMS);
+}
+
+describe("V3 deterministic serialization", () => {
+  it("encodes maps identically regardless of insertion order", () => {
+    const left = encodeDeterministicCBOR({ longer: 2, a: 1, bytes: new Uint8Array([1, 2]) });
+    const right = encodeDeterministicCBOR({ bytes: new Uint8Array([1, 2]), a: 1, longer: 2 });
+    expect(left).toEqual(right);
+    expect(decodeDeterministicCBOR(left)).toEqual({
+      a: 1,
+      bytes: new Uint8Array([1, 2]),
+      longer: 2,
+    });
+  });
+
+  it("uses shortest integer encodings and rejects non-deterministic alternatives", () => {
+    expect(encodeDeterministicCBOR(23)).toEqual(Uint8Array.of(0x17));
+    expect(encodeDeterministicCBOR(24)).toEqual(Uint8Array.of(0x18, 0x18));
+    expect(() => decodeDeterministicCBOR(Uint8Array.of(0x18, 0x17))).toThrow(/deterministic/i);
+  });
+
+  it("rejects floats, sparse arrays, accessors, custom objects, and trailing documents", () => {
+    expect(() => encodeDeterministicCBOR(1.5)).toThrow(/safe integers/i);
+    expect(() => encodeDeterministicCBOR(new Array(2))).toThrow(/dense/i);
+    const accessor = Object.defineProperty({}, "value", {
+      enumerable: true,
+      get: () => 1,
+    });
+    expect(() => encodeDeterministicCBOR(accessor)).toThrow(/Unsupported/i);
+    expect(() => encodeDeterministicCBOR(new Date())).toThrow(/Unsupported/i);
+    expect(() => decodeDeterministicCBOR(Uint8Array.of(0x01, 0x02))).toThrow();
+  });
+});
+
+describe("Majik Signature V3", () => {
+  let issuer: MajikKey;
+  let coSigner: MajikKey;
+
+  beforeAll(async () => {
+    [issuer, coSigner] = await Promise.all([getTestKey(), getTestKey()]);
+  }, 120000);
+
+  it("creates and verifies an individual V3 record with mandatory policy binding", async () => {
+    const policyHash = MajikHash.digest("v3 test policy", HASH_ALGORITHM_ID.SHA_384);
+    const record = await MajikSignatureRecordV3.sign("V3 standalone record", issuer, {
+      algorithms: ALGORITHMS,
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA3_256,
+      policyHash,
+      timestamp: STAMP,
+    });
+    const result = await MajikSignature.verify(
+      "V3 standalone record",
+      record,
+      expectedSigner(issuer),
+    );
+    expect(record.version).toBe(3);
+    expect(record.payloadVersion).toBe(3);
+    expect(record.policyHash.equals(policyHash)).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(MajikSignature.getProtocolVersion(record)).toBe(3);
+    expect(MajikSignature.fromCBOR(record.toCBOR()).toJSON()).toEqual(record.toJSON());
+  });
+
+  it("requires every co-signer to authenticate one shared issuer policy and enforces quorum", async () => {
+    const trusted = [expectedSigner(issuer), expectedSigner(coSigner)];
+    const content = "same immutable contract bytes";
+    const partial = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "allowlist", allowedSigners: trusted },
+      algorithms: { mode: "issuer" },
+      hashAlgorithm: HASH_ALGORITHM_ID.SHA_384,
+      requiredSigners: [issuer.fingerprint, coSigner.fingerprint],
+      quorum: { minimumSigners: 2 },
+      timestamp: STAMP,
+    });
+
+    const incomplete = await partial.verify({
+      expectedSigners: trusted,
+      requireTrustedSigners: true,
+      now: new Date(STAMP),
+    });
+    expect(incomplete.cryptographicallyValid).toBe(true);
+    expect(incomplete.valid).toBe(false);
+    expect(incomplete.policyEvaluation.missingRequiredSigners).toEqual([coSigner.fingerprint]);
+    expect(incomplete.policyEvaluation.quorumSatisfied).toBe(false);
+
+    const complete = await MajikSignature.v3.coSign(content, partial, coSigner, {
+      timestamp: STAMP,
+    });
+    expect(complete.signatures).toHaveLength(2);
+    expect(complete.signatures[0].policyHash.equals(complete.signatures[1].policyHash)).toBe(true);
+    expect(complete.signatures[0].policyHash.alg).toBe(HASH_ALGORITHM_ID.SHA_384);
+    // The co-signer keeps the policy's hash algorithm even though its own
+    // content digest defaults independently to SHA-256.
+    expect(complete.signatures[1].contentHash.alg).toBe(HASH_ALGORITHM_ID.SHA_256);
+
+    const verified = await complete.verify({
+      expectedSigners: trusted,
+      requireTrustedSigners: true,
+      now: new Date(STAMP),
+    });
+    expect(verified.valid).toBe(true);
+    expect(verified.cryptographicallyValid).toBe(true);
+    expect(verified.contentVerified).toBe(false);
+    expect(verified.verificationMode).toBe("commitment");
+    expect(verified.policyIntegrity.valid).toBe(true);
+    expect(verified.policyEvaluation.satisfied).toBe(true);
+    expect(verified.policyEvaluation.trustedSatisfied).toBe(true);
+    expect(verified.policyEvaluation.verifiedSignerCount).toBe(2);
+  });
+
+  it("rejects a modified policy after the issuer's commitment", async () => {
+    const trusted = [expectedSigner(issuer), expectedSigner(coSigner)];
+    const envelope = await MajikSignature.v3.createEnvelope("committed policy", issuer, {
+      signers: { mode: "allowlist", allowedSigners: trusted },
+      algorithms: { mode: "issuer" },
+      requiredSigners: [coSigner.fingerprint],
+      quorum: { minimumSigners: 2 },
+      timestamp: STAMP,
+    });
+    const tampered = {
+      ...envelope.toJSON(),
+      policy: {
+        ...envelope.policy,
+        requiredSigners: [issuer.fingerprint],
+      },
+    };
+    expect(() => MajikSignatureEnvelopeV3.fromJSON(tampered)).toThrow(/policy hash|commitment/i);
+  });
+
+  it("adds a signer-authenticated envelope seal and verifies integrity separately from trust", async () => {
+    const trusted = [expectedSigner(issuer), expectedSigner(coSigner)];
+    const content = "content to seal after all signatures";
+    const first = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "allowlist", allowedSigners: trusted },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const completed = await MajikSignature.v3.coSign(content, first, coSigner, { timestamp: STAMP });
+    const sealed = await completed.withSeal(issuer, { timestamp: STAMP });
+
+    const sealWithoutTrust = await sealed.verifySeal();
+    expect(sealWithoutTrust.cryptographicallyValid).toBe(true);
+    expect(sealWithoutTrust.trusted).toBe(false);
+    expect(sealWithoutTrust.valid).toBe(true);
+
+    const sealTrusted = await sealed.verifySeal(expectedSigner(issuer));
+    expect(sealTrusted.cryptographicallyValid).toBe(true);
+    expect(sealTrusted.trusted).toBe(true);
+    expect(sealTrusted.valid).toBe(true);
+
+    const envelopeResult = await sealed.verify({
+      expectedSigners: trusted,
+      expectedSealer: expectedSigner(issuer),
+      requireTrustedSigners: true,
+      requireTrustedSealer: true,
+      now: new Date(STAMP),
+    });
+    expect(envelopeResult.valid).toBe(true);
+    expect(envelopeResult.contentVerified).toBe(false);
+    expect(envelopeResult.verificationMode).toBe("commitment");
+    expect(envelopeResult.sealIntegrity.valid).toBe(true);
+
+    const roundTrip = MajikSignatureEnvelopeV3.fromCBOR(sealed.toCBOR());
+    expect(roundTrip.toJSON()).toEqual(sealed.toJSON());
+    expect((await roundTrip.verifySeal(expectedSigner(issuer))).valid).toBe(true);
+  });
+
+
+  it("fails verification for an unsigned V3 envelope", async () => {
+    const envelope = MajikSignatureEnvelopeV3.empty({
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+    }, issuer.fingerprint, ALGORITHMS);
+    const result = await envelope.verify();
+    expect(result.cryptographicallyValid).toBe(false);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toMatch(/no signatures/i);
+  });
+
+  it("dispatches V3 digest, commitment, and MajikKey convenience verification", async () => {
+    const policyHash = MajikHash.digest("root dispatch policy");
+    const record = await MajikSignatureRecordV3.sign("root dispatch", issuer, {
+      algorithms: ALGORITHMS,
+      policyHash,
+      timestamp: STAMP,
+    });
+    const signer = expectedSigner(issuer);
+    expect((await MajikSignature.verifyCommitment(record, signer)).valid).toBe(true);
+    expect((await MajikSignature.verifyDigest(record.contentHash, record, signer)).valid).toBe(true);
+    expect((await MajikSignature.verifyWithKey("root dispatch", record, issuer)).valid).toBe(true);
+  });
+
+  it("preserves legacy bytes without claiming to migrate or reissue their signatures", () => {
+    const legacyJson = '{"version":2,"alg":[],"signatures":[]}';
+    const evidence = preserveLegacyArtifactForV3(legacyJson, {
+      sourceVersion: 2,
+      sourceEncoding: "json",
+      importedAt: STAMP,
+    });
+    expect(evidence.requiresLegacyVerification).toBe(true);
+    expect(evidence.legacySignaturesReissued).toBe(false);
+    expect(verifyLegacyArtifactEvidenceV3(evidence).valid).toBe(true);
+    const changed = { ...evidence, sourceBytes: btoa("altered") };
+    expect(verifyLegacyArtifactEvidenceV3(changed).valid).toBe(false);
+  });
+});

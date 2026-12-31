@@ -4,7 +4,7 @@
  * not a shared wire schema or a shared signature-record representation.
  */
 export interface EnvelopeHandler<
-  TVersion extends 1 | 2,
+  TVersion extends 1 | 2 | 3,
   TSignature,
 > {
   /** Logical envelope protocol version. */

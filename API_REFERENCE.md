@@ -6,17 +6,42 @@ Start with the [main README](./README.md) for the package overview, supported al
 
 ## Protocol versions
 
-The package-root `MajikSignature` facade uses **V2 for new signing operations**. Record-level verification and parsing dispatch from the record's explicit schema version; a failed V2 verification is never retried as V1. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `fromCompact()`, `verify()`, `verifyStream()`, `verifyCommitment()`, `verifyDigest()`, and `verifyWithKey()` accept supported V1/V2 record forms and dispatch by their declared version.
+The package-root `MajikSignature` facade remains **V2-default during the 2.x line**. V3 is opt-in through `MajikSignature.v3` or the `/v3` entry point. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `verify()`, and `verifyStream()` dispatch V1/V2/V3 record forms by their declared version. A failed verification is never retried using another protocol.
 
 This automatic dispatch is deliberately limited to record-oriented operations. New signing, file embedding/detachment, envelope and session workflows, and batch creation/verification on the root facade use V2. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when you explicitly need legacy V1 writes or V1-specific file workflows. Root methods do not silently retry a failed V2 operation as V1.
 
-The default V2 signature profile is **Ed25519 + ML-DSA-87**. V2 supports registered signature algorithms and selectable hash algorithms. See [MIGRATION_V2.md](./MIGRATION_V2.md) for the compatibility model and migration steps.
+The current root-default signature profile is V2 **Ed25519 + ML-DSA-87**. V3 has a separate deterministic-CBOR payload, mandatory shared policy commitment, and authenticated envelope seal. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
+
+## Opt-in V3 API
+
+The explicit `MajikSignature.v3` handler and `@majikah/majik-signature/v3` entry point expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
+
+~~~ts
+const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
+const signerDescriptor = MajikSignature.v3.expectedSignerFromKey(coSignerKey);
+
+const envelope = await MajikSignature.v3.createEnvelope(fileBytes, issuerKey, {
+  signers: { mode: "allowlist", allowedSigners: [issuerDescriptor, signerDescriptor] },
+  algorithms: { mode: "issuer" },
+  requiredSigners: [issuerKey.fingerprint, coSignerKey.fingerprint],
+  quorum: { minimumSigners: 2 },
+});
+const completed = await MajikSignature.v3.coSign(fileBytes, envelope, coSignerKey);
+const result = await completed.verify({
+  content: fileBytes,
+  expectedSigners: [issuerDescriptor, signerDescriptor],
+  requireTrustedSigners: true,
+});
+~~~
+
+V3 does not yet provide V3 MJKSMAP batch, SignRoom, TSA, archive-revision, anchoring, or CLI workflows. The package root and CLI remain V2-default until the 3.0.0 release gate is complete.
 
 ## Contents
 
 - [V1 security architecture and compatibility](#v1-security-architecture-and-compatibility)
 - [Legacy V1 workflow examples](#legacy-v1-workflow-examples)
 - [Current V2 API reference](#current-v2-api-reference)
+- [Opt-in V3 API](#opt-in-v3-api)
 - [V2 signature algorithm selection](#v2-signature-algorithm-selection)
 - [Raw-byte primitives for format SDKs](#raw-byte-primitives-for-format-sdks)
 - [RFC 10073 composite handlers and key adapter](#rfc-10073-composite-handlers-and-key-adapter)
@@ -1941,3 +1966,5 @@ Order and batch verification methods follow the same philosophy: `SignatureOrder
 - [Security policy](./SECURITY.md) — security model, untrusted-input handling, and responsible disclosure.
 - [V2 migration guide](./MIGRATION_V2.md) — root API changes and legacy compatibility.
 - [Timestamp protocol](./TSA_SPEC.md) — MajikTimestamp wire and verification model.
+- [V3 protocol specification](./V3_PROTOCOL_SPEC.md) — deterministic payloads, policy commitments, and authenticated seals.
+- [V3 migration guide](./MIGRATION_V3.md) — opt-in V3 and safe legacy preservation.

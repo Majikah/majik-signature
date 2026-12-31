@@ -8,22 +8,22 @@ in this repository.
 - Read [README.md](./README.md), [API_REFERENCE.md](./API_REFERENCE.md),
   [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md), and [SECURITY.md](./SECURITY.md)
   before changing public behavior.
-- Read [MIGRATION_V2.md](./MIGRATION_V2.md) and
-  [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) before touching
-  versioned behavior.
+- Read [MIGRATION_V2.md](./MIGRATION_V2.md), [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md), [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) before touching versioned behavior.
 - Inspect the current source and tests. Do not rely on an old example, a
   stale generated type, or an assumption about an API.
 - The package requires Node.js 22.12.0 or newer and uses ESM.
 
 ## Preserve protocol boundaries
 
-- The package-root MajikSignature facade writes V2 for new operations.
+- The package-root MajikSignature facade writes V2 for new operations during the 2.x line; V3 is explicit/opt-in until the 3.0.0 release.
+- V3 uses the strict deterministic-CBOR profile and mandatory co-signer policy commitments defined in V3_PROTOCOL_SPEC.md.
 - V1 remains an explicit compatibility surface through MajikSignature.v1
   and the /v1 package export.
 - Verification dispatches from the artifact's declared version. Never add
   a fallback that retries a failed V2 verification as V1.
-- Do not change V1 canonical payloads, serialization, timestamps, or
-  verification semantics as an incidental part of V2 work.
+- Do not change V1 or V2 canonical payloads, serialization, timestamps, or
+  verification semantics as an incidental part of later-protocol work.
+- Never relabel or reissue a V1/V2 record as V3. V3 migration preserves exact legacy bytes and uses the original versioned verifier.
 - V2 binds the exact selected algorithm IDs and matching public keys into
   its canonical payload. Every selected algorithm must verify.
 - Never silently add a default algorithm to an explicit caller selection,

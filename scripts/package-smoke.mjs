@@ -22,6 +22,7 @@ try {
 import { MajikSignature, type SignatureInput } from "@majikah/majik-signature";
 import * as V1 from "@majikah/majik-signature/v1";
 import * as V2 from "@majikah/majik-signature/v2";
+import * as V3 from "@majikah/majik-signature/v3";
 import * as Profiles from "@majikah/majik-signature/profiles";
 import * as Experimental from "@majikah/majik-signature/experimental";
 import * as Cbor from "@majikah/majik-signature/cbor";
@@ -30,7 +31,9 @@ import * as ProtocolHandler from "@majikah/majik-signature/protocol-handler";
 import * as EnvelopeHandler from "@majikah/majik-signature/envelope-handler";
 import * as Utils from "@majikah/majik-signature/utils";
 const value: SignatureInput | undefined = undefined;
-void [MajikSignature, V1, V2, Profiles, Experimental, Cbor, Stamp, ProtocolHandler, EnvelopeHandler, Utils, value];
+const explicitV3 = new V3.MajikSignatureV3();
+const deterministicEncoder = V3.encodeDeterministicCBOR;
+void [MajikSignature, MajikSignature.v3, explicitV3, deterministicEncoder, V1, V2, V3, Profiles, Experimental, Cbor, Stamp, ProtocolHandler, EnvelopeHandler, Utils, value];
 `);
   run(process.execPath, [
     resolve(root, "node_modules/typescript/bin/tsc"),
