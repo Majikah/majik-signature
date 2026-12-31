@@ -149,6 +149,33 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(mismatch.orderMatches).toBe(false);
   });
 
+  it("round-trips signing-order attestations and rejects tampered order payloads", async () => {
+    const envelope = await MajikSignature.v3.createEnvelope("serializable ordered contract", issuer, {
+      signers: { mode: "allowlist", allowedSigners: [expectedIssuer, expectedSignerDescriptor] },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const completed = await MajikSignature.v3.coSign("serializable ordered contract", envelope, signer, { timestamp: STAMP });
+    const order = await MajikSignatureOrderV3.create(
+      completed,
+      [issuer.fingerprint, signer.fingerprint],
+      issuer,
+      { createdAt: STAMP, id: "order-roundtrip" },
+    );
+    const roundTrip = MajikSignatureOrderV3.fromCBOR(order.toCBOR());
+    expect(roundTrip.toJSON()).toEqual(order.toJSON());
+    expect((await roundTrip.verify(completed, expectedIssuer, { now: new Date(STAMP) })).valid).toBe(true);
+
+    const tampered = {
+      ...order.toJSON(),
+      orderedSignerIds: [signer.fingerprint, issuer.fingerprint],
+    };
+    const malformed = MajikSignatureOrderV3.fromJSON(tampered);
+    const checked = await malformed.verify(completed, expectedIssuer, { now: new Date(STAMP) });
+    expect(checked.valid).toBe(false);
+    expect(checked.cryptographicallyValid).toBe(false);
+  });
+
   it("binds an external V3 anchor request to the authenticated envelope seal", async () => {
     const envelope = await MajikSignature.v3.createEnvelope("anchored agreement", issuer, {
       signers: { mode: "open" },
@@ -192,5 +219,55 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(result.requestMatched).toBe(true);
     expect(result.externallyVerified).toBe(true);
     expect(result.finalized).toBe(true);
+  it("rejects mismatched or insufficiently confirmed external anchor evidence", async () => {
+    const envelope = await MajikSignature.v3.createEnvelope("anchor failure cases", issuer, {
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const request = createChainAnchorRequestV3(sealed, "test-chain", "test-network", {
+      anchorId: "anchor-failure",
+      createdAt: STAMP,
+    });
+    const provider = {
+      verifyEvidence: async () => ({
+        valid: true,
+        status: "confirmed" as const,
+        confirmations: 2,
+        finalized: false,
+        sourceId: "test-provider",
+      }),
+    };
+    const evidence: ChainAnchorEvidenceV3 = {
+      version: 3,
+      anchorId: request.anchorId,
+      chain: request.chain,
+      network: request.network,
+      sealHash: request.sealHash,
+      requestHash: request.requestHash,
+      transactionId: "tx-confirmed",
+      status: "confirmed",
+      confirmations: 2,
+      observedAt: STAMP,
+    };
+    const insufficient = await verifyChainAnchorV3(sealed, request, evidence, provider, {
+      minimumConfirmations: 10,
+      requireFinalized: true,
+    });
+    expect(insufficient.valid).toBe(false);
+    expect(insufficient.externallyVerified).toBe(true);
+    expect(insufficient.finalized).toBe(false);
+
+    const tamperedEvidence = {
+      ...evidence,
+      sealHash: MajikHash.digest("different seal").toJSON(),
+    };
+    const mismatch = await verifyChainAnchorV3(sealed, request, tamperedEvidence, provider);
+    expect(mismatch.valid).toBe(false);
+    expect(mismatch.requestMatched).toBe(false);
+    expect(mismatch.externallyVerified).toBe(false);
+  });
+
   });
 });
