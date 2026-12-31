@@ -209,26 +209,67 @@ export async function verifyChainAnchorV3(
           : "External chain reports the anchor transaction failed",
     };
   }
-  const providerResult = await provider.verifyEvidence(request, evidence);
-  const enoughConfirmations = providerResult.confirmations >= minimumConfirmations;
-  const finalitySatisfied = !requireFinalized || providerResult.finalized;
-  const providerStatusMatches = providerResult.status === evidence.status &&
-    providerResult.confirmations >= (evidence.confirmations ?? 0);
-  const valid = providerResult.valid && providerStatusMatches &&
+  if (!provider || typeof provider !== "object" || typeof provider.verifyEvidence !== "function") {
+    throw new TypeError("provider must implement verifyEvidence()");
+  }
+  const providerResult: unknown = await provider.verifyEvidence(request, evidence);
+  if (
+    !providerResult ||
+    typeof providerResult !== "object" ||
+    Array.isArray(providerResult) ||
+    typeof (providerResult as ChainAnchorProviderResultV3).valid !== "boolean" ||
+    !["submitted", "confirmed", "finalized", "failed"].includes(
+      (providerResult as ChainAnchorProviderResultV3).status,
+    ) ||
+    !Number.isSafeInteger((providerResult as ChainAnchorProviderResultV3).confirmations) ||
+    (providerResult as ChainAnchorProviderResultV3).confirmations < 0 ||
+    typeof (providerResult as ChainAnchorProviderResultV3).finalized !== "boolean" ||
+    typeof (providerResult as ChainAnchorProviderResultV3).sourceId !== "string" ||
+    (providerResult as ChainAnchorProviderResultV3).sourceId.trim().length === 0 ||
+    (providerResult as ChainAnchorProviderResultV3).sourceId.length > 256 ||
+    ((providerResult as ChainAnchorProviderResultV3).reason !== undefined &&
+      (typeof (providerResult as ChainAnchorProviderResultV3).reason !== "string" ||
+        (providerResult as ChainAnchorProviderResultV3).reason.length > 4096)) ||
+    ((providerResult as ChainAnchorProviderResultV3).valid &&
+      (providerResult as ChainAnchorProviderResultV3).status === "failed") ||
+    ((providerResult as ChainAnchorProviderResultV3).finalized &&
+      (providerResult as ChainAnchorProviderResultV3).status !== "finalized") ||
+    ((providerResult as ChainAnchorProviderResultV3).status === "finalized" &&
+      !(providerResult as ChainAnchorProviderResultV3).finalized)
+  ) {
+    return {
+      valid: false,
+      sealMatched,
+      requestMatched,
+      externallyVerified: false,
+      status: "failed",
+      confirmations: 0,
+      finalized: false,
+      request,
+      evidence,
+      reason: "Chain anchor provider returned an invalid verification result",
+    };
+  }
+  const verified = providerResult as ChainAnchorProviderResultV3;
+  const enoughConfirmations = verified.confirmations >= minimumConfirmations;
+  const finalitySatisfied = !requireFinalized || verified.finalized;
+  const providerStatusMatches = verified.status === evidence.status &&
+    verified.confirmations >= (evidence.confirmations ?? 0);
+  const valid = verified.valid && providerStatusMatches &&
     enoughConfirmations && finalitySatisfied;
   return {
     valid,
     sealMatched,
     requestMatched,
-    externallyVerified: providerResult.valid,
-    status: providerResult.status,
-    confirmations: providerResult.confirmations,
-    finalized: providerResult.finalized,
-    sourceId: providerResult.sourceId,
+    externallyVerified: verified.valid,
+    status: verified.status,
+    confirmations: verified.confirmations,
+    finalized: verified.finalized,
+    sourceId: verified.sourceId,
     request,
     evidence,
     ...(!valid ? {
-      reason: providerResult.reason ??
+      reason: verified.reason ??
         (!providerStatusMatches ? "Chain verifier result does not match supplied anchor evidence" :
           !enoughConfirmations ? "V3 anchor has insufficient confirmations" :
             "V3 anchor is not finalized under the requested policy"),

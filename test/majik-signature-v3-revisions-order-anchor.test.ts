@@ -3,9 +3,10 @@ import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
-import { buildRevisionChainHashV3, verifyRevisionChainV3, type RevisionChainEntryV3 } from "../src/protocol/v3/revisions.js";
-import { MajikSignatureOrderV3 } from "../src/protocol/v3/order.js";
+import { buildRevisionChainHashV3, buildRevisionChainPayloadV3, verifyRevisionChainV3, type RevisionChainEntryV3 } from "../src/protocol/v3/revisions.js";
+import { buildSigningOrderPayloadV3, MajikSignatureOrderV3 } from "../src/protocol/v3/order.js";
 import {
+  buildChainAnchorPayloadV3,
   createChainAnchorRequestV3,
   verifyChainAnchorV3,
   type ChainAnchorEvidenceV3,
@@ -20,7 +21,66 @@ function expectedSigner(key: MajikKey): ExpectedSignerV3 {
   return MajikSignatureRecordV3.expectedSignerFromKey(key, ALGORITHMS);
 }
 
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 describe("Majik Signature V3 revisions, signing order, and external anchors", () => {
+
+  it("matches independently computed deterministic V3 protocol vectors", () => {
+    const revisionInput = {
+      version: 3 as const,
+      fileId: "vector-file",
+      revision: 1,
+      contentHash: MajikHash.digest("sample-content", HASH_ALGORITHM_ID.SHA_256).toJSON(),
+      signerId: "signer-1",
+      signedAt: "2026-01-01T00:00:00.000Z",
+    };
+    const revisionPayload = buildRevisionChainPayloadV3(revisionInput);
+    expect(toHex(revisionPayload)).toBe(
+      "6d616a696b61682d7265766973696f6e2d636861696e2d76333aa66666696c6549646b766563746f722d66696c656776657273696f6e03687265766973696f6e01687369676e656441747818323032362d30312d30315430303a30303a30302e3030305a687369676e65724964687369676e65722d316b636f6e74656e7448617368a263616c676c686173683a7368612d3235366468617368582034a274f3b5b71d0b5d218b85da6d33bd622e75de61342941885bbd8eabcc8fb5",
+    );
+    expect(buildRevisionChainHashV3(revisionInput).toJSON()).toEqual({
+      alg: "hash:sha3-512",
+      hash: "b7cf727fd2478d6a55706765fee39995b7b7d98f42be099544058f022f736a8f57d35288e77c39e3ca679dabdf4550f0774fd0439be26d0633343789fd4da520",
+    });
+
+    const policyHash = MajikHash.fromBytes(
+      Uint8Array.from({ length: 64 }, (_, index) => index),
+      HASH_ALGORITHM_ID.SHA3_512,
+    ).toJSON();
+    const orderPayload = buildSigningOrderPayloadV3({
+      version: 3,
+      id: "order-1",
+      envelopePolicyHash: policyHash,
+      orderedSignerIds: ["issuer-1", "signer-2"],
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(toHex(orderPayload)).toBe(
+      "6d616a696b61682d7369676e696e672d6f726465722d76333aa5626964676f726465722d316776657273696f6e03696372656174656441747818323032362d30312d30315430303a30303a30302e3030305a706f7264657265645369676e657249647382686973737565722d31687369676e65722d3272656e76656c6f7065506f6c69637948617368a263616c676d686173683a736861332d35313264686173685840000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    );
+    expect(MajikHash.digest(orderPayload, HASH_ALGORITHM_ID.SHA3_512).toJSON()).toEqual({
+      alg: "hash:sha3-512",
+      hash: "ca00869935db736962e72aa294bf7a5ca3b94b528052ee44594c3f89d959a003bf502480a6db1157b8e66a3e655faf8190b9fd8ae4d0363e07aa5bf8ff4245c7",
+    });
+
+    const sealHash = MajikHash.digest("seal-snapshot", HASH_ALGORITHM_ID.SHA3_256).toJSON();
+    const anchorPayload = buildChainAnchorPayloadV3({
+      version: 3,
+      anchorId: "anchor-1",
+      chain: "test-chain",
+      network: "testnet",
+      sealHash,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(toHex(anchorPayload)).toBe(
+      "6d616a696b61682d636861696e2d616e63686f722d76333aa665636861696e6a746573742d636861696e676e6574776f726b67746573746e65746776657273696f6e0368616e63686f72496468616e63686f722d31687365616c48617368a263616c676d686173683a736861332d323536646861736858207b77b9620f9f7d34a9c6e095a38422aca2c9337a60ad6edfee479e8d68e47638696372656174656441747818323032362d30312d30315430303a30303a30302e3030305a",
+    );
+    expect(MajikHash.digest(anchorPayload, HASH_ALGORITHM_ID.SHA3_512).toJSON()).toEqual({
+      alg: "hash:sha3-512",
+      hash: "fb1c4077ccbc61922bba34fd06c49577d6fa18b7b7e81fdc62165317f73266cbba4ee925a71f18207cee830df6ae9e4039bf5fa590e1b5209effa4eb18e4b371",
+    });
+  });
   let issuer: MajikKey;
   let signer: MajikKey;
   let expectedIssuer: ExpectedSignerV3;
@@ -269,5 +329,50 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(mismatch.valid).toBe(false);
     expect(mismatch.requestMatched).toBe(false);
     expect(mismatch.externallyVerified).toBe(false);
+  });
+
+  it("fails closed when an external anchor provider returns malformed verification data", async () => {
+    const envelope = await MajikSignature.v3.createEnvelope("invalid provider response", issuer, {
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const request = createChainAnchorRequestV3(sealed, "test-chain", "test-network", {
+      anchorId: "anchor-invalid-provider",
+      createdAt: STAMP,
+    });
+    const evidence: ChainAnchorEvidenceV3 = {
+      version: 3,
+      anchorId: request.anchorId,
+      chain: request.chain,
+      network: request.network,
+      sealHash: request.sealHash,
+      requestHash: request.requestHash,
+      transactionId: "tx-invalid-provider",
+      status: "confirmed",
+      confirmations: 2,
+      observedAt: STAMP,
+    };
+    const invalidProvider = {
+      verifyEvidence: async () => ({
+        valid: true,
+        status: "confirmed",
+        confirmations: Number.NaN,
+        finalized: false,
+        sourceId: "test-provider",
+      }),
+    };
+
+    const result = await verifyChainAnchorV3(
+      sealed,
+      request,
+      evidence,
+      invalidProvider as never,
+    );
+    expect(result.valid).toBe(false);
+    expect(result.externallyVerified).toBe(false);
+    expect(result.status).toBe("failed");
+    expect(result.reason).toMatch(/invalid verification result/i);
   });
 });
