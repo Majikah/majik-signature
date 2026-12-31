@@ -85,8 +85,6 @@ export interface TrustEvaluationContext {
   signedAt?: string;
   /** Caller-selected verification time; useful to provider implementations for freshness checks. */
   verificationTime?: string;
-  /** Set internally only after a signature-scope V3 TSA token is cryptographically verified and its authority is trusted. */
-  trustedTime?: string;
 }
 
 export type TrustEvaluationStatus = "trusted" | "untrusted" | "unknown";
