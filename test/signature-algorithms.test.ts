@@ -95,7 +95,7 @@ describe("Majik Signature algorithm registry", () => {
     const registeredCompositeIds = registryIds.filter((keyId) => compositeIds.has(keyId));
 
     const readFirstColumn = (document: URL, header: string): string[] => {
-      const lines = readFileSync(document, "utf8").split(/\\r?\\n/);
+      const lines = readFileSync(document, "utf8").split(/\r?\n/);
       const headerIndex = lines.findIndex((line) => line.trim() === header);
       if (headerIndex < 0) {
         throw new Error(`Algorithm table header not found: ${header}`);
