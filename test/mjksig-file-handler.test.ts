@@ -431,7 +431,7 @@ describe("duplicate Majik embedded signature blocks", () => {
   }
 
   function duplicatePngMajikChunk(bytes: Uint8Array): Uint8Array {
-    const keyword = textEncoder.encode("MajikSignature");
+    const keyword = textEncoder.encode("majik-signature");
     let offset = 8;
     while (offset + 12 <= bytes.length) {
       const length =
