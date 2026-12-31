@@ -177,6 +177,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     } else {
       const policy = options.policy ?? {
@@ -190,6 +191,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     }
     const signature = envelope.signatures.find((entry) => entry.signerId === key.fingerprint);
@@ -232,6 +234,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     } else {
       const policy = options.policy ?? {
@@ -247,6 +250,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     }
     const signature = envelope.signatures.find((entry) => entry.signerId === key.fingerprint);
@@ -306,7 +310,13 @@ export class MajikSignatureEmbedV3 {
   static async sealFile(
     file: FileLike,
     sealer: MajikKey,
-    options: { mimeType?: string; forceFallback?: boolean; timestamp?: string; hashAlgorithm?: import("../../core/hash/index.js").HashAlgorithmId } = {},
+    options: {
+      mimeType?: string;
+      forceFallback?: boolean;
+      timestamp?: string;
+      hashAlgorithm?: import("../../core/hash/index.js").HashAlgorithmId;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
   ): Promise<{ blob: Blob; envelope: MajikSignatureEnvelopeV3; handler: string; mimeType: string }> {
     const prepared = await prepare(file, options);
     const envelope = await embeddedEnvelope(prepared.handler, prepared.bytes);
