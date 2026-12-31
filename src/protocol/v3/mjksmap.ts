@@ -256,8 +256,7 @@ export class MajikSignatureMapV3 {
       entries: normalized.map(entryToCBOR),
     });
     const rootHash = MajikHash.digest(payload, ROOT_HASH_ALGORITHM);
-    const rootEnvelope = await MajikSignatureV3.prototype.createEnvelope.call(
-      MajikSignatureV3.prototype,
+    const rootEnvelope = await new MajikSignatureV3().createEnvelope(
       payload,
       issuer,
       {
@@ -352,7 +351,7 @@ export class MajikSignatureMapV3 {
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureMapV3 {
     const decoded = decodeDeterministicCBOR(input);
     if (!isRecord(decoded) || decoded.version !== 3 || typeof decoded.createdAt !== "string" ||
-        !Array.isArray(decoded.entries) || !(decoded.rootHash instanceof Uint8Array) ||
+        !Array.isArray(decoded.entries) || !isRecord(decoded.rootHash) ||
         !isRecord(decoded.rootEnvelope)) {
       throw new MajikSignatureSerializationError("Invalid MJKSMAP V3 deterministic-CBOR payload");
     }
