@@ -96,7 +96,9 @@ describe("time-aware signer trust evaluation", () => {
       "signer",
       context,
     );
-    expect(retiredAfterSigning.status).toBe("trusted");
+    expect(retiredAfterSigning.status).toBe("unknown");
+    expect(retiredAfterSigning.timeEvidenceRequired).toBe(true);
+    expect(retiredAfterSigning.reasonCodes).toContain("signing-time-not-attested");
     expect(retiredAfterSigning.keyStatuses[0]?.status).toBe("retired");
     expect(retiredAfterSigning.keyStatuses[0]?.validAtSigning).toBe("valid");
 
@@ -131,7 +133,9 @@ describe("time-aware signer trust evaluation", () => {
       "signer",
       context,
     );
-    expect(revokedAfterSigning.status).toBe("trusted");
+    expect(revokedAfterSigning.status).toBe("unknown");
+    expect(revokedAfterSigning.timeEvidenceRequired).toBe(true);
+    expect(revokedAfterSigning.reasonCodes).toContain("signing-time-not-attested");
     expect(revokedAfterSigning.keyStatuses[0]?.status).toBe("revoked");
     expect(revokedAfterSigning.keyStatuses[0]?.validAtSigning).toBe("valid");
 
