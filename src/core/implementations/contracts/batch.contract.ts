@@ -11,12 +11,13 @@ export interface MajikSignatureBatchImplementationContract<
   TVerifyInput,
   TVerifyResult,
   TVerifyWithKeyInput,
+  TSummaryInput,
   TSummary,
 > {
   sign(input: TSignInput): Promise<TSignResult>;
   verify(input: TVerifyInput): Promise<TVerifyResult>;
   verifyWithKey(input: TVerifyWithKeyInput): Promise<TVerifyResult>;
-  summarize(results: readonly unknown[]): TSummary;
+  summarize(results: TSummaryInput): TSummary;
 }
 
 /** Streaming batch capability, available only on implementations supporting it. */
