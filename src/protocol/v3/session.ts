@@ -23,6 +23,7 @@ import type {
 import type {
   MajikSessionSigningContextV3,
   SessionFileVerificationResultV3,
+  VerifyEnvelopeOptionsV3,
 } from "./types.js";
 
 
