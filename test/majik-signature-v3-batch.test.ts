@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import { MajikSignatureBatchV3 } from "../src/protocol/v3/batch.js";
+import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
 import type { ExpectedSignerV3 } from "../src/protocol/v3/types.js";
 import { getTestKey } from "./helpers/crypto.js";
@@ -79,5 +80,83 @@ describe("Majik Signature V3 batch", () => {
     expect(result.failedCount).toBe(2);
     expect(result.files[0]?.valid).toBe(false);
     expect(result.files[1]?.status).toBe("not_found");
+  });
+
+  it("routes root buffered and streaming batch methods through V3", async () => {
+    const first = new Blob(["root facade buffered one"], { type: "text/plain" });
+    const second = new Blob(["root facade buffered two"], { type: "text/plain" });
+    const buffered = await MajikSignature.signBatchDetached([
+      { path: "root/one.txt", file: first },
+      { path: "root/two.txt", file: second },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    });
+    expect(buffered.manifest.version).toBe(3);
+    const bufferedVerification = await MajikSignature.verifyFilesFromMjksMap(
+      buffered.manifest,
+      [
+        { path: "root/one.txt", file: first },
+        { path: "root/two.txt", file: second },
+      ],
+      { expectedSigners: [expected], requireTrustedSigners: true, now: new Date(STAMP) },
+    );
+    expect(bufferedVerification.valid).toBe(true);
+    expect(MajikSignature.summarizeBatchVerification(bufferedVerification.files).allValid).toBe(true);
+
+    const streamBytes = new TextEncoder().encode("root facade streamed content");
+    const source = async function* () {
+      yield streamBytes.subarray(0, 8);
+      yield streamBytes.subarray(8);
+    };
+    const streamed = await MajikSignature.signBatchDetachedStream([
+      { path: "root/stream.txt", source: source(), totalBytes: streamBytes.byteLength, mimeType: "text/plain" },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    });
+    expect(streamed.manifest.version).toBe(3);
+    expect(streamed.files[0]?.mjksig).toBeInstanceOf(Blob);
+
+    const verifySource = async function* () {
+      yield streamBytes.subarray(0, 5);
+      yield streamBytes.subarray(5);
+    };
+    const streamedVerification = await MajikSignature.verifyFilesFromMjksMapStream(
+      streamed.manifest,
+      [{ path: "root/stream.txt", source: verifySource(), totalBytes: streamBytes.byteLength }],
+      { expectedSigners: [expected], requireTrustedSigners: true, now: new Date(STAMP) },
+    );
+    expect(streamedVerification.valid).toBe(true);
+    expect(streamedVerification.verifiedCount).toBe(1);
+
+    const keyPinned = await MajikSignature.verifyFilesFromMjksMapWithKey(
+      buffered.manifest,
+      [
+        { path: "root/one.txt", file: first },
+        { path: "root/two.txt", file: second },
+      ],
+      signer,
+      { now: new Date(STAMP) },
+    );
+    expect(keyPinned.valid).toBe(true);
+  });
+
+  it("rejects truncated V3 batch streams and duplicate normalized paths", async () => {
+    const bytes = new TextEncoder().encode("declared longer than source");
+    const truncated = async function* () {
+      yield bytes.subarray(0, 4);
+    };
+    await expect(MajikSignature.signBatchDetachedStream([
+      { path: "stream/truncated.txt", source: truncated(), totalBytes: bytes.byteLength },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    })).rejects.toThrow(/length|totalBytes/i);
+
+    await expect(MajikSignature.signBatchDetached([
+      { path: "same\\path.txt", file: new Blob(["a"]) },
+      { path: "same/path.txt", file: new Blob(["b"]) },
+    ], signer)).rejects.toThrow(/duplicate normalized path/i);
   });
 });
