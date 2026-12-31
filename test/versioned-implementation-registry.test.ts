@@ -41,6 +41,8 @@ describe("versioned implementation registry", () => {
     expect(embed.verifyDetached).toBeTypeOf("function");
     expect("Batch" in MajikSignatureProtocolImplementationV1.capabilities).toBe(false);
     expect("Session" in MajikSignatureProtocolImplementationV1.capabilities).toBe(false);
+    expect("Batch" in MajikSignatureProtocolImplementationV1).toBe(false);
+    expect("Session" in MajikSignatureProtocolImplementationV1).toBe(false);
   });
 
   it("exposes normalized V2 Embed, Batch, streaming, Session and SigningOrder capabilities", () => {
@@ -58,6 +60,9 @@ describe("versioned implementation registry", () => {
     expect(capabilities.Session.signFile).toBeTypeOf("function");
     expect(capabilities.Session.verifyFile).toBeTypeOf("function");
     expect(capabilities.SigningOrder.verify).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV2.Batch).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV2.Session).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV2.Batch).not.toBe(capabilities.Batch);
   });
 
   it("exposes normalized V3 workflows and V3-only revision/anchor capabilities", () => {
@@ -79,5 +84,8 @@ describe("versioned implementation registry", () => {
     expect(capabilities.RevisionChain.verify).toBeTypeOf("function");
     expect(capabilities.ChainAnchor.createRequest).toBeTypeOf("function");
     expect(capabilities.ChainAnchor.verify).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV3.Batch).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV3.Session).toBeTypeOf("function");
+    expect(MajikSignatureProtocolImplementationV3.Batch).not.toBe(capabilities.Batch);
   });
 });
