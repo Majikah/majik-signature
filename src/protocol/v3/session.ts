@@ -14,23 +14,16 @@ import {
 import {
   buildSignRoomContextHashV3,
 } from "../../core/payload-v3.js";
-import { MajikSignatureEmbedV3 } from "./embed.js";
+import { MajikSignatureEmbedV3, type EnvelopeInputV3, type VerifyFileV3Options, type SignFileV3Options, type SignFileV3Result, type SignFileDetachedV3Result } from "./embed.js";
+import { MajikSignatureEnvelopeV3 } from "./envelope.js";
 import type {
   FileLike,
 } from "../v1/types.js";
 import type {
   MajikSessionSigningContextV3,
   SessionFileVerificationResultV3,
-  VerifyEnvelopeOptionsV3,
 } from "./types.js";
-import type {
-  SignFileV3Options,
-  SignFileV3Result,
-  SignFileDetachedV3Result,
-  EnvelopeInputV3,
-  FileVerificationV3,
-  VerifyFileV3Options,
-} from "./embed.js";
+
 
 export interface SignRoomSignFileV3Options extends Omit<SignFileV3Options, "sessionContextHash"> {
   context: MajikSessionSigningContextV3;
@@ -51,12 +44,14 @@ export interface SignRoomVerifyFileV3Options extends Omit<VerifyFileV3Options, "
 function validateContexts(
   signatures: readonly import("./types.js").MajikSignatureV3JSON[],
   expectedContexts: Readonly<Record<string, MajikSessionSigningContextV3>>,
-  algorithm: HashAlgorithmId,
 ): { valid: boolean; sessionId?: string; policyHash?: ReturnType<MajikHash["toJSON"]>; reason?: string } {
   if (signatures.length === 0) return { valid: false, reason: "V3 SignRoom envelope has no participants" };
   const ids = new Set(signatures.map((signature) => signature.signerId));
   if (ids.size !== signatures.length) {
     return { valid: false, reason: "V3 SignRoom envelope contains duplicate participant identities" };
+  }
+  if (Object.keys(expectedContexts).length !== signatures.length) {
+    return { valid: false, reason: "The authoritative V3 SignRoom context set must match the envelope participant set exactly" };
   }
   const contexts = signatures.map((signature) => expectedContexts[signature.signerId]);
   if (contexts.some((context) => context === undefined)) {
@@ -141,11 +136,11 @@ export class MajikSignatureSessionV3 {
     file: FileLike,
     options: SignRoomVerifyFileV3Options,
   ): Promise<SessionFileVerificationResultV3> {
-    const result = await MajikSignatureEmbedV3.verifyFile(file, options);
+    const { expectedSessionContexts, ...verifyOptions } = options;
+    const result = await MajikSignatureEmbedV3.verifyFile(file, verifyOptions);
     const context = validateContexts(
       result.envelope.signatures.map((signature) => signature.toJSON()),
       options.expectedSessionContexts,
-      HASH_ALGORITHM_ID.SHA_256,
     );
     return {
       valid: context.valid && result.valid,
@@ -162,18 +157,17 @@ export class MajikSignatureSessionV3 {
     envelope: EnvelopeInputV3,
     options: SignRoomVerifyFileV3Options,
   ): Promise<SessionFileVerificationResultV3> {
-    const parsed = envelope instanceof Object && "version" in envelope && "signatures" in envelope
-      ? await import("./envelope.js").then(({ MajikSignatureEnvelopeV3 }) => MajikSignatureEnvelopeV3.fromJSON(envelope))
-      : envelope;
-    const signatures = parsed instanceof Object && "signatures" in parsed
-      ? (parsed as import("./envelope.js").MajikSignatureEnvelopeV3).signatures
-      : (await import("./envelope.js")).MajikSignatureEnvelopeV3.fromJSON(parsed).signatures;
+    const parsed = envelope instanceof MajikSignatureEnvelopeV3
+      ? envelope
+      : envelope instanceof Blob || envelope instanceof Uint8Array || envelope instanceof ArrayBuffer
+        ? await MajikSignatureEnvelopeV3.fromMJKSIG(envelope)
+        : MajikSignatureEnvelopeV3.fromJSON(envelope);
+    const { expectedSessionContexts, ...verifyOptions } = options;
     const context = validateContexts(
-      signatures.map((signature) => signature.toJSON()),
-      options.expectedSessionContexts,
-      HASH_ALGORITHM_ID.SHA_256,
+      parsed.signatures.map((signature) => signature.toJSON()),
+      expectedSessionContexts,
     );
-    const result = await MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
+    const result = await MajikSignatureEmbedV3.verifyFileDetached(file, parsed, verifyOptions);
     return {
       valid: context.valid && result.valid,
       contextValid: context.valid,
