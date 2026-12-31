@@ -46,6 +46,7 @@ export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   timestamp?: string;
   contentType?: string;
   validUntil?: string;
+  algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
 }
 
 export class MajikSignatureV3 {
@@ -158,6 +159,7 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return policy.withSignature(signature);
   }
@@ -173,6 +175,7 @@ export class MajikSignatureV3 {
       timestamp?: string;
       contentType?: string;
       validUntil?: string;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
     } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
@@ -192,6 +195,7 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return envelope.withSignature(record);
   }
@@ -234,7 +238,11 @@ export class MajikSignatureV3 {
   sealEnvelope(
     envelope: MajikSignatureEnvelopeV3,
     sealer: MajikKey,
-    options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId } = {},
+    options: {
+      timestamp?: string;
+      hashAlgorithm?: HashAlgorithmId;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     return envelope.withSeal(sealer, options);
   }
