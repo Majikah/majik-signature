@@ -19,7 +19,10 @@ export type {
   MajikSignatureBatchImplementationContract,
   MajikSignatureStreamingBatchContract,
 } from "./batch.contract.js";
-export type { MajikSignatureSessionImplementationContract } from "./session.contract.js";
+export type {
+  MajikSignatureSessionImplementationContract,
+  MajikSignatureSessionEmbeddedFileContract,
+} from "./session.contract.js";
 export type { MajikSignatureSigningOrderContract } from "./signing-order.contract.js";
 export type { MajikSignatureRevisionChainContract } from "./revision-chain.contract.js";
 export type { MajikSignatureChainAnchorContract } from "./chain-anchor.contract.js";
