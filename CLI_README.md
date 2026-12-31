@@ -204,30 +204,9 @@ V2 policy schema v0/v1 envelopes remain verifiable; the V3 policy has its own
 versioned canonical commitment.
 
 
-The current SDK registers 18 usable signature algorithms. You may combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the V2 record limit of 32 entries. A Majik Key must contain every selected private key; new keys include Ed25519 and ML-DSA-87 by default, while additional algorithms must be included when the key is created/restored or added later through Majik Key.
+The current SDK registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The full algorithm IDs, standards lineage, maturity status, and selection guidance are maintained in the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The [RFC 10073 composite guide](./ietf/composite-ml-dsa-65-ed25519.md) describes the three composite IDs.
 
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-
-Falcon is experimental and uses the padded Round 3 implementation; it is not FN-DSA / FIPS 206. Reserved or unsupported IDs (including FN-DSA and LMS) cannot be selected. ML-KEM is for key encapsulation, not signing. The CLI does not create a missing keypair or substitute another algorithm.
+You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the protocol record limit of 32 entries. Each selected algorithm must have a matching private key in the supplied Majik Key. New keys include Ed25519 and ML-DSA-87 by default; additional algorithms must be included when the key is created/restored or added later through Majik Key. The CLI does not create a missing keypair or substitute another algorithm. Falcon-512 and Falcon-1024 remain experimental padded Round 3 implementations, not FN-DSA / FIPS 206. Reserved or unsupported IDs (including FN-DSA and LMS) cannot be selected; ML-KEM is for key encapsulation, not signing.
 
 Examples:
 
