@@ -687,7 +687,7 @@ A typical batch verification process is:
 The higher-level library API:
 
 ```ts
-MajikSignature.verifyFilesFromMjksMap(...)
+MajikSignature.verifyFilesFromMjksMapV2(...) or MajikSignature.v2.verifyFilesFromMjksMap(...)
 ```
 
 implements this workflow and returns a `FileVerifyResult[]` instead of requiring the caller to manually iterate over every entry.
