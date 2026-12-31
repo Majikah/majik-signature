@@ -17,10 +17,10 @@
 | MJKSIG outer container | Existing container framing | CBOR container version 2 carries inner logical schema 3 |
 | MJKSMAP / batch | V2 | No V3 manifest schema; explicitly selected through V2 |
 | SignRoom sessions | V2 | No V3 session/context schema; explicitly selected through V2 |
-| TSA | V2 | No V3 timestamp-token schema; explicitly selected through V2 |
+| TSA tokens | V1 / V2 / V3 | Each token is parsed only by its declared version. V3 uses deterministic CBOR, a request-bound nonce/ID, a TSA policy commitment, and V3 signer/seal trust integration; V1/V2 payloads remain unchanged. |
 | Archive revisions/order/anchors | V2 | No V3 revision or anchor schema; explicitly selected through V2 |
 | CLI single-file sign/verify/seal | V3 default | `--v2` and `--v1` select historical protocols |
-| CLI folder/MJKSMAP/TSA/order workflows | V2 | Select `--v2`; unsupported V3 combinations fail closed |
+| CLI folder/MJKSMAP/SignRoom/archive-order workflows | V2 | Select `--v2`; unsupported V3 combinations fail closed. V3 TSA request/attach is available for single-file envelopes. |
 
 ## 3.0.0 implementation coverage
 
@@ -30,9 +30,11 @@
 | Authenticated seals and co-signer policy commitments | Every participant signs one issuer policy hash; required-signer and quorum evaluation; participant-authenticated seal | Policy mutation, signer substitution, seal mutation, and trusted-sealer tests |
 | Version-aware parsing and backward compatibility | Root parsers and verification dispatch support V1/V2/V3; V1/V2 implementations remain explicit | Historical fixtures and no-downgrade tests |
 | V3 single-file SDK | Root embedded/detached signing, verification, and authenticated sealing | Embedded and detached root-facade tests across supported format handlers |
-| V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer and sealer descriptors, independently enforced signer/sealer trust, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal, trust and tamper tests |
+| V3 native timestamp tokens | Request-generated nonce/ID; content/signature digest scopes; TSA policy commitment; V3 signature; freshness, expected-request binding, explicit TSA trust, and envelope trusted-time integration | Issue/attach/verify, request replay/tamper, freshness, JSON/CBOR round trips, TSA trust, and historical retired-key tests |
+| Algorithm lifecycle policy | Caller-owned status lookup separates active, verify-only, disabled, and unknown; no provider preserves local registry behavior | New signing rejected for verify-only/disabled/unknown; verify-only historical checks allowed; disabled/unknown fail closed; envelope and timestamp operations exercise provider |
+| V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer/sealer/TSA descriptors, TSA request/attach, required trusted signature-scope timestamps, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal/TSA workflows, request binding, trust and tamper tests |
 | Documentation and package surface | V3 root API, migration guide, explicit V2 routes, versioned package exports | API docs, package smoke tests and consumer type checks |
-| V2-only workflow retention | MJKSMAP, batch, SignRoom, TSA, archive revisions/order and anchoring remain under V2 | V2 regression suites must explicitly select V2 |
+| V2-only workflow retention | MJKSMAP, batch, SignRoom, archive revisions/order and chain anchoring remain under V2; V1/V2 TSA token formats remain supported as legacy schemas | V2 regression suites must explicitly select V2 and preserve V1/V2 TSA canonical bytes |
 
 ## Compatibility invariants
 
@@ -52,7 +54,7 @@ Package version 3.0.0 is a release candidate target, not evidence of publication
 
 - [ ] CI passes on the exact release commit for supported Node.js versions.
 - [ ] Typecheck, security lint, full Vitest, build, and installed-package smoke checks pass on supported Node.js versions.
-- [ ] V3 root and CLI sign/verify/seal workflows pass with caller-trusted signer descriptors.
+- [ ] V3 root and CLI sign/verify/seal/TSA workflows pass with caller-trusted signer and TSA descriptors.
 - [ ] V1/V2 regression fixtures pass without changing their canonical payloads or seal meanings.
 - [ ] Installed-tarball exports and the `mjksig` executable are verified from the packed package.
 - [ ] Documentation, local links, IETF workspace pointers, and version metadata are consistent.
