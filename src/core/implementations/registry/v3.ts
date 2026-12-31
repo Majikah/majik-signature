@@ -246,6 +246,8 @@ export const MajikSignatureProtocolImplementationV3 = Object.freeze({
   Map: MajikSignatureMapV3,
   Embed: MajikSignatureEmbedV3,
   Handler: MajikSignatureV3,
+  Batch: MajikSignatureBatchV3,
+  Session: MajikSignatureSessionV3,
   factories,
   capabilities: Object.freeze({
     Embed: v3EmbedCapabilities,
@@ -270,5 +272,7 @@ export const MajikSignatureProtocolImplementationV3 = Object.freeze({
     readonly SigningOrder: typeof v3SigningOrderCapabilities;
     readonly RevisionChain: typeof v3RevisionChainCapabilities;
     readonly ChainAnchor: typeof v3ChainAnchorCapabilities;
-  }
+  },
+  typeof MajikSignatureBatchV3,
+  typeof MajikSignatureSessionV3
 >;
