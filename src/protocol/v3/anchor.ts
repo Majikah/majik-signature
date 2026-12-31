@@ -187,7 +187,13 @@ export async function verifyChainAnchorV3(
     request.anchorId === evidence.anchorId &&
     request.chain === evidence.chain &&
     request.network === evidence.network &&
+    requestHashEquals(request.sealHash, evidence.sealHash) &&
     requestHashEquals(request.requestHash, evidence.requestHash) &&
+    typeof evidence.transactionId === "string" &&
+    evidence.transactionId.length > 0 &&
+    evidence.transactionId.length <= 512 &&
+    Number.isSafeInteger(evidence.confirmations ?? 0) &&
+    (evidence.confirmations ?? 0) >= 0 &&
     computedRequestHash.equals(MajikHash.fromJSON(request.requestHash)) &&
     request.memo === "majik-seal-v3:" + request.requestHash.alg + ":" + request.requestHash.hash;
   if (!sealMatched || !requestMatched || evidence.status === "failed") {
@@ -206,7 +212,10 @@ export async function verifyChainAnchorV3(
   const providerResult = await provider.verifyEvidence(request, evidence);
   const enoughConfirmations = providerResult.confirmations >= minimumConfirmations;
   const finalitySatisfied = !requireFinalized || providerResult.finalized;
-  const valid = providerResult.valid && enoughConfirmations && finalitySatisfied;
+  const providerStatusMatches = providerResult.status === evidence.status &&
+    providerResult.confirmations >= (evidence.confirmations ?? 0);
+  const valid = providerResult.valid && providerStatusMatches &&
+    enoughConfirmations && finalitySatisfied;
   return {
     valid,
     sealMatched,
@@ -220,8 +229,9 @@ export async function verifyChainAnchorV3(
     evidence,
     ...(!valid ? {
       reason: providerResult.reason ??
-        (!enoughConfirmations ? "V3 anchor has insufficient confirmations" :
-          "V3 anchor is not finalized under the requested policy"),
+        (!providerStatusMatches ? "Chain verifier result does not match supplied anchor evidence" :
+          !enoughConfirmations ? "V3 anchor has insufficient confirmations" :
+            "V3 anchor is not finalized under the requested policy"),
     } : {}),
   };
 }
