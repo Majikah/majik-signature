@@ -478,7 +478,11 @@ export class MajikSignatureEnvelopeV3 {
 
   async withSeal(
     key: MajikKey,
-    options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId } = {},
+    options: {
+      timestamp?: string;
+      hashAlgorithm?: HashAlgorithmId;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     if (this.isSealed) throw new TypeError("V3 envelope is already sealed");
     const signer = this.#signatures.find((entry) => entry.signerId === key.fingerprint);
@@ -508,6 +512,7 @@ export class MajikSignatureEnvelopeV3 {
       policyHash: signer.policyHash,
       timestamp,
       contentType: SEAL_CONTENT_TYPE,
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     const seal: EnvelopeSealV3 = {
       version: 3,
@@ -523,7 +528,10 @@ export class MajikSignatureEnvelopeV3 {
     }, ENVELOPE_TOKEN);
   }
 
-  async verifySeal(expectedSealer?: ExpectedSignerV3): Promise<SealVerificationV3> {
+  async verifySeal(
+    expectedSealer?: ExpectedSignerV3,
+    options: import("./types.js").VerifyOptionsV3 = {},
+  ): Promise<SealVerificationV3> {
     if (!this.#seal) return {
       valid: false, cryptographicallyValid: false, trusted: false,
       reason: "V3 envelope is not sealed",
@@ -568,6 +576,7 @@ export class MajikSignatureEnvelopeV3 {
       payload,
       this.#seal.signature,
       expected,
+      options,
     );
     const trusted = expectedSealer !== undefined &&
       matchesSigner(this.#seal.signature, expectedSealer);
@@ -612,6 +621,7 @@ export class MajikSignatureEnvelopeV3 {
         ? await signature.verifyTSA({
             ...(options.expectedTsa ? { expectedTsa: options.expectedTsa } : {}),
             ...(options.trustProvider ? { trustProvider: options.trustProvider } : {}),
+            ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
             now: verificationDate,
             ...(options.maxTimestampAgeMs !== undefined ? { maxAgeMs: options.maxTimestampAgeMs } : {}),
             ...(options.maxTimestampFutureSkewMs !== undefined
@@ -644,13 +654,19 @@ export class MajikSignatureEnvelopeV3 {
             options.content,
             signature,
             signer,
-            { now: verificationDate },
+            {
+              now: verificationDate,
+              ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+            },
           )
         : await MajikSignatureRecordV3.verifyHash(
             signature.contentHash,
             signature,
             signer,
-            { now: verificationDate },
+            {
+              now: verificationDate,
+              ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+            },
           );
       const trustedIdentity = trustEvaluation.status === "trusted";
       results.push({
@@ -706,7 +722,10 @@ export class MajikSignatureEnvelopeV3 {
               keys: sealerResolution.keys.map(({ id, publicKey }) => ({ id, publicKey })),
             }
           : undefined);
-      const verifiedSeal = await this.verifySeal(expectedSealer);
+      const verifiedSeal = await this.verifySeal(expectedSealer, {
+        now: verificationDate,
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+      });
       sealIntegrity = { ...verifiedSeal, trustEvaluation: sealerTrustEvaluation };
     } else if (options.requireTrustedSealer) {
       sealIntegrity = {
