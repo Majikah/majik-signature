@@ -76,3 +76,9 @@ No release should be tagged or published solely because the source branch is ver
 | Revision chain | Per-revision V3 versionChainHash commits file ID, sequential revision, content digest, signer/time, and predecessor hash | V1/V2 revision payloads unchanged |
 | Signing order | Separate V3 signature attestation commits envelope policy hash and ordered signer fingerprints | Array order alone is not treated as signed policy |
 | External chain anchor | Chain-neutral request commits exact V3 seal snapshot hash; caller verifies transaction inclusion/finality | No implicit chain RPC or transaction submission |
+
+## V3 revision, order, and anchor additions
+
+| V3 revision chains | Domain-separated V3 revision descriptors and predecessor links committed by each revision's signed `versionChainHash` | Chain sequence, predecessor tamper, signer/content/time binding tests |
+| V3 signing order | Separate V3-signed order attestation bound to envelope policy hash and exact signer fingerprint sequence | Exact order match/mismatch and serialization tests |
+| V3 external seal anchor | Chain-neutral request commits exact V3 seal snapshot hash; explicit chain provider verifies transaction inclusion, confirmations, and finality | Seal/request mismatch, confirmation-depth, and provider-verification tests |
