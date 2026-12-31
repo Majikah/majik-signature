@@ -43,6 +43,7 @@ import { MajikSignatureV3 } from "./protocol/v3/handler.js";
 import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
 import { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
 import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
+import { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
 import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 import { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
 import { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
@@ -238,6 +239,8 @@ export class MajikSignature {
   static readonly SessionV2 = MajikSignatureSessionV2;
   /** Current V3 authenticated batch API. */
   static readonly Batch = MajikSignatureBatchV3;
+  /** Explicit V2 batch API for historical manifests and workflows. */
+  static readonly BatchV2 = MajikSignatureBatchV2;
   /** Explicitly named alias for the current V3 batch API. */
   static readonly BatchV3 = MajikSignatureBatchV3;
 
