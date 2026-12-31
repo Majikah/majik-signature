@@ -226,14 +226,20 @@ export class MajikSignature {
   static readonly Envelope = MajikSignatureEnvelopeV3;
   /** Current V3 authenticated MJKSMAP model. */
   static readonly Map = MajikSignatureMapV3;
+  /** Explicitly named alias for the current V3 MJKSMAP model. */
+  static readonly MapV3 = MajikSignatureMapV3;
   /** Explicit V2 MJKSMAP model for historical manifests. */
   static readonly MapV2 = MajikSignatureMapV2;
   /** Current V3 SignRoom session/context API. */
   static readonly Session = MajikSignatureSessionV3;
+  /** Explicitly named alias for the current V3 SignRoom API. */
+  static readonly SessionV3 = MajikSignatureSessionV3;
   /** Explicit V2 SignRoom session API for historical artifacts. */
   static readonly SessionV2 = MajikSignatureSessionV2;
   /** Current V3 authenticated batch API. */
   static readonly Batch = MajikSignatureBatchV3;
+  /** Explicitly named alias for the current V3 batch API. */
+  static readonly BatchV3 = MajikSignatureBatchV3;
 
   /** Verify chronological signer order in an embedded V2 file. */
   static verifyFileOrder(
