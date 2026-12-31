@@ -52,9 +52,11 @@ complete public-key set for a signer or sealer.
 The evaluator compares those boundaries with the signature's asserted
 `timestamp`. A retired or revoked key with an explicit effective date may be
 reported as valid at the *asserted* signing time when the record predates that
-date. However, the overall trust result remains `unknown` with
-`timeEvidenceRequired: true` until that time is independently authenticated.
-The record's own timestamp is not sufficient: an attacker could backdate it.
+date. The same rule applies when a key or purpose authorization has
+expired since the asserted signing time. In those historical cases, the
+overall trust result remains `unknown` with `timeEvidenceRequired: true`
+until the time is independently authenticated. The record's own timestamp is
+not sufficient: an attacker could backdate it.
 Missing effective dates fail closed; unknown provider states remain
 `unknown`. `TrustEvaluation` exposes the provider's current key state and the
 separate temporal result for each key.
