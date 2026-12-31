@@ -1,24 +1,15 @@
 /**
  * Versioned revision-chain capability.
  *
- * Revision descriptor and entry formats are generic so a future protocol can
- * introduce a different chain schema without changing the shared contract.
+ * Build and verification input models are explicit and protocol-specific.
+ * This avoids assuming V1/V2 and V3 have the same revision wire records.
  */
 export interface MajikSignatureRevisionChainContract<
-  TDescriptor,
-  TEntry,
-  TBuildOptions,
+  TBuildInput,
   TBuildResult,
-  TVerifyOptions,
+  TVerifyInput,
   TVerifyResult,
 > {
-  build(
-    descriptor: TDescriptor,
-    entries: readonly TEntry[],
-    options?: TBuildOptions,
-  ): TBuildResult | Promise<TBuildResult>;
-  verify(
-    entries: readonly TEntry[],
-    options: TVerifyOptions,
-  ): TVerifyResult | Promise<TVerifyResult>;
+  build(input: TBuildInput): TBuildResult | Promise<TBuildResult>;
+  verify(input: TVerifyInput): TVerifyResult | Promise<TVerifyResult>;
 }
