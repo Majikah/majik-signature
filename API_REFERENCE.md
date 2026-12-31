@@ -133,6 +133,89 @@ const checked = await created.verify({
 });
 ```
 
+### V3 revision chains
+
+V3 revision metadata is committed by each revision's `versionChainHash`.
+The chain descriptor includes the stable file ID, sequential revision number,
+content digest, signer identity, asserted signing time, and prior revision
+hash. The commitment uses deterministic CBOR and the
+`majikah-revision-chain-v3:` domain.
+
+```ts
+const revisionOneHash = buildRevisionChainHashV3({
+  fileId: "contract-001",
+  revision: 1,
+  contentHash: firstContentHash.toJSON(),
+  signerId: issuerKey.fingerprint,
+  signedAt,
+});
+
+const first = await MajikSignature.v3.sign(firstBytes, issuerKey, {
+  versionChainHash: revisionOneHash,
+  policyHash,
+});
+
+const verifiedChain = await verifyRevisionChainV3(
+  revisionEntries,
+  [issuerDescriptor, reviewerDescriptor],
+);
+```
+
+The verifier checks contiguous sequence numbers, a single file ID, predecessor
+hashes, record metadata, signed version-chain commitments, and each record's
+signature against caller-supplied signer descriptors. It verifies signature
+commitments over recorded content hashes; callers still need original bytes
+to perform content-level verification of each historical revision.
+
+### V3 signing-order attestations
+
+Envelope signature-array order is not treated as an independently signed
+application policy. `MajikSignatureOrderV3` creates a separate V3-signed
+attestation over the target envelope policy hash and the complete ordered
+signer-fingerprint list. Verify the attestation together with the target
+envelope:
+
+```ts
+const order = await MajikSignatureOrderV3.create(
+  completedEnvelope,
+  [issuerKey.fingerprint, reviewerKey.fingerprint],
+  issuerKey,
+);
+const orderResult = await order.verify(completedEnvelope, issuerDescriptor);
+```
+
+The order attestation is transported separately from the envelope. Reordering
+signatures or supplying an envelope with a different issuer policy causes the
+order check to fail. It does not replace envelope signature, quorum, trust,
+or seal verification.
+
+### V3 external chain anchors
+
+V3 anchor requests bind a chain/network identifier and the exact authenticated
+seal snapshot hash. The resulting request hash is encoded into a deterministic
+memo. The SDK does not submit transactions or perform implicit RPC lookups;
+the application supplies the transaction evidence and a chain-specific
+`ChainAnchorProviderV3` which independently verifies inclusion, payload
+equality, confirmations, and finality.
+
+```ts
+const request = createChainAnchorRequestV3(
+  sealedEnvelope,
+  "my-chain",
+  "production",
+);
+const anchorResult = await verifyChainAnchorV3(
+  sealedEnvelope,
+  request,
+  externallyRetrievedEvidence,
+  chainAnchorProvider,
+  { minimumConfirmations: 12, requireFinalized: true },
+);
+```
+
+A transaction ID or self-reported `finalized` status is not proof by itself.
+See [V3 revision/order/anchor specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md).
+
 ### Caller-supplied V3 trust and key lifecycle
 
 V3 envelope verification can use a caller-owned `TrustProvider`. The SDK only
