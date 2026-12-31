@@ -762,10 +762,11 @@ export class MajikSignature {
         throw new TypeError("V3 stream verification requires an ExpectedSignerV3 key set");
       }
       const record = MajikSignatureRecordV3.fromJSON(signature);
-      return hashSource(source, {
-        ...(options.streaming ? options.streaming : {}),
-        algorithm: record.contentHash.alg,
-      }).then((result) => {
+      return (async (): Promise<VerificationResultV3> => {
+        const result = await hashSource(source, {
+          ...(options.streaming ? options.streaming : {}),
+          algorithm: record.contentHash.alg,
+        });
         if (!result.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
         return MajikSignatureRecordV3.verifyHash(
           result.hash,
@@ -773,7 +774,7 @@ export class MajikSignature {
           signer,
           { ...(options.now ? { now: options.now } : {}) },
         );
-      });
+      })();
     }
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {

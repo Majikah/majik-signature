@@ -130,7 +130,7 @@ function signatureToCBORModel(value: MajikSignatureV3JSON): Record<string, unkno
   };
 }
 
-function signatureFromCBORModel(input: unknown): MajikSignatureV3JSON {
+function signatureFromCBORModel(input: unknown): MajikSignatureRecordV3 {
   if (!isRecord(input) || input.version !== 3 || input.payloadVersion !== 3 ||
       !(input.signerId instanceof Uint8Array) || !isDenseDataArray(input.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) || !isDenseDataArray(input.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)) {
     throw new TypeError("V3 CBOR signature record is malformed");

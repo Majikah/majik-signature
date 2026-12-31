@@ -26,7 +26,7 @@ import {
   MJKSIG_CBOR_VERSION,
   MJKSIG_MEDIA_TYPE,
 } from "../../core/constants.js";
-import { decodeCanonicalCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
+import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
@@ -319,9 +319,11 @@ export class MajikSignatureEnvelopeV3 {
         policy.algorithms.mode === "issuer" && sorted.length !== policy.issuerAlgorithms.length) {
       throw new TypeError("Signer must use the exact algorithm set committed by the V3 policy issuer");
     }
-    if (policy.algorithms.mode === "allowlist" &&
-        sorted.some((id) => !policy.algorithms.allowedAlgorithms.includes(id))) {
-      throw new TypeError("Signer selected an algorithm outside the V3 policy allowlist");
+    if (policy.algorithms.mode === "allowlist") {
+      const allowedAlgorithms = policy.algorithms.allowedAlgorithms;
+      if (sorted.some((id) => !allowedAlgorithms.includes(id))) {
+        throw new TypeError("Signer selected an algorithm outside the V3 policy allowlist");
+      }
     }
   }
 
@@ -832,7 +834,7 @@ export class MajikSignatureEnvelopeV3 {
     const json = {
       version: 3 as const,
       alg: value.alg as KeyId[],
-      policy: value.policy as EnvelopePolicyV3,
+      policy: value.policy as unknown as EnvelopePolicyV3,
       signatures: signatures.map((entry) => entry.toJSON()),
       ...(seal ? { seal } : {}),
     };

@@ -152,14 +152,15 @@ export class MajikSignatureEmbedV3 {
     const prepared = await prepare(file, options);
     const existingEmbedded = await embeddedEnvelope(prepared.handler, prepared.bytes);
     const original = await prepared.handler.strip(prepared.bytes);
-    let envelope = options.existingEnvelope
+    const suppliedEnvelope = options.existingEnvelope
       ? await resolveEnvelope(options.existingEnvelope)
-      : existingEmbedded;
-    if (options.existingEnvelope && existingEmbedded &&
+      : undefined;
+    let envelope = suppliedEnvelope ?? existingEmbedded;
+    if (suppliedEnvelope && existingEmbedded &&
         options.existingEnvelope !== existingEmbedded) {
       // An explicitly supplied envelope may be authoritative, but the embedded
       // payload must still be V3 and valid. Avoid ambiguous double-envelope state.
-      if (JSON.stringify(existingEmbedded.toJSON()) !== JSON.stringify(envelope.toJSON())) {
+      if (JSON.stringify(existingEmbedded.toJSON()) !== JSON.stringify(suppliedEnvelope.toJSON())) {
         throw new TypeError("Supplied V3 envelope does not match the envelope already embedded in the file");
       }
     }
@@ -210,11 +211,12 @@ export class MajikSignatureEmbedV3 {
     const prepared = await prepare(file, options);
     const existingEmbedded = await embeddedEnvelope(prepared.handler, prepared.bytes);
     const original = await stripDetached(prepared.handler, prepared.bytes);
-    let envelope = options.existingEnvelope
+    const suppliedEnvelope = options.existingEnvelope
       ? await resolveEnvelope(options.existingEnvelope)
-      : existingEmbedded;
-    if (options.existingEnvelope && existingEmbedded &&
-        JSON.stringify(existingEmbedded.toJSON()) !== JSON.stringify(envelope?.toJSON())) {
+      : undefined;
+    let envelope = suppliedEnvelope ?? existingEmbedded;
+    if (suppliedEnvelope && existingEmbedded &&
+        JSON.stringify(existingEmbedded.toJSON()) !== JSON.stringify(suppliedEnvelope.toJSON())) {
       throw new TypeError("Supplied V3 envelope does not match the envelope already embedded in the file");
     }
     if (options.policy && envelope) {
