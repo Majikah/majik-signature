@@ -53,6 +53,7 @@ function result(
   reasonCodes: readonly TrustReasonCode[],
   context: TrustEvaluationContext,
   sourceId?: string,
+  timeEvidenceRequired = false,
 ): TrustEvaluation {
   return Object.freeze({
     status,
@@ -61,6 +62,7 @@ function result(
     keySetMatched,
     keyStatuses: Object.freeze(keyStatuses.map((entry) => Object.freeze({ ...entry }))),
     reasonCodes: Object.freeze([...new Set(reasonCodes)]),
+    timeEvidenceRequired,
     ...(context.signedAt !== undefined ? { signedAt: context.signedAt } : {}),
     ...(context.verificationTime !== undefined ? { evaluatedAt: context.verificationTime } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),
@@ -87,7 +89,7 @@ function evaluateAuthorizationTime(
 function evaluateKeyAtSigningTime(
   key: TrustedKeyResolution,
   signedAt: string | undefined,
-): { validAtSigning: TimeDecision; reason?: TrustReasonCode } {
+): { validAtSigning: TimeDecision; reason?: TrustReasonCode; requiresTrustedTime?: boolean } {
   if (key.status === "unknown") {
     return { validAtSigning: "unknown", reason: "key-status-unknown" };
   }
@@ -114,13 +116,18 @@ function evaluateKeyAtSigningTime(
     if (key.retiredAt !== undefined && signedAtMs >= Date.parse(key.retiredAt)) {
       return { validAtSigning: "invalid", reason: "key-retired" };
     }
-    // A currently retired or revoked key is still historically acceptable
-    // only when its explicit effective date proves the signature predates it.
-    if (key.status === "revoked" && key.revokedAt === undefined) {
-      return { validAtSigning: "invalid", reason: "key-revoked" };
+    // The asserted record timestamp is not proof that a signature predates
+    // retirement/revocation. Preserve the temporal result, but require a
+    // separately verified trusted-time attestation before calling it trusted.
+    if (key.status === "revoked") {
+      return key.revokedAt === undefined
+        ? { validAtSigning: "invalid", reason: "key-revoked" }
+        : { validAtSigning: "valid", requiresTrustedTime: true };
     }
-    if (key.status === "retired" && key.retiredAt === undefined) {
-      return { validAtSigning: "invalid", reason: "key-retired" };
+    if (key.status === "retired") {
+      return key.retiredAt === undefined
+        ? { validAtSigning: "invalid", reason: "key-retired" }
+        : { validAtSigning: "valid", requiresTrustedTime: true };
     }
     return { validAtSigning: "valid" };
   }
@@ -221,6 +228,7 @@ export function evaluateSignerTrust(
   }
 
   const keyStatuses: Array<TrustEvaluation["keyStatuses"][number]> = [];
+  let timeEvidenceRequired = false;
   let keySetMatched = resolvedKeys.size === subject.keys.length &&
     resolution.keys.length === subject.keys.length;
 
@@ -238,7 +246,10 @@ export function evaluateSignerTrust(
       validAtSigning: temporal.validAtSigning,
     });
     if (temporal.reason) reasons.push(temporal.reason);
+    if (temporal.requiresTrustedTime) timeEvidenceRequired = true;
   }
+
+  if (timeEvidenceRequired) reasons.push("signing-time-not-attested");
 
   if (!keySetMatched && !reasons.includes("key-set-mismatch")) {
     reasons.push("key-set-mismatch");
@@ -267,5 +278,6 @@ export function evaluateSignerTrust(
     reasons,
     context,
     sourceId,
+    timeEvidenceRequired,
   );
 }
