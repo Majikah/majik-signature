@@ -14,6 +14,7 @@ const MAX_TRUST_KEYS = 32;
 const MAX_SOURCE_ID_CHARS = 128;
 const MAX_TIMESTAMP_CHARS = 64;
 
+type InternalTrustEvaluationContext = TrustEvaluationContext & { trustedTime?: string };
 type TimeDecision = "valid" | "invalid" | "unknown";
 
 function isIdentityTrustStatus(value: unknown): value is "trusted" | "untrusted" | "unknown" {
@@ -51,7 +52,7 @@ function result(
   keySetMatched: boolean,
   keyStatuses: TrustEvaluation["keyStatuses"],
   reasonCodes: readonly TrustReasonCode[],
-  context: TrustEvaluationContext,
+  context: InternalTrustEvaluationContext,
   sourceId?: string,
   timeEvidenceRequired = false,
 ): TrustEvaluation {
@@ -174,6 +175,33 @@ export function evaluateSignerTrust(
   resolution: TrustedSignerResolution | null | undefined,
   purpose: TrustPurpose,
   context: TrustEvaluationContext = {},
+): TrustEvaluation {
+  return evaluateSignerTrustInternal(subject, resolution, purpose, context);
+}
+
+/**
+ * Internal-only entry point. It is deliberately not re-exported from the public
+ * trust index; the V3 envelope calls it only after verifying a trusted,
+ * signature-scope TSA token.
+ */
+export function evaluateSignerTrustWithTrustedTime(
+  subject: TrustSubject,
+  resolution: TrustedSignerResolution | null | undefined,
+  purpose: TrustPurpose,
+  context: TrustEvaluationContext,
+  trustedTime: string,
+): TrustEvaluation {
+  if (!isCanonicalTimestamp(trustedTime)) {
+    throw new TypeError("Trusted time evidence must be a canonical ISO 8601 UTC timestamp");
+  }
+  return evaluateSignerTrustInternal(subject, resolution, purpose, { ...context, trustedTime });
+}
+
+function evaluateSignerTrustInternal(
+  subject: TrustSubject,
+  resolution: TrustedSignerResolution | null | undefined,
+  purpose: TrustPurpose,
+  context: InternalTrustEvaluationContext,
 ): TrustEvaluation {
   if (
     (context.signedAt !== undefined && !isCanonicalTimestamp(context.signedAt)) ||
