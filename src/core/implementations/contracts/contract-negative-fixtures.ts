@@ -10,6 +10,8 @@ import type {
   MajikSignatureEnvelopeContract,
   MajikSignatureMapContract,
   MajikSignatureRecordFactoryContract,
+  MajikSignatureProtocolFactoriesContract,
+  MajikSignatureProtocolImplementationContract,
 } from "./index.js";
 
 type Reject<T extends false> = T;
@@ -45,3 +47,31 @@ type IncompleteRecordFactory = {
 };
 export type RecordFactoryRequiresCBOR =
   Reject<IncompleteRecordFactory extends MajikSignatureRecordFactoryContract<unknown, unknown> ? true : false>;
+
+type WorkflowFactories = MajikSignatureProtocolFactoriesContract<
+  unknown,
+  unknown,
+  unknown
+>;
+type WorkflowCapabilities = {
+  readonly Batch: unknown;
+  readonly Session: unknown;
+};
+type V2WorkflowDescriptor = MajikSignatureProtocolImplementationContract<
+  2,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  WorkflowFactories,
+  WorkflowCapabilities,
+  unknown,
+  unknown
+>;
+type DescriptorMissingBatch = Omit<V2WorkflowDescriptor, "Batch">;
+type DescriptorMissingSession = Omit<V2WorkflowDescriptor, "Session">;
+export type DescriptorRequiresBatchClass =
+  Reject<DescriptorMissingBatch extends V2WorkflowDescriptor ? true : false>;
+export type DescriptorRequiresSessionClass =
+  Reject<DescriptorMissingSession extends V2WorkflowDescriptor ? true : false>;
