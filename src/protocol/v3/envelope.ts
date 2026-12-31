@@ -28,7 +28,10 @@ import {
 } from "../../core/constants.js";
 import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
-import { evaluateSignerTrust } from "../../core/trust/evaluate.js";
+import {
+  evaluateSignerTrust,
+  evaluateSignerTrustWithTrustedTime,
+} from "../../core/trust/evaluate.js";
 import type { TrustEvaluationContext, TrustPurpose, TrustedSignerResolution } from "../../core/trust/types.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
@@ -627,9 +630,13 @@ export class MajikSignatureEnvelopeV3 {
         signedAt: signature.timestamp,
         ...(trustedTime ? { trustedTime } : {}),
       };
-      const trustEvaluation = evaluateSignerTrust(
-        signature.toJSON(), resolution, "signer", signatureTrustContext,
-      );
+      const trustEvaluation = trustedTime
+        ? evaluateSignerTrustWithTrustedTime(
+            signature.toJSON(), resolution, "signer", trustContext, trustedTime,
+          )
+        : evaluateSignerTrust(
+            signature.toJSON(), resolution, "signer", signatureTrustContext,
+          );
       const signer = expectedSigner(signature.toJSON());
       const policyHash = signature.policyHash;
       const recordVerification = options.content !== undefined
