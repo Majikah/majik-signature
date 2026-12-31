@@ -36,6 +36,35 @@ const result = await completed.verify({
 
 V3 CLI support covers single-file signing, verification, detached signatures, and authenticated sealing. V3 does not define MJKSMAP batch, SignRoom, TSA, archive-revision, or anchoring schemas; those workflows remain explicitly on V2.
 
+### Caller-supplied V3 trust and key lifecycle
+
+V3 envelope verification can use a caller-owned `TrustProvider`. The SDK only
+calls it when the application supplies it; it performs no implicit network
+discovery. A provider resolves identity status, purpose authorization, and the
+complete public-key set for a signer or sealer.
+
+`TrustedSignerResolution` can include canonical UTC lifecycle timestamps:
+
+- `authorizationValidFrom` / `authorizationValidUntil` bound the requested purpose authorization.
+- `validFrom` / `validUntil` bound a key's signing-validity interval.
+- `retiredAt` / `revokedAt` record the effective time at which that key stopped being acceptable for new signatures.
+
+The evaluator compares those boundaries with the signature's asserted
+`timestamp`. A retired or revoked key can remain acceptable for a historical
+signature only when the provider supplies its effective retirement/revocation
+time and the record timestamp predates that time. Missing effective dates fail
+closed; unknown provider states remain `unknown`. `TrustEvaluation` exposes
+the provider's current key state and whether each key was valid at the asserted
+signing time.
+
+The verification time is passed to the provider as context so the application
+can resolve current status or freshness. This comparison does **not** establish
+that the record's timestamp is trustworthy. A signed timestamp is still an
+assertion until separately supported by a trusted timestamp attestation; V3
+native timestamp attestations are tracked as a separate #40 deliverable.
+
+
+
 ## Contents
 
 - [V1 security architecture and compatibility](#v1-security-architecture-and-compatibility)
