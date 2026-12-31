@@ -117,9 +117,11 @@ export interface StreamingBatchVerifyInputV3 {
 }
 
 /** Controls for V3 MJKSMAP verification. */
-export interface BatchVerifyOptionsV3 extends VerifyEnvelopeOptionsV3 {
+export interface BatchVerifyOptionsV3 extends Omit<VerifyEnvelopeOptionsV3, "content"> {
   /** Require every manifest entry to be supplied exactly once. Defaults to true. */
   requireAllPresent?: boolean;
+  /** Require this signer identity to be present in the authenticated root and each matched file envelope. */
+  expectedSignerId?: string;
 }
 
 /** Controls for V3 streaming MJKSMAP verification. */
@@ -453,7 +455,16 @@ export class MajikSignatureBatchV3 {
     options: BatchVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
     assertUniquePaths(files);
-    const manifestVerification = await manifest.verifyRoot(options);
+    const rootVerification = await manifest.verifyRoot(options);
+    const expectedRootSignerPresent = options.expectedSignerId === undefined ||
+      manifest.rootEnvelope.signatures.some((entry) => entry.signerId === options.expectedSignerId);
+    const manifestVerification: EnvelopeVerificationV3 = expectedRootSignerPresent
+      ? rootVerification
+      : {
+          ...rootVerification,
+          valid: false,
+          reason: "The expected V3 signer is not present in the authenticated manifest root envelope",
+        };
     const results: BatchFileVerificationV3[] = [];
     const usedEntries = new Set<string>();
     for (const input of files) {
@@ -488,8 +499,10 @@ export class MajikSignatureBatchV3 {
       }
       usedEntries.add(resolved.entry.path);
       const envelope = MajikSignatureEnvelopeV3.fromJSON(resolved.entry.envelope);
+      const expectedFileSignerPresent = options.expectedSignerId === undefined ||
+        envelope.signatures.some((entry) => entry.signerId === options.expectedSignerId);
       const entryVerification = await envelope.verify({ ...options, content: bytes });
-      const valid = manifestVerification.valid && entryVerification.valid;
+      const valid = manifestVerification.valid && entryVerification.valid && expectedFileSignerPresent;
       results.push({
         path,
         valid,
@@ -499,7 +512,9 @@ export class MajikSignatureBatchV3 {
         ...(!valid ? {
           reason: !manifestVerification.valid
             ? manifestVerification.reason ?? "V3 manifest root authentication failed"
-            : entryVerification.reason ?? "V3 batch file signature verification failed",
+            : !expectedFileSignerPresent
+              ? "The expected V3 signer is not present in this file envelope"
+              : entryVerification.reason ?? "V3 batch file signature verification failed",
         } : {}),
       });
     }
@@ -542,6 +557,7 @@ export class MajikSignatureBatchV3 {
   ): Promise<BatchMapVerificationV3> {
     return this.verifyMap(manifest, files, {
       ...options,
+      expectedSignerId: key.fingerprint,
       trustProvider: trustProviderForKey(key, options.trustProvider),
     });
   }
@@ -553,7 +569,16 @@ export class MajikSignatureBatchV3 {
     options: BatchStreamingVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
     assertUniquePaths(files);
-    const manifestVerification = await manifest.verifyRoot(options);
+    const rootVerification = await manifest.verifyRoot(options);
+    const expectedRootSignerPresent = options.expectedSignerId === undefined ||
+      manifest.rootEnvelope.signatures.some((entry) => entry.signerId === options.expectedSignerId);
+    const manifestVerification: EnvelopeVerificationV3 = expectedRootSignerPresent
+      ? rootVerification
+      : {
+          ...rootVerification,
+          valid: false,
+          reason: "The expected V3 signer is not present in the authenticated manifest root envelope",
+        };
     const algorithms = manifestHashAlgorithms(manifest);
     const results: BatchFileVerificationV3[] = [];
     const usedEntries = new Set<string>();
@@ -597,8 +622,10 @@ export class MajikSignatureBatchV3 {
       }
       usedEntries.add(resolved.entry.path);
       const envelope = MajikSignatureEnvelopeV3.fromJSON(resolved.entry.envelope);
+      const expectedFileSignerPresent = options.expectedSignerId === undefined ||
+        envelope.signatures.some((entry) => entry.signerId === options.expectedSignerId);
       const entryVerification = await envelope.verify(options);
-      const valid = manifestVerification.valid && entryVerification.valid;
+      const valid = manifestVerification.valid && entryVerification.valid && expectedFileSignerPresent;
       results.push({
         path,
         valid,
@@ -608,7 +635,9 @@ export class MajikSignatureBatchV3 {
         ...(!valid ? {
           reason: !manifestVerification.valid
             ? manifestVerification.reason ?? "V3 manifest root authentication failed"
-            : entryVerification.reason ?? "V3 stream signature commitment verification failed",
+            : !expectedFileSignerPresent
+              ? "The expected V3 signer is not present in this streamed file envelope"
+              : entryVerification.reason ?? "V3 stream signature commitment verification failed",
         } : {}),
       });
     }
@@ -651,6 +680,7 @@ export class MajikSignatureBatchV3 {
   ): Promise<BatchMapVerificationV3> {
     return this.verifyMapStream(manifest, files, {
       ...options,
+      expectedSignerId: key.fingerprint,
       trustProvider: trustProviderForKey(key, options.trustProvider),
     });
   }
