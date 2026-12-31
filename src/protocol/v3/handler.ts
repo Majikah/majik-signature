@@ -33,6 +33,12 @@ import type {
   VerifyOptionsV3,
   VerifyEnvelopeOptionsV3,
   EnvelopeVerificationV3,
+  MajikTSARequestV3,
+  MajikTimestampV3,
+  SignTSAOptionsV3,
+  ExpectedSignerV3,
+  TSAVerificationOptionsV3,
+  TSAVerificationResultV3,
 } from "./types.js";
 
 export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
@@ -189,6 +195,34 @@ export class MajikSignatureV3 {
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
     });
     return envelope.withSignature(record);
+  }
+
+  /** Issue a version-3 timestamp token for a caller-created V3 TSA request. */
+  signTSA(
+    request: MajikTSARequestV3,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string; policyId?: string },
+    options: SignTSAOptionsV3 = {},
+  ): Promise<MajikTimestampV3> {
+    return MajikSignatureRecordV3.signTSA(request, key, tsa, options);
+  }
+
+  /** Verify an attached V3 timestamp token using explicit authority trust inputs. */
+  verifyTSA(
+    signature: MajikSignatureRecordV3,
+    options: TSAVerificationOptionsV3 = {},
+  ): Promise<TSAVerificationResultV3> {
+    return signature.verifyTSA(options);
+  }
+
+  /** Attach a V3 timestamp token to one signer record in an unsealed envelope. */
+  attachTSA(
+    envelope: MajikSignatureEnvelopeV3,
+    signerId: ExpectedSignerV3["signerId"],
+    token: MajikTimestampV3,
+    options: TSAVerificationOptionsV3 = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    return envelope.withTSA(signerId, token, options);
   }
 
   verifyEnvelope(
