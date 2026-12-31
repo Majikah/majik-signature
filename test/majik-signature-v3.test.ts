@@ -191,6 +191,67 @@ describe("Majik Signature V3", () => {
   });
 
 
+  it("uses an explicit trust provider for signer and sealer identity, authorization, and key status", async () => {
+    const content = "provider-backed trust";
+    const envelope = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "allowlist", allowedSigners: [expectedSigner(issuer)] },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const requests: Array<{ purpose: string; signerId: string }> = [];
+    const provider = {
+      resolveSigner: async (request: { signerId: string; purpose: "signer" | "sealer" | "policy-issuer" | "timestamp-authority"; algorithms: readonly (typeof ALGORITHMS)[number][] }) => {
+        requests.push({ purpose: request.purpose, signerId: request.signerId });
+        const expected = expectedSigner(issuer);
+        return {
+          signerId: expected.signerId,
+          identityStatus: "trusted" as const,
+          authorizedPurposes: [request.purpose],
+          keys: expected.keys.map((entry) => ({ ...entry, status: "active" as const })),
+          sourceId: "test-trust-store",
+        };
+      },
+    };
+
+    const trusted = await sealed.verify({
+      trustProvider: provider,
+      requireTrustedSigners: true,
+      requireTrustedSealer: true,
+      now: new Date(STAMP),
+    });
+    expect(trusted.valid).toBe(true);
+    expect(trusted.cryptographicallyValid).toBe(true);
+    expect(trusted.results[0]?.trustEvaluation.status).toBe("trusted");
+    expect(trusted.results[0]?.trustEvaluation.sourceId).toBe("test-trust-store");
+    expect(trusted.sealIntegrity.trustEvaluation?.status).toBe("trusted");
+    expect(requests.map((entry) => entry.purpose)).toEqual(["signer", "sealer"]);
+
+    const revokedProvider = {
+      resolveSigner: async (request: { signerId: string; purpose: "signer" | "sealer" | "policy-issuer" | "timestamp-authority"; algorithms: readonly (typeof ALGORITHMS)[number][] }) => {
+        const expected = expectedSigner(issuer);
+        return {
+          signerId: expected.signerId,
+          identityStatus: "trusted" as const,
+          authorizedPurposes: [request.purpose],
+          keys: expected.keys.map((entry) => ({ ...entry, status: "revoked" as const })),
+          sourceId: "revocation-test",
+        };
+      },
+    };
+    const revoked = await sealed.verify({
+      trustProvider: revokedProvider,
+      requireTrustedSigners: true,
+      requireTrustedSealer: true,
+      now: new Date(STAMP),
+    });
+    expect(revoked.cryptographicallyValid).toBe(true);
+    expect(revoked.valid).toBe(false);
+    expect(revoked.results[0]?.trustEvaluation.status).toBe("untrusted");
+    expect(revoked.results[0]?.trustEvaluation.reasonCodes).toContain("key-revoked");
+    expect(revoked.sealIntegrity.trustEvaluation?.status).toBe("untrusted");
+  });
+
   it("fails verification for an unsigned V3 envelope", async () => {
     const envelope = MajikSignatureEnvelopeV3.empty({
       signers: { mode: "open" },

@@ -6,6 +6,7 @@
  */
 import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { HashAlgorithmId, MajikHashJSON } from "../../core/hash/majik-hash.js";
+import type { TrustEvaluation, TrustProvider } from "../../core/trust/types.js";
 
 export interface SignerKeyEntryV3 {
   id: KeyId;
@@ -153,6 +154,7 @@ export interface SealVerificationV3 {
   timestamp?: string;
   snapshotHash?: MajikHashJSON;
   reason?: string;
+  trustEvaluation?: TrustEvaluation;
 }
 
 export interface VerifyOptionsV3 {
@@ -164,6 +166,8 @@ export interface VerifyEnvelopeOptionsV3 {
   content?: Uint8Array | string;
   expectedSigners?: readonly ExpectedSignerV3[];
   expectedSealer?: ExpectedSignerV3;
+  /** Explicit caller-owned resolver used when a direct expected signer is not supplied. */
+  trustProvider?: TrustProvider;
   requireTrustedSigners?: boolean;
   requireTrustedSealer?: boolean;
   requiredSigners?: readonly MajikKeyFingerprint[];
@@ -183,6 +187,7 @@ export interface EnvelopeVerificationV3 {
     verification: VerificationResultV3;
     trusted: boolean;
     keySource: "caller" | "embedded";
+    trustEvaluation: TrustEvaluation;
   }>;
   policyIntegrity: PolicyIntegrityV3;
   policyEvaluation: PolicyEvaluationV3;

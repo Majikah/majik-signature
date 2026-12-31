@@ -28,6 +28,8 @@ import {
 } from "../../core/constants.js";
 import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
+import { evaluateSignerTrust } from "../../core/trust/evaluate.js";
+import type { TrustPurpose, TrustedSignerResolution } from "../../core/trust/types.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
@@ -231,6 +233,22 @@ function matchesSigner(record: MajikSignatureV3JSON, expected: ExpectedSignerV3)
   } catch {
     return false;
   }
+}
+
+function trustedResolutionFromExpected(
+  expected: ExpectedSignerV3,
+  purpose: TrustPurpose,
+): TrustedSignerResolution {
+  return {
+    signerId: expected.signerId,
+    identityStatus: "trusted",
+    authorizedPurposes: [purpose],
+    keys: expected.keys.map((entry) => ({
+      ...entry,
+      status: "active" as const,
+    })),
+    sourceId: "explicit-expected-signer",
+  };
 }
 
 function envelopeSnapshot(policy: EnvelopePolicyV3, signatures: readonly MajikSignatureRecordV3[]): MultiSigEnvelopeV3JSON {
@@ -550,9 +568,18 @@ export class MajikSignatureEnvelopeV3 {
     const results: EnvelopeVerificationV3["results"] = [];
     for (const signature of this.#signatures) {
       const expected = trusted.get(signature.signerId);
-      // Verify primitive signatures against the record's exact embedded public
-      // keys first. The supplied descriptor is a separate identity/trust check;
-      // a missing or mismatched trust input must not rewrite crypto validity.
+      // Resolve trust separately from cryptographic verification. Embedded keys
+      // are used only to verify the signature bytes; they never create trust.
+      const resolution = expected !== undefined
+        ? trustedResolutionFromExpected(expected, "signer")
+        : options.trustProvider
+        ? await options.trustProvider.resolveSigner({
+            signerId: signature.signerId,
+            purpose: "signer",
+            algorithms: signature.algorithms,
+          })
+        : undefined;
+      const trustEvaluation = evaluateSignerTrust(signature.toJSON(), resolution, "signer");
       const signer = expectedSigner(signature.toJSON());
       const policyHash = signature.policyHash;
       const recordVerification = options.content !== undefined
@@ -568,11 +595,12 @@ export class MajikSignatureEnvelopeV3 {
             signer,
             { ...(options.now ? { now: options.now } : {}) },
           );
-      const trustedIdentity = expected !== undefined && matchesSigner(signature.toJSON(), expected);
+      const trustedIdentity = trustEvaluation.status === "trusted";
       results.push({
         verification: recordVerification,
         trusted: trustedIdentity,
         keySource: trustedIdentity ? "caller" : "embedded",
+        trustEvaluation,
       });
       // Keep the policy hash binding in the envelope result even when signature bytes verify.
       if (!policyHash.equals(this.createPolicyHash(policyHash.alg))) {
@@ -590,16 +618,41 @@ export class MajikSignatureEnvelopeV3 {
         ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
       },
     );
-    const sealIntegrity = this.#seal
-      ? await this.verifySeal(options.expectedSealer)
-      : options.requireTrustedSealer
-      ? {
-          valid: false as const,
-          cryptographicallyValid: false as const,
-          trusted: false as const,
-          reason: "V3 envelope is not sealed",
-        }
-      : { valid: true as const, cryptographicallyValid: true as const, trusted: true as const };
+    let sealIntegrity: SealVerificationV3 | { valid: true; cryptographicallyValid: true; trusted: true };
+    if (this.#seal) {
+      const sealerResolution = options.expectedSealer !== undefined
+        ? trustedResolutionFromExpected(options.expectedSealer, "sealer")
+        : options.trustProvider
+        ? await options.trustProvider.resolveSigner({
+            signerId: this.#seal.sealedBy,
+            purpose: "sealer",
+            algorithms: this.#seal.signature.signatures.map((entry) => entry.alg),
+          })
+        : undefined;
+      const sealerTrustEvaluation = evaluateSignerTrust(
+        this.#seal.signature,
+        sealerResolution,
+        "sealer",
+      );
+      const expectedSealer = options.expectedSealer ??
+        (sealerTrustEvaluation.status === "trusted" && sealerResolution
+          ? {
+              signerId: sealerResolution.signerId,
+              keys: sealerResolution.keys.map(({ id, publicKey }) => ({ id, publicKey })),
+            }
+          : undefined);
+      const verifiedSeal = await this.verifySeal(expectedSealer);
+      sealIntegrity = { ...verifiedSeal, trustEvaluation: sealerTrustEvaluation };
+    } else if (options.requireTrustedSealer) {
+      sealIntegrity = {
+        valid: false,
+        cryptographicallyValid: false,
+        trusted: false,
+        reason: "V3 envelope is not sealed",
+      };
+    } else {
+      sealIntegrity = { valid: true, cryptographicallyValid: true, trusted: true };
+    }
     const cryptographicallyValid = this.#signatures.length > 0 &&
       policyIntegrity.valid &&
       results.every((entry) => entry.verification.valid) &&
