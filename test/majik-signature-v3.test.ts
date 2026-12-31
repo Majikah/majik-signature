@@ -287,8 +287,12 @@ describe("Majik Signature V3", () => {
       now: new Date(STAMP),
     });
 
-    expect(result.valid).toBe(true);
+    expect(result.valid).toBe(false);
     expect(result.cryptographicallyValid).toBe(true);
+    expect(result.trusted).toBe(false);
+    expect(result.results[0]?.trustEvaluation.status).toBe("unknown");
+    expect(result.results[0]?.trustEvaluation.timeEvidenceRequired).toBe(true);
+    expect(result.results[0]?.trustEvaluation.reasonCodes).toContain("signing-time-not-attested");
     expect(result.results[0]?.trustEvaluation.keyStatuses[0]?.status).toBe("retired");
     expect(result.results[0]?.trustEvaluation.keyStatuses[0]?.validAtSigning).toBe("valid");
     expect(requests).toHaveLength(2);
