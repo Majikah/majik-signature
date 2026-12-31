@@ -34,7 +34,7 @@ const result = await completed.verify({
 });
 ~~~
 
-V3 CLI support covers single-file signing, verification, detached signatures, authenticated sealing, and the `tsa-request` / `tsa-attach` timestamp handoff. V3 does not define MJKSMAP batch, SignRoom, archive-revision, signing-order, or chain-anchor schemas; those workflows remain explicitly on V2.
+V3 CLI support covers single-file signing, verification, detached signatures, authenticated sealing, and the `tsa-request` / `tsa-attach` timestamp handoff. Separately, the V3 SDK defines MJKSMAP manifests, batch sign/verify, SignRoom context, revision chains, signing-order attestations, and chain-anchor requests. Those SDK APIs do not imply equivalent V3 CLI commands: the CLI's folder/MJKSMAP/batch, SignRoom, and signing-order workflows remain on the explicit V2 route in 3.0.0. Historical V1/V2 schemas and verifiers remain available independently.
 
 ### V3 timestamp authority
 
@@ -214,7 +214,7 @@ const anchorResult = await verifyChainAnchorV3(
 ```
 
 A transaction ID or self-reported `finalized` status is not proof by itself.
-See [V3 revision/order/anchor specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md).
+See [V3 revision/order/anchor specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md) and the [long-term evidence-preservation guidance](./LONG_TERM_EVIDENCE_PRESERVATION.md) for application-owned archival responsibilities.
 
 ### Caller-supplied V3 trust and key lifecycle
 

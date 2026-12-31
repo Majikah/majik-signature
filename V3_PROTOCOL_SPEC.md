@@ -115,13 +115,11 @@ V1 and V2 payload construction, signature bytes, envelope seals, and verificatio
 
 This implementation provides V3 record signing/verification, issuer-policy envelopes, co-signing/quorum evaluation, authenticated seals, deterministic CBOR and MJKSIG serialization, supported-format embedded/detached file workflows, and non-destructive legacy byte-preservation helpers. The root SDK facade and CLI use V3 by default for new raw-record and single-file signing, verification, inspection, permission checks, and authenticated sealing.
 
-The following workflows remain on their existing V1/V2 paths until separately specified and tested:
+The base V3 protocol described in this document deliberately defines record, issuer-policy, co-signing, seal, and container semantics. Additional V3 capabilities were specified as separate extensions during the 3.0.0 finalization and have independent versioned schemas and tests:
 
-- MJKSMAP and batch manifests;
-- SignRoom sessions and session-context protocols;
-- TSA tokens and timestamp-attestation formats;
-- Archive-assisted revision histories, signing order, and V2 chain-anchor helpers;
-- Directory/MJKSMAP, batch, TSA, and signing-order CLI workflows;
-- External blockchain/Notary anchoring formats.
+- [MJKSMAP V3](./MJKSMAP_V3_SPEC.md) and V3 batch SDK operations;
+- [SignRoom V3](./SIGNROOM_V3_SPEC.md) session/context commitments;
+- [V3 TSA](./TSA_SPEC.md) request-bound timestamp tokens and trusted-time integration;
+- [V3 revision chains, signing-order attestations, and chain-anchor requests](./V3_REVISION_ORDER_ANCHOR_SPEC.md).
 
-V1 and V2 remain available through explicit handlers and selectors. V2-only workflows listed above have not been replaced by V3 schemas and must continue to use the V2 route.
+These extensions do not alter V1/V2 payloads or legacy semantics. Their CLI exposure is narrower than the SDK: V3 single-file and TSA request/attachment commands are available, while folder/MJKSMAP/batch, SignRoom, and signing-order CLI workflows remain on V2. Consult [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for routing and [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) for application-owned archival responsibilities.

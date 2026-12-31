@@ -15,12 +15,12 @@
 | V2 envelope/file | V2 handler | Historical V2 payload and hash-seal semantics retained |
 | V3 envelope/file | V3 handler | Policy-bound signing, caller-trust verification, authenticated seal |
 | MJKSIG outer container | Existing container framing | CBOR container version 2 carries inner logical schema 3 |
-| MJKSMAP / batch | V2 | No V3 manifest schema; explicitly selected through V2 |
-| SignRoom sessions | V2 | No V3 session/context schema; explicitly selected through V2 |
-| TSA tokens | V1 / V2 / V3 | Each token is parsed only by its declared version. V3 uses deterministic CBOR, a request-bound nonce/ID, a TSA policy commitment, and V3 signer/seal trust integration; V1/V2 payloads remain unchanged. |
-| Archive revisions/order/anchors | V2 | No V3 revision or anchor schema; explicitly selected through V2 |
+| MJKSMAP / batch SDK | V3 and V2 | V3 uses an authenticated deterministic-CBOR manifest/root envelope and V3 per-file envelopes; legacy V2 manifest/container formats remain unchanged. |
+| SignRoom SDK sessions | V3 and V2 | V3 commits session ID, participant challenge, and policy hash in each participant signature preimage; V2 session records remain versioned and unchanged. |
+| TSA tokens | V1 / V2 / V3 | Each token is parsed only by its declared version. V3 uses request binding, deterministic CBOR, TSA policy commitment, and caller-configured trust; V1/V2 payloads remain unchanged. |
+| Revision chains / signing order / anchors SDK | V3 and V2 | V3 has domain-separated revision commitments, a separately signed order attestation, and seal-bound anchor requests with explicit external evidence verification; V2 historical helpers remain supported. |
 | CLI single-file sign/verify/seal | V3 default | `--v2` and `--v1` select historical protocols |
-| CLI folder/MJKSMAP/SignRoom/archive-order workflows | V2 | Select `--v2`; unsupported V3 combinations fail closed. V3 TSA request/attach is available for single-file envelopes. |
+| CLI folder/MJKSMAP/SignRoom/batch/signing-order workflows | V2 | These V3 SDK APIs do not have corresponding CLI subcommands in 3.0.0. The CLI rejects unsupported V3 combinations rather than silently falling back. V3 TSA request/attach is available for single-file envelopes. |
 
 ## 3.0.0 implementation coverage
 
@@ -34,7 +34,7 @@
 | Algorithm lifecycle policy | Caller-owned status lookup separates active, verify-only, disabled, and unknown; no provider preserves local registry behavior | New signing rejected for verify-only/disabled/unknown; verify-only historical checks allowed; disabled/unknown fail closed; envelope and timestamp operations exercise provider |
 | V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer/sealer/TSA descriptors, TSA request/attach, required trusted signature-scope timestamps, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal/TSA workflows, request binding, trust and tamper tests |
 | Documentation and package surface | V3 root API, migration guide, explicit V2 routes, versioned package exports | API docs, package smoke tests and consumer type checks |
-| V2-only workflow retention | MJKSMAP, batch, SignRoom, archive revisions/order and chain anchoring remain under V2; V1/V2 TSA token formats remain supported as legacy schemas | V2 regression suites must explicitly select V2 and preserve V1/V2 TSA canonical bytes |
+| V2 compatibility retention | Historical MJKSMAP, batch, SignRoom, TSA, revisions/order, and anchor formats remain available through explicit legacy APIs; V3 has separately versioned SDK protocols for the capabilities listed above | V2 regression suites must explicitly select V2 and preserve V1/V2 TSA canonical bytes |
 
 ## Compatibility invariants
 
@@ -46,7 +46,7 @@
 - A V3 authenticated seal is checked as a signature, not only as a recomputed hash.
 - Embedded public keys are cryptographic inputs, not proof of real-world identity.
 - Migration evidence checks exact-byte preservation only; it does not verify or reissue the legacy signature.
-- V3 CLI scope is single-file only; unsupported V3 batch/TSA/order inputs must be rejected rather than silently routed.
+- V3 CLI support in this release is limited to single-file workflows and TSA request/attachment. V3 MJKSMAP/batch, SignRoom, revision-chain, signing-order, and chain-anchor APIs are SDK capabilities without matching dedicated CLI subcommands; the CLI routes its supported legacy folder/MJKSMAP/SignRoom/signing-order commands through V2 and rejects unsupported combinations rather than silently falling back.
 
 ## Pre-publication release gate
 

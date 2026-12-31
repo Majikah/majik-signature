@@ -131,7 +131,7 @@ mjksig verify ./legacy.pdf --key ./alice.json --v1
 mjksig seal ./legacy.pdf --key ./alice.json --v1
 ```
 
-`--v1`, `--v2`, and `--v3` cannot be combined. V3 CLI operations are single-file only; folder, MJKSMAP, batch, SignRoom, archive-revision, and signing-order workflows remain on V2. V3 timestamps use the separate `tsa-request` and `tsa-attach` commands. V1 preserves its historical fixed signing and serialization semantics.
+`--v1`, `--v2`, and `--v3` cannot be combined. V3 CLI operations are single-file only, plus the `tsa-request` / `tsa-attach` handoff. Folder, MJKSMAP, batch, SignRoom, archive-revision, and signing-order CLI workflows remain on V2. This is a CLI-surface boundary, not a claim that the V3 SDK lacks these protocols: the V3 SDK separately exposes authenticated MJKSMAP/batch, SignRoom, revision-chain, signing-order, and chain-anchor APIs documented in [API_REFERENCE.md](./API_REFERENCE.md) and their protocol specifications. V1 preserves its historical fixed signing and serialization semantics.
 
 ## `sign`
 

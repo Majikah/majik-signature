@@ -13,6 +13,14 @@
 - Consolidate migration and compatibility documentation; move IETF/RFC preparation and interoperability notes into the `ietf/` workspace.
 - Set package metadata to 3.0.0 for release-candidate validation. Publishing and tag creation remain separate, gated actions.
 
+### Completed V3 parity extensions in the 3.0.0 finalization
+
+- Add a deterministic-CBOR authenticated V3 MJKSMAP manifest and V3 batch SDK signing/verification while retaining the existing outer MJKSMAP transport framing and unchanged V1/V2 map formats.
+- Add V3 SignRoom session, participant-challenge, and policy commitments in the participant signature preimage; global one-time challenge consumption remains an application/service responsibility.
+- Add V3 request-bound TSA tokens, signature-scope trusted-time evaluation, caller-owned TSA trust, and V3 CLI `tsa-request` / `tsa-attach` support; V1/V2 tokens remain version-specific.
+- Add V3 deterministic revision-chain commitments, separately signed signing-order attestations, and seal-bound external-chain anchor requests verified only by an explicit caller-supplied provider.
+- Preserve the V2 revision/order/anchor implementation as a separate compatibility surface; no V3 failure is retried under V2.
+
 ### Earlier V3 protocol implementation work
 
 - Add the explicit V3 protocol namespace and `@majikah/majik-signature/v3` package export .

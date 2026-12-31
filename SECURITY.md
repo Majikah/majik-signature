@@ -4,6 +4,10 @@ This document describes the security model, trust boundaries, and limitations of
 `@majikah/majik-signature`. It is written to reflect the implementation and
 should not be interpreted as a claim of independent cryptographic certification.
 
+## Long-term evidence preservation
+
+Applications that need durable verification should preserve the original artifact bytes, versioned signature/envelope records, timestamp requests and tokens, trust and authorization snapshots, applicable policy versions, historical revision bytes, separate signing-order attestations, and independently verifiable external-anchor evidence. A verification report is a derived record and does not replace its supporting evidence. See [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) for a structured application-owned retention model. The SDK does not provide archival storage, trusted trust-bundle distribution, or retention enforcement.
+
 ## Reporting a vulnerability
 
 Please do not disclose an unpatched security vulnerability in a public issue.

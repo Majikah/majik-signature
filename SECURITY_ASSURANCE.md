@@ -5,7 +5,15 @@ This document describes the repository's repeatable security-assurance checks. I
 
 ## Latest validated CI evidence
 
-Recorded for commit `5ea9e044f967230bc2990f860653eaa94155a5e9` on 2026-12-31:
+Recorded for PR #37 head `50073bfd458d8f25d2a687d371180235253019cf` on 2026-12-31:
+
+- [Current PR CI run](https://github.com/Majikah/majik-signature/actions/runs/53004929146): both Node 22.12 and Node 24 build/test jobs, both installed-package consumer tests, and the security-sensitive coverage job passed.
+- [Current PR Security Assurance run](https://github.com/Majikah/majik-signature/actions/runs/53004929141): dependency audit/SBOM workflow passed with the configured high/critical gate.
+- The implementation/test head `cfbb31928b220b88f7b5e13f01b09ce1bd819036` had 53 Vitest files, 1,030 passed and 7 skipped on both Node versions; coverage was 84.19% lines, 82.5% statements, 98.56% functions, and 78.72% branches. The current `50073...` head adds a tracker-only change and its own CI and Security Assurance runs passed.
+
+The current audit result retains two moderate development-toolchain advisories through TypeDoc/minimatch and reports zero high or critical findings. The TypeDoc-compatible remediation is not yet available; do not force the incompatible minimatch v11 override.
+
+Recorded baseline evidence for commit `5ea9e044f967230bc2990f860653eaa94155a5e9` on 2026-12-31:
 
 - [Main CI run](https://github.com/Majikah/majik-signature/actions/runs/52977982405): all five jobs passed, covering Node 22.12 and Node 24 typecheck/lint/test/build, both installed-package consumer checks, and the security-sensitive coverage job.
 - Coverage suite: 45 test files passed; 984 tests passed and 7 skipped. Scoped coverage: 83.38% lines, 82.20% statements, 97.48% functions, and 76.78% branches. The configured aggregate and per-file thresholds passed.
@@ -61,7 +69,7 @@ The current dependency audit reports two moderate advisories through the develop
 - `GHSA-g3hv-75wg-m249` — glob-parts amplification in affected `minimatch` releases; the advisory identifies 11.0.1 as the first fixed release.
 - `GHSA-c859-jr93-m5j4` — `minimatch.escape()` may not produce literal-only matches; fixed in 11.0.8.
 
-The locked dependency is `typedoc@0.28.20` with `minimatch@10.2.6`. A trial override to `minimatch@11.0.8` was rejected after a real TypeDoc run failed with `TypeError: mini.matchOne is not a function`: TypeDoc 0.28.20 uses a Minimatch method removed in v11. Do not force this major-version override or downgrade TypeDoc to satisfy the audit. Keep the full audit report visible, retain the high/critical CI failure threshold, and revisit the moderate findings when TypeDoc supports a patched Minimatch version or publishes a compatible release.
+The locked dependency is `typedoc@0.28.20` with `minimatch@10.2.6`. A trial override to `minimatch@11.0.8` was rejected after a real TypeDoc run failed with `TypeError: mini.matchOne is not a function`: TypeDoc 0.28.20 uses a Minimatch method removed in v11. Do not force this major-version override or downgrade TypeDoc to satisfy the audit. Keep the full audit report visible and retain the high/critical CI failure threshold. For PR #37, the reviewed disposition is to retain these two moderate findings as a visible development-toolchain exception: they are reached through the TypeDoc development dependency tree rather than the SDK's declared runtime dependencies, there are zero high/critical findings, and the compatible TypeDoc upgrade is not currently available. This is not a clean audit, not a claim that the advisories are harmless, and not a waiver for production release; rerun the full audit and revisit the exception before publishing 3.0.0 or when a compatible fix becomes available.
 
 These are development-tooling findings in the TypeDoc dependency tree, not evidence of a vulnerability in the SDK's runtime signing path. That distinction does not remove the need to track and remediate them.
 

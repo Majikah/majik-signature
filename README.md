@@ -6,9 +6,9 @@
 
 [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its current V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and V2-only workflows such as MJKSMAP, batch signing, SignRoom, archive revisions/order, and chain anchoring; their timestamp-token formats remain versioned and backward compatible.
+**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and compatibility; V3 adds separately versioned SDK protocols for MJKSMAP, batch signing, SignRoom, timestamp attestations, revision chains, signing-order attestations, and authenticated external-chain anchor requests.
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, participant-authenticated seals, request-bound timestamp tokens, caller-controlled algorithm lifecycle policy, authenticated MJKSMAP manifests, batch signing, and context-bound SignRoom sessions. V2 retains its original MJKSMAP, SignRoom, and TSA formats for legacy artifacts, plus archive revision/order verification and chain-anchor helpers.
+Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, participant-authenticated seals, request-bound timestamp tokens, caller-controlled algorithm lifecycle policy, authenticated MJKSMAP manifests, batch signing, context-bound SignRoom sessions, revision chains, signing-order attestations, and seal-bound anchor requests. The explicit V2 handler continues to read and write historical V2 formats without reinterpreting them as V3.
 
 [![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
@@ -26,8 +26,8 @@ The package-root `MajikSignature` facade uses **V3 by default** for new raw reco
 | --- | --- |
 | **Content signing** | Sign UTF-8 text, binary data, or supported streams. |
 | **File signing** | Embed envelopes into supported formats or produce detached signatures. |
-| **Multi-party workflows** | V3 policy-bound co-signing and participant-authenticated seals; V2 allowlists, hash-based seals, strict signing-order checks, and revision verification. |
-| **Batch workflows** | V2-only folder signing and verification with portable `.mjksmap` manifests, including content-hash lookup after relocation. |
+| **Multi-party workflows** | V3 policy-bound co-signing, participant-authenticated seals, context-bound SignRoom, and signed signing-order attestations; V2 historical workflows remain available. |
+| **Batch workflows** | V3 authenticated MJKSMAP and batch SDK APIs; V2 folder/CLI workflows and historical manifests remain supported. |
 | **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V3 and V2 workflows. |
 | **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2 `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
 
@@ -219,7 +219,7 @@ npm install --global @majikah/majik-signature
 mjksig --help
 ```
 
-The CLI uses V3 by default for single-file signing, verification, authenticated sealing, and V3 timestamp request/attachment. Use `--v2` for folder/MJKSMAP/batch, SignRoom, legacy V2 TSA-token input, signing-order, and other V2 workflows; use `--v1` only for legacy V1 workflows. For full command syntax, options, passphrase handling, JSON output, exit codes, and CI recipes, see [CLI_README.md](./CLI_README.md).
+The CLI uses V3 by default for single-file signing, verification, authenticated sealing, and V3 timestamp request/attachment. V3 MJKSMAP, batch, SignRoom, revision-chain, signing-order, and anchor capabilities are SDK APIs; dedicated CLI commands for those V3 workflows are not included in 3.0.0. The CLI continues to route folder/MJKSMAP/batch, SignRoom, legacy V2 TSA-token input, and signing-order operations through `--v2`; `--v1` is reserved for legacy V1 workflows. See [CLI_README.md](./CLI_README.md) for the exact command boundary.
 
 [![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
 
@@ -245,6 +245,7 @@ The CLI uses V3 by default for single-file signing, verification, authenticated 
 | [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
 | [TRUST_LIFECYCLE.md](./TRUST_LIFECYCLE.md) | Caller-configured V3 trust providers, identity/authorization separation, and current key lifecycle outcomes. |
 | [SECURITY_ASSURANCE.md](./SECURITY_ASSURANCE.md) | Deterministic parser fuzzing, coverage thresholds, dependency audit, SBOM artifacts, CodeQL, and optional browser smoke. |
+| [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) | Application-owned archival evidence, trusted-time and trust snapshots, revision retention, and long-term re-verification boundaries. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Shared `.mjksig` transport framing and legacy V1 payload details; current V3 logical schema is specified separately. |
 | [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |
 | [TSA_SPEC.md](./TSA_SPEC.md) | MajikTimestamp protocol, canonical payloads, and verification model. |
