@@ -37,6 +37,8 @@ import type {
   VerifyEnvelopeOptionsV3,
   EnvelopeVerificationV3,
   SealVerificationV3,
+  MajikTimestampV3,
+  TSAVerificationOptionsV3,
 } from "./types.js";
 import type { CreateEnvelopeV3Options } from "./handler.js";
 import { MajikSignatureV3 } from "./handler.js";
@@ -317,6 +319,32 @@ export class MajikSignatureEmbedV3 {
     return {
       blob: bytesToBlob(bytes, prepared.mimeType),
       envelope: sealed,
+      handler: prepared.handler.name,
+      mimeType: prepared.mimeType,
+    };
+  }
+
+  /**
+   * Attach a V3 timestamp token to an embedded signer record and re-embed the
+   * updated immutable envelope. A token must be attached before sealing.
+   */
+  static async attachTSAFile(
+    file: FileLike,
+    signerId: string,
+    timestamp: MajikTimestampV3,
+    options: { mimeType?: string; forceFallback?: boolean } & TSAVerificationOptionsV3 = {},
+  ): Promise<{ blob: Blob; envelope: MajikSignatureEnvelopeV3; handler: string; mimeType: string }> {
+    const prepared = await prepare(file, options);
+    const envelope = await embeddedEnvelope(prepared.handler, prepared.bytes);
+    if (!envelope) {
+      throw new MajikSignatureValidationError("Cannot attach a V3 TSA token without an embedded V3 envelope", "file");
+    }
+    const updated = await envelope.withTSA(signerId, timestamp, options);
+    const original = await prepared.handler.strip(prepared.bytes);
+    const bytes = await prepared.handler.embed(original, serializeEmbeddedEnvelopeV3(updated));
+    return {
+      blob: bytesToBlob(bytes, prepared.mimeType),
+      envelope: updated,
       handler: prepared.handler.name,
       mimeType: prepared.mimeType,
     };
