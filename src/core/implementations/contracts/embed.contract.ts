@@ -1,21 +1,40 @@
 /**
- * Static capability contract for embedded/detached file-signing modules.
+ * Normalized file-signing capability contract.
  *
- * The option and result types are supplied by each protocol. This is a
- * constructor-side contract; TypeScript's implements clause only checks
- * instance members, so protocol descriptors use satisfies for this shape.
+ * Protocol-specific adapters translate their native static APIs into named
+ * inputs. V1's legacy adapter contract is separate because its cryptographic
+ * operations require an injected static signature adapter.
  */
 export interface MajikSignatureEmbedImplementationContract<
-  TFile,
-  TKey,
-  TSignOptions,
-  TDetachedOptions,
-  TVerifyOptions,
+  TSignInput,
+  TDetachedSignInput,
+  TVerifyInput,
+  TVerifyDetachedInput,
   TSignResult,
-  TDetachedResult,
+  TDetachedSignResult,
+  TVerifyResult,
+> {
+  signFile(input: TSignInput): Promise<TSignResult>;
+  signFileDetached(input: TDetachedSignInput): Promise<TDetachedSignResult>;
+  verifyFile(input: TVerifyInput): Promise<TVerifyResult>;
+  verifyFileDetached(input: TVerifyDetachedInput): Promise<TVerifyResult>;
+}
+
+/**
+ * V1 legacy Embed orchestration capability. It accepts a signature adapter
+ * because the V1 module intentionally does not own the crypto implementation.
+ */
+export interface MajikSignatureLegacyEmbedImplementationContract<
+  TEmbedInput,
+  TSignAndEmbedInput,
+  TVerifyInput,
+  TVerifyDetachedInput,
+  TEmbedResult,
+  TSignAndEmbedResult,
   TVerification,
 > {
-  signFile(file: TFile, key: TKey, options?: TSignOptions): Promise<TSignResult>;
-  signFileDetached(file: TFile, key: TKey, options?: TDetachedOptions): Promise<TDetachedResult>;
-  verifyFile(file: TFile, options?: TVerifyOptions): Promise<TVerification>;
+  embed(input: TEmbedInput): Promise<TEmbedResult>;
+  signAndEmbed(input: TSignAndEmbedInput): Promise<TSignAndEmbedResult>;
+  verify(input: TVerifyInput): Promise<TVerification>;
+  verifyDetached(input: TVerifyDetachedInput): Promise<TVerification>;
 }
