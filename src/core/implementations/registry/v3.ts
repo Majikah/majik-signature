@@ -26,7 +26,7 @@ const signatureFactory = {
 
 const envelopeFactory = {
   fromJSON(input: unknown) {
-    return MajikSignatureEnvelopeV3.fromJSON(input);
+    return MajikSignatureEnvelopeV3.fromJSON(input as Parameters<typeof MajikSignatureEnvelopeV3.fromJSON>[0]);
   },
   fromCBOR(input: Uint8Array | ArrayBuffer) {
     return MajikSignatureEnvelopeV3.fromCBOR(input);
@@ -35,7 +35,7 @@ const envelopeFactory = {
 
 const mapFactory = {
   fromJSON(input: unknown) {
-    return MajikSignatureMapV3.fromJSON(input);
+    return MajikSignatureMapV3.fromJSON(input as Parameters<typeof MajikSignatureMapV3.fromJSON>[0]);
   },
 } satisfies MajikSignatureMapFactoryContract<unknown, MajikSignatureMapV3>;
 
