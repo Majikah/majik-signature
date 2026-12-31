@@ -253,6 +253,50 @@ describe("Majik Signature V3", () => {
     expect(revoked.sealIntegrity.trustEvaluation?.status).toBe("untrusted");
   });
 
+  it("passes asserted signing and verification times to the trust provider", async () => {
+    const content = "time-aware provider integration";
+    const envelope = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "allowlist", allowedSigners: [expectedSigner(issuer)] },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const requests: TrustProviderRequest[] = [];
+    const provider: TrustProvider = {
+      resolveSigner: (request) => {
+        requests.push(request);
+        const expected = expectedSigner(issuer);
+        return {
+          signerId: expected.signerId,
+          identityStatus: "trusted",
+          authorizedPurposes: [request.purpose],
+          keys: expected.keys.map((entry) => ({
+            ...entry,
+            status: "retired" as const,
+            retiredAt: "2027-01-01T00:00:00.000Z",
+          })),
+          sourceId: "historical-trust-store",
+        };
+      },
+    };
+
+    const result = await sealed.verify({
+      trustProvider: provider,
+      requireTrustedSigners: true,
+      requireTrustedSealer: true,
+      now: new Date(STAMP),
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.cryptographicallyValid).toBe(true);
+    expect(result.results[0]?.trustEvaluation.keyStatuses[0]?.status).toBe("retired");
+    expect(result.results[0]?.trustEvaluation.keyStatuses[0]?.validAtSigning).toBe("valid");
+    expect(requests).toHaveLength(2);
+    expect(requests.map((request) => request.purpose)).toEqual(["signer", "sealer"]);
+    expect(requests.every((request) => request.signedAt === STAMP)).toBe(true);
+    expect(requests.every((request) => request.verificationTime === STAMP)).toBe(true);
+  });
+
   it("fails verification for an unsigned V3 envelope", async () => {
     const envelope = MajikSignatureEnvelopeV3.empty({
       signers: { mode: "open" },
