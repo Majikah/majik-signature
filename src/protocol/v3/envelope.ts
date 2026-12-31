@@ -29,7 +29,7 @@ import {
 import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import { evaluateSignerTrust } from "../../core/trust/evaluate.js";
-import type { TrustPurpose, TrustedSignerResolution } from "../../core/trust/types.js";
+import type { TrustEvaluationContext, TrustPurpose, TrustedSignerResolution } from "../../core/trust/types.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
@@ -560,6 +560,9 @@ export class MajikSignatureEnvelopeV3 {
   }
 
   async verify(options: VerifyEnvelopeOptionsV3 = {}): Promise<EnvelopeVerificationV3> {
+    const verificationDate = options.now ?? new Date();
+    const verificationTime = verificationDate.toISOString();
+    const trustContext: TrustEvaluationContext = { verificationTime };
     const policyIntegrity = this.verifyPolicyIntegrity();
     const trusted = new Map((options.expectedSigners ?? []).map((entry) => [entry.signerId, entry]));
     if (trusted.size !== (options.expectedSigners ?? []).length) {
@@ -577,9 +580,17 @@ export class MajikSignatureEnvelopeV3 {
             signerId: signature.signerId,
             purpose: "signer",
             algorithms: signature.algorithms,
+            signedAt: signature.timestamp,
+            verificationTime,
           })
         : undefined;
-      const trustEvaluation = evaluateSignerTrust(signature.toJSON(), resolution, "signer");
+      const signatureTrustContext: TrustEvaluationContext = {
+        ...trustContext,
+        signedAt: signature.timestamp,
+      };
+      const trustEvaluation = evaluateSignerTrust(
+        signature.toJSON(), resolution, "signer", signatureTrustContext,
+      );
       const signer = expectedSigner(signature.toJSON());
       const policyHash = signature.policyHash;
       const recordVerification = options.content !== undefined
@@ -587,13 +598,13 @@ export class MajikSignatureEnvelopeV3 {
             options.content,
             signature,
             signer,
-            { ...(options.now ? { now: options.now } : {}) },
+            { now: verificationDate },
           )
         : await MajikSignatureRecordV3.verifyHash(
             signature.contentHash,
             signature,
             signer,
-            { ...(options.now ? { now: options.now } : {}) },
+            { now: verificationDate },
           );
       const trustedIdentity = trustEvaluation.status === "trusted";
       results.push({
@@ -627,12 +638,19 @@ export class MajikSignatureEnvelopeV3 {
             signerId: this.#seal.sealedBy,
             purpose: "sealer",
             algorithms: this.#seal.signature.signatures.map((entry) => entry.alg),
+            signedAt: this.#seal.timestamp,
+            verificationTime,
           })
         : undefined;
+      const sealerTrustContext: TrustEvaluationContext = {
+        ...trustContext,
+        signedAt: this.#seal.timestamp,
+      };
       const sealerTrustEvaluation = evaluateSignerTrust(
         this.#seal.signature,
         sealerResolution,
         "sealer",
+        sealerTrustContext,
       );
       const expectedSealer = options.expectedSealer ??
         (sealerTrustEvaluation.status === "trusted" && sealerResolution
