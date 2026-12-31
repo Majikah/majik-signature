@@ -54,6 +54,7 @@ export type * from "./core/embed/types.js";
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 export * from "./core/errors.js";
+export * from "./core/trust/index.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 export * from "./core/constants.js";
