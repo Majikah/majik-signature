@@ -16,6 +16,8 @@ The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a
 
 The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, V3 timestamp requests/tokens, authenticated MJKSMAP and buffered/streaming batch operations, SignRoom file-context operations, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
 
+The V1/V2/V3 implementation registry and the compile-time contracts shared by records, envelopes, maps and workflow capabilities are documented in [Versioned implementation contracts](./docs/architecture/versioned-implementation-contracts.md). Import the public contract types and descriptors from `@majikah/majik-signature/implementations`, or import only the interfaces from `@majikah/majik-signature/implementations/contracts`.
+
 ~~~ts
 const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
 const signerDescriptor = MajikSignature.v3.expectedSignerFromKey(coSignerKey);
