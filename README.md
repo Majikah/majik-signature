@@ -238,6 +238,7 @@ The CLI uses V3 by default for single-file signing, verification, and authentica
 | [MIGRATION_V3.md](./MIGRATION_V3.md) | V3-default 3.0.0 migration and non-destructive V1/V2 evidence preservation. |
 | [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) | V3 milestone coverage, compatibility invariants, and 3.0.0 release gates. |
 | [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
+| [SECURITY_ASSURANCE.md](./SECURITY_ASSURANCE.md) | Deterministic parser fuzzing, coverage thresholds, dependency audit, SBOM artifacts, CodeQL, and optional browser smoke. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Shared `.mjksig` transport framing and legacy V1 payload details; current V3 logical schema is specified separately. |
 | [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |
 | [TSA_SPEC.md](./TSA_SPEC.md) | MajikTimestamp protocol, canonical payloads, and verification model. |

@@ -140,7 +140,9 @@
     "lint": "node scripts/security-lint.mjs",
     "release:prepare": "node scripts/release-prepare.mjs",
     "test:package": "npm run build && node scripts/package-smoke.mjs",
-    "test:browser": "npm run build && node scripts/browser-smoke.mjs"
+    "test:browser": "npm run build && node scripts/browser-smoke.mjs",
+    "test:fuzz": "vitest run test/parser-fuzz.test.ts",
+    "test:coverage": "npm install --no-save --package-lock=false @vitest/coverage-v8@5.1.2 && vitest run --coverage"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.6.0",

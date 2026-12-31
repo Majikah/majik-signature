@@ -1,0 +1,52 @@
+# Security assurance and release evidence
+
+This document describes the repository's repeatable security-assurance checks. It complements [SECURITY.md](./SECURITY.md); passing these automated checks is not a cryptographic audit or proof that the implementation is vulnerability-free.
+
+## Deterministic parser fuzzing
+
+The full Vitest suite includes `test/parser-fuzz.test.ts`. The separate command is:
+
+```bash
+npm run test:fuzz
+```
+
+The suite uses fixed, recorded seeds and bounded input sizes. It covers deterministic-CBOR round-trips and malformed encodings, V3 record and envelope mutation, V3 content verification after accepted mutations, MJKSMAP container mutation, and malformed V3 JSON schemas. A regression must be fixed with an ordinary deterministic test or minimized fixture; do not replace a failing seed with a new random seed.
+
+The fuzz suite is intentionally a bounded regression/property suite, not an unbounded coverage-guided fuzzer. Seeds and mutation counts are checked into source. It does not claim exhaustive parser exploration.
+
+## Coverage
+
+Run:
+
+```bash
+npm run test:coverage
+```
+
+This installs the Vitest V8 coverage provider at the exact version matching the repository's Vitest release without changing `package.json` or `package-lock.json`, then runs the complete suite. The coverage report is scoped to the security-sensitive CBOR, input-validation, V2 manifest, and V3 record/envelope modules listed in `vitest.config.ts`.
+
+The configured aggregate thresholds are 60% lines/statements, 55% functions, and 45% branches. Each included file must also meet the per-file floors. Adjust thresholds only after reviewing the generated report and adding behavioral tests; do not lower them merely to silence a failing gate.
+
+CI uploads `coverage-summary.json` and `lcov.info` as the `parser-coverage-node-22` artifact.
+
+## Dependency audit and SBOM
+
+Run the dependency audit locally with:
+
+```bash
+npm audit --audit-level=high
+npm audit --json
+```
+
+The CI job captures the complete JSON audit report, generates a CycloneDX SBOM from the installed lockfile-resolved dependency tree, and uploads both as the `dependency-assurance` artifact. The job fails when npm reports a high or critical vulnerability. Moderate and low findings remain visible in the JSON report and still require maintainer review; the high/critical threshold is not a claim that lower-severity issues are harmless.
+
+The SBOM is a dependency inventory. It does not prove that a dependency is safe, that a particular binary was built from these sources, or that the published package has a specific provenance unless that provenance is independently verified.
+
+## Full-source static analysis
+
+The `.github/workflows/codeql.yml` workflow runs GitHub CodeQL against the repository's JavaScript and TypeScript source using the `security-extended` and `security-and-quality` query suites. It runs on pull requests, pushes to the protected default branches, and weekly on a schedule. Third-party actions are referenced by immutable commit SHA.
+
+CodeQL findings must be triaged. A clean run means the configured queries completed; it is not a formal proof of correctness or a substitute for manual review, dependency auditing, adversarial testing, or independent cryptographic assessment.
+
+## Browser smoke
+
+`npm run test:browser` remains available for optional local/manual validation. The current Chrome `--dump-dom` smoke test is deliberately excluded from required GitHub-hosted CI because the runner's Chrome process timed out. Do not treat browser smoke as a passing release gate unless it is actually run successfully in the relevant environment.
