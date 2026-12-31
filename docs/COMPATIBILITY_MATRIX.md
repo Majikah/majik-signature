@@ -227,4 +227,4 @@ implemented, and regression-tested.
 
 ### V3 and the 3.0.0 default transition
 
-V3 is the current root default for new raw records and single-file workflows. MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors remain V2-only and are available through `MajikSignature.v2`. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.
+V3 is the current root default for new raw records and single-file workflows. MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors remain V2-only and are available through `MajikSignature.v2`. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_GUIDE.md), and [V3_COMPATIBILITY_MATRIX.md](#current-protocol-v3). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.

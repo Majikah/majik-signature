@@ -122,12 +122,12 @@ This implementation provides V3 record signing/verification, issuer-policy envel
 
 The base V3 protocol described in this document deliberately defines record, issuer-policy, co-signing, seal, and container semantics. Additional V3 capabilities were specified as separate extensions during the 3.0.0 finalization and have independent versioned schemas and tests:
 
-- [MJKSMAP V3](./MJKSMAP_V3_SPEC.md) and V3 batch SDK operations;
-- [SignRoom V3](./SIGNROOM_V3_SPEC.md) session/context commitments;
+- [MJKSMAP V3](../MJKSMAP_SPEC.md) and V3 batch SDK operations;
+- [SignRoom V3](#signroom-session-protocol) session/context commitments;
 - [V3 TSA](./TSA_SPEC.md) request-bound timestamp tokens and trusted-time integration;
-- [V3 revision chains, signing-order attestations, and chain-anchor requests](./V3_REVISION_ORDER_ANCHOR_SPEC.md).
+- [V3 revision chains, signing-order attestations, and chain-anchor requests](#revision-signing-order-and-chain-anchor-protocol).
 
-These extensions do not alter V1/V2 payloads or legacy semantics. Their CLI exposure is narrower than the SDK: V3 single-file and TSA request/attachment commands are available, while folder/MJKSMAP/batch, SignRoom, and signing-order CLI workflows remain on V2. Consult [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for routing and [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) for application-owned archival responsibilities.
+These extensions do not alter V1/V2 payloads or legacy semantics. Their CLI exposure is narrower than the SDK: V3 single-file and TSA request/attachment commands are available, while folder/MJKSMAP/batch, SignRoom, and signing-order CLI workflows remain on V2. Consult [V3_COMPATIBILITY_MATRIX.md](./COMPATIBILITY_MATRIX.md) for routing and [LONG_TERM_EVIDENCE_PRESERVATION.md](./TRUST_AND_EVIDENCE.md) for application-owned archival responsibilities.
 
 
 ---
@@ -313,6 +313,6 @@ order, and anchor artifacts remain handled by the explicit V2 APIs.
 - `MajikSignatureOrderV3.create()` / `.verify()`
 - `createChainAnchorRequestV3()` and `verifyChainAnchorV3()`
 
-See [API_REFERENCE.md](./API_REFERENCE.md) and
-[V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for public
+See [API_REFERENCE.md](../API_REFERENCE.md) and
+[V3_COMPATIBILITY_MATRIX.md](./COMPATIBILITY_MATRIX.md) for public
 surface mapping and release gates.

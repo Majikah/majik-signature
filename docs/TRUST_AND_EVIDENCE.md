@@ -226,4 +226,4 @@ Where an application adds renewed timestamps, new trust snapshots, or a later ex
 
 Majik Signature supplies versioned signing, verification, timestamp, revision-chain, signing-order, and chain-anchor protocol APIs as documented in the relevant specifications. It does **not** provide a general-purpose long-term archival bundle format, storage backend, immutable-retention service, trusted trust-bundle distribution service, global revocation monitor, backup system, or legal-retention enforcement. The application owns those responsibilities and must provide original bytes and independently trusted external evidence when it needs stronger historical claims.
 
-See also [TRUST_LIFECYCLE.md](./TRUST_LIFECYCLE.md), [TSA_SPEC.md](./TSA_SPEC.md), [V3_REVISION_ORDER_ANCHOR_SPEC.md](./V3_REVISION_ORDER_ANCHOR_SPEC.md), and [SECURITY.md](./SECURITY.md).
+See also [TRUST_LIFECYCLE.md](#caller-configured-trust-lifecycle), [TSA_SPEC.md](./TSA_SPEC.md), [V3_REVISION_ORDER_ANCHOR_SPEC.md](./V3_PROTOCOL_SPEC.md), and [SECURITY.md](../SECURITY.md).
