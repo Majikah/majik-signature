@@ -2,7 +2,7 @@
 
 The `mjksig` executable is the Node.js command-line interface for `@majikah/majik-signature`. It signs and verifies files and folders, creates and co-signs MJKSMAP manifests, seals existing envelopes, checks signing permission, and inspects signature metadata.
 
-> For the SDK overview and V3 quick start, see [README.md](./docs/README.md). For TypeScript methods, types, workflow examples, and file-format details, see [API_REFERENCE.md](./API_REFERENCE.md).
+> For the SDK overview and V3 quick start, see [README.md](./README.md). For TypeScript methods, types, workflow examples, and file-format details, see [API_REFERENCE.md](./API_REFERENCE.md).
 
 ## Compatibility and requirements
 
@@ -205,7 +205,7 @@ V2 policy schema v0/v1 envelopes remain verifiable; the V3 policy has its own
 versioned canonical commitment.
 
 
-The current SDK registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The full algorithm IDs, standards lineage, maturity status, and selection guidance are maintained in the canonical [Supported signature algorithms](./docs/README.md#supported-signature-algorithms) table. The [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md) describes the three composite IDs.
+The current SDK registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The full algorithm IDs, standards lineage, maturity status, and selection guidance are maintained in the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md) describes the three composite IDs.
 
 You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the protocol record limit of 32 entries. Each selected algorithm must have a matching private key in the supplied Majik Key. New keys include Ed25519 and ML-DSA-87 by default; additional algorithms must be included when the key is created/restored or added later through Majik Key. The CLI does not create a missing keypair or substitute another algorithm. Falcon-512 and Falcon-1024 remain experimental padded Round 3 implementations, not FN-DSA / FIPS 206. Reserved or unsupported IDs (including FN-DSA and LMS) cannot be selected; ML-KEM is for key encapsulation, not signing.
 
@@ -717,6 +717,6 @@ npx --yes @majikah/majik-signature@latest verify ./release --v2 --map ./release/
 - Use `inspect` for metadata discovery, not as a replacement for verification.
 - Use `--json` for automation and parse operation-specific results rather than terminal prose.
 
-For the SDK API and wire-format specifications, see [README.md](./docs/README.md), [MJKSIG_SPEC.md](./MJKSIG_SPEC.md), and [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md).
+For the SDK API and wire-format specifications, see [README.md](./README.md), [MJKSIG_SPEC.md](./MJKSIG_SPEC.md), and [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md).
 
 **Sign. Anchor. Verify. Trust the Chain. Just like Majik.**
