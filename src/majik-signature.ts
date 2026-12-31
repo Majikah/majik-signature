@@ -1,9 +1,10 @@
+import { MajikSignatureProtocolImplementations } from "./core/implementations/index.js";
 /**
  * Stable Majik Signature facade.
  *
- * The latest protocol (v3) is used for new records and single-file workflows.
- * Use `MajikSignature.v2` for V2 maps, batch, SignRoom, legacy V2 TSA tokens,
- * revisions, and chain anchors. V3 provides its own timestamp-token format.
+ * The latest protocol (v3) is used for new records, file workflows, TSA,
+ * SignRoom and MJKSMAP/batch operations. Use `MajikSignature.v2` or explicit
+ * `...V2` methods for historical V2 formats and legacy workflows.
  * Use `MajikSignature.v1` only for V1 compatibility.
  * Verification dispatches from the declared record version and never retries
  * a failed verification under another protocol.
@@ -24,8 +25,6 @@ import type {
 } from "./core/signature/primitive.js";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
 import { decodeCBOR } from "./core/cbor/index.js";
-import { parseV1SignatureFromCBORValue } from "./protocol/v1/signature.js";
-import { parseV2SignatureFromCBORValue } from "./protocol/v2/signature.js";
 import { base64ToBytes, bytesToBase64, HASH_ALGORITHM_ID } from "./core/hash/index.js";
 import { DEFAULT_SIGNATURE_ALGORITHMS } from "./core/signature/index.js";
 import {
@@ -34,20 +33,11 @@ import {
   isDenseDataArray,
   isPlainDataRecord,
 } from "./core/security/untrusted-input.js";
-import { MajikSignatureV1 } from "./protocol/v1/handler.js";
-import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
-import { MajikSignatureV2 } from "./protocol/v2/handler.js";
-import { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
-import { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
-import { MajikSignatureV3 } from "./protocol/v3/handler.js";
-import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
-import { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
-import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
-import { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
-import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
-import { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
-import { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
-import { MajikSignatureSessionV3 } from "./protocol/v3/session.js";
+import type { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
+import type { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
+import type { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
+import type { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
+import type { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
 import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
@@ -165,9 +155,9 @@ export type SignatureInput =
   | MajikSignatureV3JSON;
 
 function declaredWireVersion(value: unknown): number | undefined {
-  if (MajikSignatureRecordV1.isRecordInstance(value)) return 1;
-  if (MajikSignatureRecordV2.isRecordInstance(value)) return 2;
-  if (MajikSignatureRecordV3.isRecordInstance(value)) return 3;
+  if (MajikSignatureProtocolImplementations.v1.Signature.isRecordInstance(value)) return 1;
+  if (MajikSignatureProtocolImplementations.v2.Signature.isRecordInstance(value)) return 2;
+  if (MajikSignatureProtocolImplementations.v3.Signature.isRecordInstance(value)) return 3;
   if (!isPlainDataRecord(value)) return undefined;
   const version = getOwnDataProperty(value, "version");
   return typeof version === "number" ? version : undefined;
@@ -211,39 +201,54 @@ function isExpectedSignerV3(value: unknown): value is ExpectedSignerV3 {
  * remain available through the explicit V2 handler.
  */
 export class MajikSignature {
-  /** Current default protocol used by unsuffixed signing and file operations. */
-  static readonly currentProtocolVersion = 3 as const;
+  /** Current default protocol, resolved from the typed implementation registry. */
+  static readonly currentProtocolVersion = MajikSignatureProtocolImplementations.v3.version;
+
   /** Explicit legacy V1 handler; use for compatibility workflows only. */
-  static readonly v1 = Object.freeze(new MajikSignatureV1());
+  static readonly v1 = Object.freeze(new MajikSignatureProtocolImplementations.v1.Handler());
   /** Explicit V2 handler for existing artifacts and V2-only capabilities. */
-  static readonly v2 = Object.freeze(new MajikSignatureV2());
-  /** Current V3 handler for policy-bound signatures, authenticated seals, and native timestamp tokens. */
-  static readonly v3 = Object.freeze(new MajikSignatureV3());
+  static readonly v2 = Object.freeze(new MajikSignatureProtocolImplementations.v2.Handler());
+  /** Current V3 handler for policy-bound signatures, authenticated seals and native timestamp tokens. */
+  static readonly v3 = Object.freeze(new MajikSignatureProtocolImplementations.v3.Handler());
 
   /** Current V3 signature-record model. */
-  static readonly Signature = MajikSignatureRecordV3;
+  static readonly Signature = MajikSignatureProtocolImplementations.v3.Signature;
+  static readonly SignatureV1 = MajikSignatureProtocolImplementations.v1.Signature;
+  static readonly SignatureV2 = MajikSignatureProtocolImplementations.v2.Signature;
+  static readonly SignatureV3 = MajikSignatureProtocolImplementations.v3.Signature;
 
-  /** Current V3 envelope model. V2-only MJKSMAP and SignRoom models remain explicit below. */
-  static readonly Envelope = MajikSignatureEnvelopeV3;
+  /** Current V3 envelope model. */
+  static readonly Envelope = MajikSignatureProtocolImplementations.v3.Envelope;
+  static readonly EnvelopeV1 = MajikSignatureProtocolImplementations.v1.Envelope;
+  static readonly EnvelopeV2 = MajikSignatureProtocolImplementations.v2.Envelope;
+  static readonly EnvelopeV3 = MajikSignatureProtocolImplementations.v3.Envelope;
+
   /** Current V3 authenticated MJKSMAP model. */
-  static readonly Map = MajikSignatureMapV3;
-  /** Explicitly named alias for the current V3 MJKSMAP model. */
-  static readonly MapV3 = MajikSignatureMapV3;
-  /** Explicit V2 MJKSMAP model for historical manifests. */
-  static readonly MapV2 = MajikSignatureMapV2;
-  /** Current V3 SignRoom session/context API. */
-  static readonly Session = MajikSignatureSessionV3;
-  /** Explicitly named alias for the current V3 SignRoom API. */
-  static readonly SessionV3 = MajikSignatureSessionV3;
-  /** Explicit V2 SignRoom session API for historical artifacts. */
-  static readonly SessionV2 = MajikSignatureSessionV2;
-  /** Current V3 authenticated batch API. */
-  static readonly Batch = MajikSignatureBatchV3;
-  /** Explicit V2 batch API for historical manifests and workflows. */
-  static readonly BatchV2 = MajikSignatureBatchV2;
-  /** Explicitly named alias for the current V3 batch API. */
-  static readonly BatchV3 = MajikSignatureBatchV3;
+  static readonly Map = MajikSignatureProtocolImplementations.v3.Map;
+  static readonly MapV3 = MajikSignatureProtocolImplementations.v3.Map;
+  static readonly MapV2 = MajikSignatureProtocolImplementations.v2.Map;
+  static readonly MapV1 = MajikSignatureProtocolImplementations.v1.Map;
 
+  /** Current V3 file-embedding implementation. */
+  static readonly Embed = MajikSignatureProtocolImplementations.v3.Embed;
+  static readonly EmbedV1 = MajikSignatureProtocolImplementations.v1.Embed;
+  static readonly EmbedV2 = MajikSignatureProtocolImplementations.v2.Embed;
+  static readonly EmbedV3 = MajikSignatureProtocolImplementations.v3.Embed;
+
+  /** Current V3 SignRoom session/context API. */
+  static readonly Session = MajikSignatureProtocolImplementations.v3.Session;
+  static readonly SessionV3 = MajikSignatureProtocolImplementations.v3.Session;
+  /** Explicit V2 SignRoom session API for historical artifacts. */
+  static readonly SessionV2 = MajikSignatureProtocolImplementations.v2.Session;
+
+  /** Current V3 authenticated batch API. */
+  static readonly Batch = MajikSignatureProtocolImplementations.v3.Batch;
+  static readonly BatchV3 = MajikSignatureProtocolImplementations.v3.Batch;
+  /** Explicit V2 batch API for historical manifests and workflows. */
+  static readonly BatchV2 = MajikSignatureProtocolImplementations.v2.Batch;
+
+  /** Typed descriptors for all supported protocol versions and their capabilities. */
+  static readonly Implementations = MajikSignatureProtocolImplementations;
   /** Verify chronological signer order in an embedded V2 file. */
   static verifyFileOrder(
     file: FileLike,
@@ -309,7 +314,7 @@ export class MajikSignature {
 
   /** @deprecated Fixed Ed25519 + ML-DSA-87 projection for V1 compatibility only. */
   static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
-    return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
+    return MajikSignatureProtocolImplementations.v2.Signature.publicKeysFromMajikKey(key);
   }
 
   /** Verify all supplied historical revision bytes against an embedded V2 envelope. */
@@ -736,12 +741,12 @@ export class MajikSignature {
   ): Promise<MajikSignatureRecordV3> {
     const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
-    const policy = MajikSignatureEnvelopeV3.empty(
+    const policy = MajikSignatureProtocolImplementations.v3.Envelope.empty(
       { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
       key.fingerprint,
       algorithms,
     );
-    return MajikSignatureRecordV3.sign(content, key, {
+    return MajikSignatureProtocolImplementations.v3.Signature.sign(content, key, {
       ...options,
       algorithms,
       hashAlgorithm,
@@ -766,12 +771,12 @@ export class MajikSignature {
       algorithm: hashAlgorithm,
     });
     if (!hashed.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
-    const policy = MajikSignatureEnvelopeV3.empty(
+    const policy = MajikSignatureProtocolImplementations.v3.Envelope.empty(
       { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
       key.fingerprint,
       algorithms,
     );
-    return MajikSignatureRecordV3.signHash(hashed.hash, key, {
+    return MajikSignatureProtocolImplementations.v3.Signature.signHash(hashed.hash, key, {
       ...signOptions,
       algorithms,
       hashAlgorithm,
@@ -900,14 +905,14 @@ export class MajikSignature {
       if (!isExpectedSignerV3(signer)) {
         throw new TypeError("V3 stream verification requires an ExpectedSignerV3 key set");
       }
-      const record = MajikSignatureRecordV3.fromJSON(signature);
+      const record = MajikSignatureProtocolImplementations.v3.factories.Signature.fromJSON(signature);
       return (async (): Promise<VerificationResultV3> => {
         const result = await hashSource(source, {
           ...(options.streaming ? options.streaming : {}),
           algorithm: record.contentHash.alg,
         });
         if (!result.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
-        return MajikSignatureRecordV3.verifyHash(
+        return MajikSignatureProtocolImplementations.v3.Signature.verifyHash(
           result.hash,
           record,
           signer,
@@ -985,17 +990,17 @@ export class MajikSignature {
 
   /**
    * Decode one CBOR signature record and dispatch by its declared wire version.
-   * The selected record parser performs the full V1 or V2 CBOR validation.
+   * The selected protocol factory performs the full version-specific CBOR validation.
    */
   static fromCBOR(
     input: Uint8Array | ArrayBuffer,
   ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     const decoded = decodeCBOR(input);
     const version = assertSupportedWireVersion(decoded);
-    if (version === 3) return MajikSignatureRecordV3.fromCBOR(input);
+    if (version === 3) return MajikSignatureProtocolImplementations.v3.factories.Signature.fromCBOR(input);
     return version === 2
-      ? parseV2SignatureFromCBORValue(decoded)
-      : parseV1SignatureFromCBORValue(decoded);
+      ? MajikSignatureProtocolImplementations.v2.factories.Signature.fromCBOR(input)
+      : MajikSignatureProtocolImplementations.v1.factories.Signature.fromCBOR(input);
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */
@@ -1003,9 +1008,9 @@ export class MajikSignature {
     input: unknown,
   ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     if (
-      MajikSignatureRecordV1.isRecordInstance(input) ||
-      MajikSignatureRecordV2.isRecordInstance(input) ||
-      MajikSignatureRecordV3.isRecordInstance(input)
+      MajikSignatureProtocolImplementations.v1.Signature.isRecordInstance(input) ||
+      MajikSignatureProtocolImplementations.v2.Signature.isRecordInstance(input) ||
+      MajikSignatureProtocolImplementations.v3.Signature.isRecordInstance(input)
     ) {
       return input;
     }
@@ -1020,18 +1025,18 @@ export class MajikSignature {
     const value =
       typeof input === "string" ? (JSON.parse(input) as unknown) : input;
     const version = assertSupportedWireVersion(value);
-    if (version === 3) return MajikSignature.v3.fromJSON(value);
+    if (version === 3) return MajikSignatureProtocolImplementations.v3.factories.Signature.fromJSON(value);
     return version === 2
-      ? MajikSignature.v2.fromJSON(value)
-      : MajikSignature.v1.fromJSON(value);
+      ? MajikSignatureProtocolImplementations.v2.factories.Signature.fromJSON(value)
+      : MajikSignatureProtocolImplementations.v1.factories.Signature.fromJSON(value);
   }
 
   /** Normalize a validated v1 record without re-signing its historical payload. */
   static migrateV1ToV2(
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
   ): MajikSignatureRecordV2 {
-    return MajikSignatureRecordV2.fromLegacyJSON(
-      signature instanceof MajikSignatureRecordV1
+    return MajikSignatureProtocolImplementations.v2.Signature.fromLegacyJSON(
+      signature instanceof MajikSignatureProtocolImplementations.v1.Signature
         ? signature.toJSON()
         : signature,
     );
@@ -1062,12 +1067,12 @@ export class MajikSignature {
           "V2 compact signatures require an ExpectedSignerV2 key set",
         );
       }
-      return MajikSignatureRecordV2.fromCompact(
+      return MajikSignatureProtocolImplementations.v2.Signature.fromCompact(
         compact,
         trustedKeys as ExpectedSignerV2,
       );
     }
-    return MajikSignatureRecordV1.fromCompact(
+    return MajikSignatureProtocolImplementations.v1.Signature.fromCompact(
       compact,
       trustedKeys as Pick<
         MajikSignerPublicKeys,
@@ -1101,7 +1106,7 @@ export class MajikSignature {
           "V2 compact verification requires an ExpectedSignerV2 key set",
         );
       }
-      return MajikSignatureRecordV2.verifyCompact(
+      return MajikSignatureProtocolImplementations.v2.Signature.verifyCompact(
         content,
         compact,
         trustedKeys,
@@ -1113,7 +1118,7 @@ export class MajikSignature {
         "V1 compact verification requires MajikSignerPublicKeys",
       );
     }
-    return MajikSignatureRecordV1.verifyCompact(content, compact, trustedKeys);
+    return MajikSignatureProtocolImplementations.v1.Signature.verifyCompact(content, compact, trustedKeys);
   }
 
   /** Build the current V3 expected-signer descriptor from a MajikKey. */
@@ -1208,7 +1213,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SignBatchMapV3Options = {},
   ): Promise<SignBatchMapV3Result> {
-    return MajikSignatureBatchV3.signMap(files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.sign({ files, signer: key, options });
   }
 
   /** Sign exact one-shot streams using V3 and a bounded-memory hash pass. */
@@ -1217,7 +1222,7 @@ export class MajikSignature {
     key: MajikKey,
     options: BatchStreamingOptionsV3 = {},
   ): Promise<SignBatchMapStreamV3Result> {
-    return MajikSignatureBatchV3.signMapStream(files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.signStream({ files, signer: key, options });
   }
 
   /** Verify buffered files against an authenticated V3 MJKSMAP manifest. */
@@ -1226,7 +1231,7 @@ export class MajikSignature {
     files: BatchVerifyFileInputV3[],
     options: BatchVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMap(map, files, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verify({ manifest: map, files, options });
   }
 
   /** Verify one-shot streams against an authenticated V3 MJKSMAP manifest. */
@@ -1235,7 +1240,7 @@ export class MajikSignature {
     files: StreamingBatchVerifyInputV3[],
     options: BatchStreamingVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMapStream(map, files, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verifyStream({ manifest: map, files, options });
   }
 
   /** Verify V3 batch files while resolving one supplied MajikKey as trust evidence. */
@@ -1247,14 +1252,14 @@ export class MajikSignature {
       trustProvider?: import("./core/trust/types.js").TrustProvider;
     } = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMapWithKey(map, files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verifyWithKey({ manifest: map, files, key, options });
   }
 
   /** Aggregate V3 batch-file verification outcomes. */
   static summarizeBatchVerification(
     results: readonly BatchFileVerificationV3[],
   ): BatchVerifySummaryV3 {
-    return MajikSignatureBatchV3.summarizeBatchVerification(results);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.summarize(results);
   }
 
   /** Explicit V2 buffered batch signing compatibility API. */
@@ -1374,7 +1379,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SignRoomSignFileV3Options,
   ): Promise<SignRoomSignFileDetachedV3Result> {
-    return MajikSignatureSessionV3.signFileDetached(file, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.signFile({ file, key, options });
   }
 
   /** Create and embed a V3 file signature bound to an authoritative SignRoom context. */
@@ -1383,7 +1388,11 @@ export class MajikSignature {
     key: MajikKey,
     options: SignRoomSignFileV3Options,
   ): Promise<SignRoomSignFileV3Result> {
-    return MajikSignatureSessionV3.signFile(file, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.signFileEmbedded({
+      file,
+      key,
+      options,
+    });
   }
 
   /** Verify a detached V3 SignRoom file against authoritative participant contexts. */
@@ -1392,7 +1401,7 @@ export class MajikSignature {
     envelope: EnvelopeInputV3,
     options: SignRoomVerifyFileV3Options,
   ): Promise<SessionFileVerificationResultV3> {
-    return MajikSignatureSessionV3.verifyFileDetached(file, envelope, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.verifyFile({ file, envelope, options });
   }
 
   /** Explicit V2 detached SignRoom signing compatibility API. */

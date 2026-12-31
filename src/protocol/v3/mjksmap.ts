@@ -1,3 +1,4 @@
+import type { MajikSignatureMapContract } from "../../core/implementations/contracts/map.contract.js";
 /**
  * Authenticated V3 MJKSMAP manifest.
  *
@@ -195,7 +196,7 @@ function canonicalEntries(entries: readonly MjksMapEntryV3[]): MjksMapEntryV3[] 
   return normalized;
 }
 
-export class MajikSignatureMapV3 {
+export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMapEntryV3, unknown> {
   readonly #createdAt: string;
   readonly #entries: readonly MjksMapEntryV3[];
   readonly #rootHash: ReturnType<MajikHash["toJSON"]>;

@@ -1,3 +1,4 @@
+import type { MajikSignatureMapContract } from "../../core/implementations/contracts/map.contract.js";
 /**
  * mjksmap-v2.ts
  *
@@ -281,7 +282,7 @@ function entryToCBOR(entry: MjksMapEntryV2): Record<string, unknown> {
  * a path and checking the file digest does not replace verifying its nested
  * signature envelope with trusted public keys.
  */
-export class MajikSignatureMapV2 {
+export class MajikSignatureMapV2 implements MajikSignatureMapContract<2, MjksMapEntryV2, unknown> {
   readonly #version = 2 as const;
   readonly #createdAt: string;
   readonly #entries: readonly MjksMapEntryV2[];

@@ -3,7 +3,31 @@
  * Public API surface for majik-signature.
  */
 
-export type * from "./protocol/protocol-handler.js";
+export type * from "./core/implementations/contracts/index.js";
+export {
+  MajikSignatureProtocolImplementations,
+  MajikSignatureProtocolImplementationV1,
+  MajikSignatureProtocolImplementationV2,
+  MajikSignatureProtocolImplementationV3,
+} from "./core/implementations/index.js";
+
+export type {
+  ProtocolHandler,
+  ProtocolSignInput,
+  ProtocolSignStreamInput,
+  ProtocolVerifyInput,
+  ProtocolVerifyStreamInput,
+  ProtocolExpectedSignerInput,
+  ProtocolPublicKeysInput,
+  ProtocolVerifyWithKeyInput,
+  ProtocolFileSignInput,
+  ProtocolFileDetachedSignInput,
+  ProtocolSealFileInput,
+  ProtocolSignTSAInput,
+  ProtocolSignSessionFileInput,
+  ProtocolVerifySessionFileInput,
+  ProtocolFileInput,
+} from "./protocol/protocol-handler.js";
 export type * from "./protocol/envelope-handler.js";
 
 // ── Main class ────────────────────────────────────────────────────────────────

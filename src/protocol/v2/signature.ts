@@ -1,3 +1,4 @@
+import type { MajikSignatureRecordContract } from "../../core/implementations/contracts/signature-record.contract.js";
 /**
  * majik-signature-v2.ts
  *
@@ -623,7 +624,7 @@ const V2_RECORD_CONSTRUCTION_TOKEN = Symbol("V2 record construction");
  * internally and encoded as canonical JSON hex or native CBOR byte strings.
  * Parsing validates structure only; use verify() with trusted signer keys to authenticate it.
  */
-export class MajikSignatureRecordV2 {
+export class MajikSignatureRecordV2 implements MajikSignatureRecordContract<2, MajikKeyFingerprint, MajikHash, unknown> {
   readonly #version = 2 as const;
   readonly #payloadVersion: 1 | 2;
   readonly #signerId: MajikKeyFingerprint;

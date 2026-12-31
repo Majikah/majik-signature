@@ -1,3 +1,4 @@
+import type { MajikSignatureMapContract } from "../../core/implementations/contracts/map.contract.js";
 /**
  * core/mjksmap.ts
  *
@@ -114,7 +115,7 @@ function validateAndNormalizePath(path: unknown, field: string): string {
  * nested envelopes. Use the normal MajikSignature verification APIs after
  * resolving an entry. New binary output is MJKSMAP v2 CBOR; v1 JSON remains readable.
  */
-export class MajikSignatureMap {
+export class MajikSignatureMap implements MajikSignatureMapContract<1, MjksMapEntry, unknown> {
   private readonly _version: 1;
   private readonly _createdAt: string;
   private readonly _entries: readonly MjksMapEntry[];
