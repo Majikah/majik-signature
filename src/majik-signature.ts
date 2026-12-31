@@ -1,3 +1,4 @@
+import { MajikSignatureProtocolImplementations } from "./core/implementations/index.js";
 /**
  * Stable Majik Signature facade.
  *
@@ -211,39 +212,54 @@ function isExpectedSignerV3(value: unknown): value is ExpectedSignerV3 {
  * remain available through the explicit V2 handler.
  */
 export class MajikSignature {
-  /** Current default protocol used by unsuffixed signing and file operations. */
-  static readonly currentProtocolVersion = 3 as const;
+  /** Current default protocol, resolved from the typed implementation registry. */
+  static readonly currentProtocolVersion = MajikSignatureProtocolImplementations.v3.version;
+
   /** Explicit legacy V1 handler; use for compatibility workflows only. */
-  static readonly v1 = Object.freeze(new MajikSignatureV1());
+  static readonly v1 = Object.freeze(new MajikSignatureProtocolImplementations.v1.Handler());
   /** Explicit V2 handler for existing artifacts and V2-only capabilities. */
-  static readonly v2 = Object.freeze(new MajikSignatureV2());
-  /** Current V3 handler for policy-bound signatures, authenticated seals, and native timestamp tokens. */
-  static readonly v3 = Object.freeze(new MajikSignatureV3());
+  static readonly v2 = Object.freeze(new MajikSignatureProtocolImplementations.v2.Handler());
+  /** Current V3 handler for policy-bound signatures, authenticated seals and native timestamp tokens. */
+  static readonly v3 = Object.freeze(new MajikSignatureProtocolImplementations.v3.Handler());
 
   /** Current V3 signature-record model. */
-  static readonly Signature = MajikSignatureRecordV3;
+  static readonly Signature = MajikSignatureProtocolImplementations.v3.Signature;
+  static readonly SignatureV1 = MajikSignatureProtocolImplementations.v1.Signature;
+  static readonly SignatureV2 = MajikSignatureProtocolImplementations.v2.Signature;
+  static readonly SignatureV3 = MajikSignatureProtocolImplementations.v3.Signature;
 
-  /** Current V3 envelope model. V2-only MJKSMAP and SignRoom models remain explicit below. */
-  static readonly Envelope = MajikSignatureEnvelopeV3;
+  /** Current V3 envelope model. */
+  static readonly Envelope = MajikSignatureProtocolImplementations.v3.Envelope;
+  static readonly EnvelopeV1 = MajikSignatureProtocolImplementations.v1.Envelope;
+  static readonly EnvelopeV2 = MajikSignatureProtocolImplementations.v2.Envelope;
+  static readonly EnvelopeV3 = MajikSignatureProtocolImplementations.v3.Envelope;
+
   /** Current V3 authenticated MJKSMAP model. */
-  static readonly Map = MajikSignatureMapV3;
-  /** Explicitly named alias for the current V3 MJKSMAP model. */
-  static readonly MapV3 = MajikSignatureMapV3;
-  /** Explicit V2 MJKSMAP model for historical manifests. */
-  static readonly MapV2 = MajikSignatureMapV2;
-  /** Current V3 SignRoom session/context API. */
-  static readonly Session = MajikSignatureSessionV3;
-  /** Explicitly named alias for the current V3 SignRoom API. */
-  static readonly SessionV3 = MajikSignatureSessionV3;
-  /** Explicit V2 SignRoom session API for historical artifacts. */
-  static readonly SessionV2 = MajikSignatureSessionV2;
-  /** Current V3 authenticated batch API. */
-  static readonly Batch = MajikSignatureBatchV3;
-  /** Explicit V2 batch API for historical manifests and workflows. */
-  static readonly BatchV2 = MajikSignatureBatchV2;
-  /** Explicitly named alias for the current V3 batch API. */
-  static readonly BatchV3 = MajikSignatureBatchV3;
+  static readonly Map = MajikSignatureProtocolImplementations.v3.Map;
+  static readonly MapV3 = MajikSignatureProtocolImplementations.v3.Map;
+  static readonly MapV2 = MajikSignatureProtocolImplementations.v2.Map;
+  static readonly MapV1 = MajikSignatureProtocolImplementations.v1.Map;
 
+  /** Current V3 file-embedding implementation. */
+  static readonly Embed = MajikSignatureProtocolImplementations.v3.Embed;
+  static readonly EmbedV1 = MajikSignatureProtocolImplementations.v1.Embed;
+  static readonly EmbedV2 = MajikSignatureProtocolImplementations.v2.Embed;
+  static readonly EmbedV3 = MajikSignatureProtocolImplementations.v3.Embed;
+
+  /** Current V3 SignRoom session/context API. */
+  static readonly Session = MajikSignatureProtocolImplementations.v3.capabilities.Session;
+  static readonly SessionV3 = MajikSignatureProtocolImplementations.v3.capabilities.Session;
+  /** Explicit V2 SignRoom session API for historical artifacts. */
+  static readonly SessionV2 = MajikSignatureProtocolImplementations.v2.capabilities.Session;
+
+  /** Current V3 authenticated batch API. */
+  static readonly Batch = MajikSignatureProtocolImplementations.v3.capabilities.Batch;
+  static readonly BatchV3 = MajikSignatureProtocolImplementations.v3.capabilities.Batch;
+  /** Explicit V2 batch API for historical manifests and workflows. */
+  static readonly BatchV2 = MajikSignatureProtocolImplementations.v2.capabilities.Batch;
+
+  /** Typed descriptors for all supported protocol versions and their capabilities. */
+  static readonly Implementations = MajikSignatureProtocolImplementations;
   /** Verify chronological signer order in an embedded V2 file. */
   static verifyFileOrder(
     file: FileLike,
