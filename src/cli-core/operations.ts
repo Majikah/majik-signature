@@ -1981,6 +1981,7 @@ async function verifyV2MapFolder(
     reason?: string;
     signatures?: unknown[];
     order?: unknown;
+    cryptographicallyValid?: boolean;
     trusted?: boolean;
   }> = [];
 
@@ -1988,13 +1989,13 @@ async function verifyV2MapFolder(
     accountedFor.add(file.relativePath);
     const entry = map.getByPath(file.relativePath);
     if (!entry) {
-      fileResults.push({ path: file.relativePath, status: "not_in_map", reason: "The file is not present in the supplied .mjksmap." });
+      fileResults.push({ path: file.relativePath, status: "not_in_map", cryptographicallyValid: false, trusted: false, reason: "The file is not present in the supplied .mjksmap." });
       continue;
     }
     const bytes = new Uint8Array(await file.blob.arrayBuffer());
     const resolved = map.resolve(file.relativePath, bytes);
     if (!resolved.hashMatches) {
-      fileResults.push({ path: file.relativePath, status: "tampered", reason: "The file bytes do not match the algorithm-tagged digest in the manifest." });
+      fileResults.push({ path: file.relativePath, status: "tampered", cryptographicallyValid: false, trusted: false, reason: "The file bytes do not match the algorithm-tagged digest in the manifest." });
       continue;
     }
     const envelope = MajikSignatureEnvelopeV2.fromJSON(entry.envelope);
@@ -2007,6 +2008,8 @@ async function verifyV2MapFolder(
         status: "invalid",
         reason: errorMessage(error),
         signatures: [],
+        cryptographicallyValid: false,
+        trusted: false,
       });
       continue;
     }
@@ -2032,6 +2035,7 @@ async function verifyV2MapFolder(
       status: valid ? "verified" : "invalid",
       signatures: verification.results,
       order,
+      cryptographicallyValid: verification.cryptographicallyValid,
       trusted: verification.trusted,
       reason: valid ? undefined : verification.reason ?? (order && !order.valid ? "Signing order does not match." : "V2 signature verification failed."),
     });
@@ -2039,9 +2043,12 @@ async function verifyV2MapFolder(
 
   const missing = map.entries.map((entry) => entry.path).filter((path) => !accountedFor.has(path));
   for (const path of missing) {
-    fileResults.push({ path, status: "not_in_map", reason: "The map contains this path, but the file was not supplied for verification." });
+    fileResults.push({ path, status: "not_in_map", cryptographicallyValid: false, trusted: false, reason: "The map contains this path, but the file was not supplied for verification." });
   }
   const allValid = fileResults.every((file) => file.status === "verified");
+  const allCryptographicallyValid =
+    fileResults.length > 0 &&
+    fileResults.every((file) => file.cryptographicallyValid === true);
   const allIdentityTrusted =
     fileResults.length > 0 &&
     fileResults.every((file) => file.status === "verified" && file.trusted === true);
@@ -2049,6 +2056,7 @@ async function verifyV2MapFolder(
     input: inputDirectory, map: mapPath, schemaVersion: 2,
     verdict: allValid ? "valid" : "invalid",
     valid: allValid,
+    cryptographicallyValid: allCryptographicallyValid,
     trusted: allIdentityTrusted,
     files: fileResults, missing, entries: map.size,
   }, allValid, allValid
