@@ -11,9 +11,10 @@ Majik Signature 3.0.0 makes V3 the default for new raw signature records and sin
 | Embedded and detached files | V3 via root file methods | `MajikSignature.v2` or the V2-suffixed root methods |
 | Authenticated file seal | V3 participant-authenticated seal | `MajikSignature.sealV2()` / `MajikSignature.v2.seal()` |
 | Parsing and verification | Dispatch by declared V1/V2/V3 version | Explicit handlers remain available |
-| MJKSMAP and batch workflows | V3 SDK APIs; V2 historical schemas remain supported | Versioned `MajikSignature.v3` APIs and explicit `MajikSignature.v2` compatibility APIs |
-| SignRoom sessions | V3 SDK context protocol; V2 legacy sessions remain supported | Versioned V3 and V2 handlers |
-| Timestamp authorities | Separate V3, V2, and V1 token formats | Matching versioned handler; V3 also has CLI request/attach commands |
+| MJKSMAP and batch workflows | V3 via root `Map`, `Batch`, `signBatchDetached()`, and `verifyFilesFromMjksMap()` methods | `MajikSignature.v2`, `MapV2`, and explicit root `...V2` methods |
+| Streaming batch workflows | V3 via `signBatchDetachedStream()` and `verifyFilesFromMjksMapStream()`; input sources contain exact unsigned bytes | `MajikSignature.v2` streaming methods and `...V2` root methods |
+| SignRoom file sessions | V3 via root `signSessionFile()` / `verifySessionFile()`; embedded signing via `signSessionFileEmbedded()` | `signSessionFileV2()`, `verifySessionFileV2()`, or `MajikSignature.v2` |
+| Timestamp authorities | V3 token issuance via root `signTSA()` and V3 request/attachment APIs | V2 via `signTSAV2()` or `MajikSignature.v2`; V1/V2 tokens remain version-specific |
 | Revision chains and signing order | V3 SDK commitments/attestations; V2 historical workflows remain supported | Versioned V3 APIs or explicit V2 APIs |
 | External chain anchors | V3 seal-bound request/evidence API; V2/V1 helper formats remain supported | Versioned V3 API or explicit legacy handler |
 | CLI single-file workflows | V3 by default | `--v2` or `--v1` |
@@ -122,7 +123,29 @@ const sealResult = await MajikSignature.verifySeal(sealed.blob, {
 
 A valid cryptographic seal does not independently establish the sealer's real-world identity. Supply an independently trusted `ExpectedSignerV3` descriptor when sealer trust is required.
 
-V2 hash-based integrity seals remain available through `MajikSignature.sealFileV2()`, `MajikSignature.sealV2()`, and `MajikSignature.v2`.
+V2 hash-based integrity seals and envelope extraction remain available through `MajikSignature.sealFileV2()`, `MajikSignature.extractEnvelopeV2()`, `MajikSignature.sealV2()`, and `MajikSignature.v2`. The unsuffixed `sealFile()` and `extractEnvelope()` methods use V3; `sealFileV3()` and `extractEnvelopeV3()` are explicit aliases.
+
+## Root-facade workflow migration
+
+The generic root methods now use V3. The previous V2 implementations remain reachable through explicit V2 methods:
+
+~~~ts
+// V3 batch and summary
+const batch = await MajikSignature.signBatchDetached([{ path: "docs/a.pdf", file }], key);
+const results = await MajikSignature.verifyFilesFromMjksMap(
+  batch.manifest,
+  [{ path: "docs/a.pdf", file }],
+  { expectedSigners: [trustedSigner], requireTrustedSigners: true },
+);
+const summary = MajikSignature.summarizeBatchVerification(results.files);
+
+// Historical V2 workflows remain explicit.
+const oldBatch = await MajikSignature.signBatchDetachedV2(v2Files, key);
+const oldSeal = await MajikSignature.sealFileV2(v2File, v2SealedBy);
+const oldEnvelope = await MajikSignature.extractEnvelopeV2(v2File);
+~~~
+
+The same rule applies to `signBatchDetachedStream()`, `verifyFilesFromMjksMapStream()`, `verifyFilesFromMjksMapWithKey()`, `signSessionFile()`, `verifySessionFile()`, and `signTSA()`: their root forms are V3. Use their explicit `...V2` counterparts or `MajikSignature.v2` for historical V2 data.
 
 ## CLI migration
 
