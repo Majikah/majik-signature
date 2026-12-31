@@ -6,9 +6,9 @@
 
 [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its current V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and V2-only workflows such as MJKSMAP, batch signing, SignRoom, and TSA.
+**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its current V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and V2-only workflows such as MJKSMAP, batch signing, SignRoom, archive revisions/order, and chain anchoring; their timestamp-token formats remain versioned and backward compatible.
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, and participant-authenticated seals. V2 retains MJKSMAP batches, SignRoom sessions, TSA tokens, archive revision/order verification, and chain-anchor helpers.
+Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, participant-authenticated seals, request-bound timestamp tokens, and caller-controlled algorithm lifecycle policy. V2 retains MJKSMAP batches, SignRoom sessions, legacy V2 TSA tokens, archive revision/order verification, and chain-anchor helpers.
 
 [![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
@@ -20,7 +20,7 @@ Sign raw content or streams, embed signatures into supported file formats, or ke
 
 ## Overview
 
-The package-root `MajikSignature` facade uses **V3 by default** for new raw records and single-file signing, verification, and authenticated seals. V2-only capabilities (MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and chain anchors) remain available through `MajikSignature.v2`. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
+The package-root `MajikSignature` facade uses **V3 by default** for new raw records and single-file signing, verification, authenticated seals, and native timestamp tokens. V2-only capabilities (MJKSMAP, batch, SignRoom, archive revisions/order, and chain anchors) remain available through `MajikSignature.v2`; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
 
 | Capability | What it provides |
 | --- | --- |
@@ -219,7 +219,7 @@ npm install --global @majikah/majik-signature
 mjksig --help
 ```
 
-The CLI uses V3 by default for single-file signing, verification, and authenticated sealing. Use `--v2` for folder/MJKSMAP/batch, TSA, signing-order, and other V2 workflows; use `--v1` only for legacy V1 workflows. For full command syntax, options, passphrase handling, JSON output, exit codes, and CI recipes, see [CLI_README.md](./CLI_README.md).
+The CLI uses V3 by default for single-file signing, verification, authenticated sealing, and V3 timestamp request/attachment. Use `--v2` for folder/MJKSMAP/batch, SignRoom, legacy V2 TSA-token input, signing-order, and other V2 workflows; use `--v1` only for legacy V1 workflows. For full command syntax, options, passphrase handling, JSON output, exit codes, and CI recipes, see [CLI_README.md](./CLI_README.md).
 
 [![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
 
