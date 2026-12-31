@@ -5,11 +5,12 @@ This document describes the repository's repeatable security-assurance checks. I
 
 ## Latest validated CI evidence
 
-Recorded for PR #37 head `50073bfd458d8f25d2a687d371180235253019cf` on 2026-12-31:
+Recorded for PR #37 final implementation head `3749dc58e8f24f534c50a1cae1591852d244aabb` on 2027-01-01:
 
-- [Current PR CI run](https://github.com/Majikah/majik-signature/actions/runs/53004929146): both Node 22.12 and Node 24 build/test jobs, both installed-package consumer tests, and the security-sensitive coverage job passed.
-- [Current PR Security Assurance run](https://github.com/Majikah/majik-signature/actions/runs/53004929141): dependency audit/SBOM workflow passed with the configured high/critical gate.
-- The implementation/test head `cfbb31928b220b88f7b5e13f01b09ce1bd819036` had 53 Vitest files, 1,030 passed and 7 skipped on both Node versions; coverage was 84.19% lines, 82.5% statements, 98.56% functions, and 78.72% branches. The current `50073...` head adds a tracker-only change and its own CI and Security Assurance runs passed.
+- [Final PR CI run](https://github.com/Majikah/majik-signature/actions/runs/53010219579): both Node 22.12 and Node 24 build/test jobs, both installed-package consumer tests, and the security-sensitive parser coverage job passed.
+- [Final PR Security Assurance run](https://github.com/Majikah/majik-signature/actions/runs/53010219462): dependency audit and CycloneDX SBOM workflow passed with the configured high/critical gate.
+- The full suite reported 53 Vitest files, 1,032 passed and 7 skipped on both Node versions. Coverage was 84.19% lines, 82.5% statements, 98.56% functions, and 78.72% branches.
+- [Coverage artifact](https://github.com/Majikah/majik-signature/actions/runs/53010219579/artifacts/18349026169) contains the security-sensitive parser coverage report.
 
 The current audit result retains two moderate development-toolchain advisories through TypeDoc/minimatch and reports zero high or critical findings. The TypeDoc-compatible remediation is not yet available; do not force the incompatible minimatch v11 override.
 
