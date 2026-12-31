@@ -254,13 +254,15 @@ describe("Majik Signature V3", () => {
   });
 
   it("passes asserted signing and verification times to the trust provider", async () => {
+    const historicalStamp = "2026-06-01T00:00:00.000Z";
+    const verificationTime = "2026-12-31T00:00:00.000Z";
     const content = "time-aware provider integration";
     const envelope = await MajikSignature.v3.createEnvelope(content, issuer, {
       signers: { mode: "allowlist", allowedSigners: [expectedSigner(issuer)] },
       algorithms: { mode: "issuer" },
-      timestamp: STAMP,
+      timestamp: historicalStamp,
     });
-    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const sealed = await envelope.withSeal(issuer, { timestamp: historicalStamp });
     const requests: TrustProviderRequest[] = [];
     const provider: TrustProvider = {
       resolveSigner: (request) => {
@@ -273,7 +275,7 @@ describe("Majik Signature V3", () => {
           keys: expected.keys.map((entry) => ({
             ...entry,
             status: "retired" as const,
-            retiredAt: "2027-01-01T00:00:00.000Z",
+            retiredAt: "2026-07-01T00:00:00.000Z",
           })),
           sourceId: "historical-trust-store",
         };
@@ -284,7 +286,7 @@ describe("Majik Signature V3", () => {
       trustProvider: provider,
       requireTrustedSigners: true,
       requireTrustedSealer: true,
-      now: new Date(STAMP),
+      now: new Date(verificationTime),
     });
 
     expect(result.valid).toBe(false);
@@ -297,8 +299,8 @@ describe("Majik Signature V3", () => {
     expect(result.results[0]?.trustEvaluation.keyStatuses[0]?.validAtSigning).toBe("valid");
     expect(requests).toHaveLength(2);
     expect(requests.map((request) => request.purpose)).toEqual(["signer", "sealer"]);
-    expect(requests.every((request) => request.signedAt === STAMP)).toBe(true);
-    expect(requests.every((request) => request.verificationTime === STAMP)).toBe(true);
+    expect(requests.every((request) => request.signedAt === historicalStamp)).toBe(true);
+    expect(requests.every((request) => request.verificationTime === verificationTime)).toBe(true);
   });
 
   it("fails verification for an unsigned V3 envelope", async () => {
