@@ -38,7 +38,7 @@ describe("Majik Signature V3 timestamp authority", () => {
       timestamp: SIGNED_AT,
     });
     const request = record.buildTSARequestPayload(scope, HASH_ALGORITHM_ID.SHA3_256);
-    const token = await MajikSignature.v3.signTSA(request, tsa, {
+    const token = await MajikSignature.signTSA(request, tsa, {
       id: TSA_ID,
       signerFingerprint: tsa.fingerprint,
       policyId: "test-accuracy-profile",
