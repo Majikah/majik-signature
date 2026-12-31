@@ -198,7 +198,7 @@ describe("time-aware signer trust evaluation", () => {
       subject,
       trustedResolution({
         authorizationValidFrom: "2026-05-01T00:00:00.000Z",
-        authorizationValidUntil: "2026-07-01T00:00:00.000Z",
+        authorizationValidUntil: "2027-07-01T00:00:00.000Z",
       }),
       "signer",
       context,
@@ -206,6 +206,44 @@ describe("time-aware signer trust evaluation", () => {
     expect(validAuthorization.status).toBe("trusted");
     expect(validAuthorization.identityTrusted).toBe(true);
     expect(validAuthorization.authorized).toBe(true);
+  });
+
+  it("requires trusted time when key validity expired after the asserted signing time", () => {
+    const expiredAfterSigning = evaluateSignerTrust(
+      subject,
+      trustedResolution({
+        keys: [{
+          id: KeyId.ED25519,
+          publicKey: PUBLIC_KEY,
+          status: "active",
+          validFrom: "2026-01-01T00:00:00.000Z",
+          validUntil: "2026-07-01T00:00:00.000Z",
+        }],
+      }),
+      "signer",
+      context,
+    );
+    expect(expiredAfterSigning.status).toBe("unknown");
+    expect(expiredAfterSigning.timeEvidenceRequired).toBe(true);
+    expect(expiredAfterSigning.reasonCodes).toContain("signing-time-not-attested");
+    expect(expiredAfterSigning.keyStatuses[0]?.validAtSigning).toBe("valid");
+  });
+
+  it("requires trusted time when purpose authorization expired after the asserted signing time", () => {
+    const expiredAfterSigning = evaluateSignerTrust(
+      subject,
+      trustedResolution({
+        authorizationValidFrom: "2026-01-01T00:00:00.000Z",
+        authorizationValidUntil: "2026-07-01T00:00:00.000Z",
+      }),
+      "signer",
+      context,
+    );
+    expect(expiredAfterSigning.identityTrusted).toBe(true);
+    expect(expiredAfterSigning.authorized).toBe(true);
+    expect(expiredAfterSigning.status).toBe("unknown");
+    expect(expiredAfterSigning.timeEvidenceRequired).toBe(true);
+    expect(expiredAfterSigning.reasonCodes).toContain("signing-time-not-attested");
   });
 
   it("returns unknown for malformed provider lifecycle timestamps", () => {
