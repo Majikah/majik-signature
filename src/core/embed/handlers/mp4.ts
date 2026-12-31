@@ -33,6 +33,7 @@ class DuplicateMajikMp4BoxError extends Error {
   }
 }
 
+/** MP4/ISO-BMFF format handler that embeds and extracts signature metadata in supported media containers. */
 export class Mp4Handler implements FormatHandler {
   readonly name = "MP4/MOV";
   readonly supportedMimeTypes = [

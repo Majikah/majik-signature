@@ -36,6 +36,7 @@ class DuplicateMajikWavChunkError extends Error {
   }
 }
 
+/** WAV format handler that embeds and extracts signature metadata in supported WAV metadata chunks. */
 export class WavHandler implements FormatHandler {
   readonly name = "WAV";
   readonly supportedMimeTypes = [
