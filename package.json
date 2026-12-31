@@ -125,7 +125,7 @@
     "cms",
     "certificate-signing"
   ],
-  "homepage": "https://github.com/Majikah/majik-signature/blob/main/docs/README.md",
+  "homepage": "https://github.com/Majikah/majik-signature#readme",
   "bugs": {
     "url": "https://github.com/Majikah/majik-signature/issues"
   },
