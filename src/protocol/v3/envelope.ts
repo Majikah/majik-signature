@@ -297,7 +297,8 @@ export class MajikSignatureEnvelopeV3 {
   }
 
   assertCanSign(signer: ExpectedSignerV3, algorithms: readonly KeyId[]): void {
-    if (this.isSealed) throw new TypeError("A sealed V3 envelope cannot accept additional signatures");
+    // This method validates authorization, not mutability. Sealed envelopes
+    // must remain parseable so verification can inspect their committed signers.
     const policy = this.#policy;
     const normalized = canonicalSigner(signer, 0);
     if (policy.signers.mode === "allowlist" &&

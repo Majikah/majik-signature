@@ -147,6 +147,65 @@ export function encodeDeterministicCBOR(value: unknown): Uint8Array {
   return encodeValue(value, 0, { nodes: 0 });
 }
 
+function normalizeDecodedValue(
+  value: unknown,
+  depth: number,
+  state: { nodes: number },
+): unknown {
+  if (depth > MAX_DEPTH) {
+    throw new TypeError("Deterministic CBOR nesting limit exceeded");
+  }
+  state.nodes++;
+  if (state.nodes > MAX_NODES) {
+    throw new TypeError("Deterministic CBOR item-count limit exceeded");
+  }
+
+  if (typeof value === "bigint") {
+    if (
+      value < BigInt(Number.MIN_SAFE_INTEGER) ||
+      value > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+      throw new TypeError("Deterministic CBOR integer exceeds JavaScript's safe-integer range");
+    }
+    return Number(value);
+  }
+
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return value;
+  }
+
+  if (value instanceof Uint8Array) {
+    return Uint8Array.from(value);
+  }
+
+  if (Array.isArray(value)) {
+    if (!isDenseDataArray(value, MAX_NODES)) {
+      throw new TypeError("Decoded deterministic CBOR arrays must be dense");
+    }
+    return value.map((entry) => normalizeDecodedValue(entry, depth + 1, state));
+  }
+
+  if (isPlainDataRecord(value)) {
+    const normalized = Object.create(null) as Record<string, unknown>;
+    for (const key of Object.keys(value)) {
+      Object.defineProperty(normalized, key, {
+        value: normalizeDecodedValue(value[key], depth + 1, state),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return normalized;
+  }
+
+  throw new TypeError("Unsupported decoded value in deterministic CBOR");
+}
+
 /**
  * Decode one CBOR document and reject it unless its bytes are already in the
  * V3 deterministic representation. This detects non-shortest integers,
@@ -157,7 +216,8 @@ export function decodeDeterministicCBOR(input: Uint8Array | ArrayBuffer): unknow
   if (bytes.byteLength > MAX_CBOR_INPUT_BYTES) {
     throw new TypeError(`Deterministic CBOR input exceeds ${MAX_CBOR_INPUT_BYTES} bytes`);
   }
-  const value = decodeCBOR(bytes);
+  const decoded = decodeCBOR(bytes);
+  const value = normalizeDecodedValue(decoded, 0, { nodes: 0 });
   const canonical = encodeDeterministicCBOR(value);
   if (canonical.byteLength !== bytes.byteLength) {
     throw new TypeError("CBOR document is not in deterministic V3 form");

@@ -146,7 +146,7 @@ describe("MajikSignature v2", () => {
     );
     expect(legacyWithKey.valid).toBe(true);
 
-    const unsupported = { ...modern.toJSON(), version: 3 };
+    const unsupported = { ...modern.toJSON(), version: 4 };
     expect(() =>
       MajikSignature.verifyCommitment(unsupported as never, modernSigner),
     ).toThrow(/unsupported signature schema version/i);
@@ -181,7 +181,7 @@ describe("MajikSignature v2", () => {
   it("rejects an unsupported declared schema instead of downgrading to v1", async () => {
     const content = new TextEncoder().encode("unknown schema dispatch");
     const signature = await MajikSignature.sign(content, key);
-    const unsupported = { ...signature.toJSON(), version: 3 };
+    const unsupported = { ...signature.toJSON(), version: 4 };
     expect(() => MajikSignature.fromJSON(unsupported)).toThrow(
       /unsupported signature schema version/i,
     );
