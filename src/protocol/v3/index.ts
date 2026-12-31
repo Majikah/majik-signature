@@ -4,6 +4,16 @@ export type { CreateEnvelopeV3Options } from "./handler.js";
 export { MajikSignatureRecordV3 } from "./signature.js";
 export { MajikSignatureEnvelopeV3 } from "./envelope.js";
 export { MajikSignatureEmbedV3 } from "./embed.js";
+export { MajikSignatureMapV3 } from "./mjksmap.js";
+export { MajikSignatureBatchV3 } from "./batch.js";
+export type * from "./batch.js";
+export { MajikSignatureSessionV3 } from "./session.js";
+export type {
+  SignRoomSignFileV3Options,
+  SignRoomSignFileV3Result,
+  SignRoomSignFileDetachedV3Result,
+  SignRoomVerifyFileV3Options,
+} from "./session.js";
 export type * from "./types.js";
 export * from "../../core/trust/index.js";
 export * from "../../core/algorithm-policy/index.js";
