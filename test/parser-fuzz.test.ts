@@ -185,16 +185,26 @@ describe("deterministic parser/property fuzzing", () => {
 
     for (const seed of SEEDS) {
       for (const mutation of makeMutationCases(original, seed)) {
+        let parsed: MajikSignatureRecordV3 | undefined;
         try {
-          const parsed = MajikSignatureRecordV3.fromCBOR(mutation.bytes);
-          const verification = await MajikSignature.verify(
-            MESSAGE,
-            parsed,
-            trustedSigner,
-          );
-          expect(verification.valid, mutation.label).toBe(false);
+          parsed = MajikSignatureRecordV3.fromCBOR(mutation.bytes);
         } catch (error) {
           expect(error, mutation.label).toBeInstanceOf(Error);
+        }
+
+        if (parsed) {
+          let valid = false;
+          try {
+            valid = (await MajikSignature.verify(
+              MESSAGE,
+              parsed,
+              trustedSigner,
+            )).valid;
+          } catch {
+            // A syntactically accepted but cryptographically unusable mutation is rejected.
+            valid = false;
+          }
+          expect(valid, mutation.label).toBe(false);
         }
         attempts += 1;
       }
@@ -209,17 +219,27 @@ describe("deterministic parser/property fuzzing", () => {
 
     for (const seed of SEEDS) {
       for (const mutation of makeMutationCases(original, seed ^ 0x56454e56)) {
+        let parsed: MajikSignatureEnvelopeV3 | undefined;
         try {
-          const parsed = await MajikSignatureEnvelopeV3.fromMJKSIG(mutation.bytes);
-          const verification = await parsed.verify({
-            content: MESSAGE,
-            expectedSigners: [trustedSigner],
-            requireTrustedSigners: true,
-            now: new Date(STAMP),
-          });
-          expect(verification.valid, mutation.label).toBe(false);
+          parsed = await MajikSignatureEnvelopeV3.fromMJKSIG(mutation.bytes);
         } catch (error) {
           expect(error, mutation.label).toBeInstanceOf(Error);
+        }
+
+        if (parsed) {
+          let valid = false;
+          try {
+            valid = (await parsed.verify({
+              content: MESSAGE,
+              expectedSigners: [trustedSigner],
+              requireTrustedSigners: true,
+              now: new Date(STAMP),
+            })).valid;
+          } catch {
+            // A syntactically accepted but cryptographically unusable mutation is rejected.
+            valid = false;
+          }
+          expect(valid, mutation.label).toBe(false);
         }
         attempts += 1;
       }
@@ -235,11 +255,15 @@ describe("deterministic parser/property fuzzing", () => {
 
     for (const seed of SEEDS) {
       for (const mutation of makeMutationCases(original, seed ^ 0x4d415050)) {
+        let parsed: MajikSignatureMapV2 | undefined;
         try {
-          const parsed = await MajikSignatureMapV2.fromMJKSMAP(mutation.bytes);
-          expect(parsed.toJSON(), mutation.label).toEqual(expected);
+          parsed = await MajikSignatureMapV2.fromMJKSMAP(mutation.bytes);
         } catch (error) {
           expect(error, mutation.label).toBeInstanceOf(Error);
+        }
+
+        if (parsed) {
+          expect(parsed.toJSON(), mutation.label).toEqual(expected);
         }
         attempts += 1;
       }
