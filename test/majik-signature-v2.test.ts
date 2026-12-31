@@ -5,6 +5,8 @@ import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureRecordV1 } from "../src/protocol/v1/signature.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
+import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
+import { MajikSignatureEnvelopeV3 } from "../src/protocol/v3/envelope.js";
 
 import {
   bytesToBase64,
@@ -29,17 +31,17 @@ function expectedSigner(
   };
 }
 
-describe("MajikSignature v2", () => {
+describe("MajikSignature root defaults and V2 compatibility", () => {
   let key: MajikKey;
 
   beforeAll(async () => {
     key = await getTestKey();
   }, 120000);
 
-  it("uses the v2 facade by default and dispatches legacy v1 records explicitly", async () => {
+  it("uses the V3 facade by default and keeps V1/V2 explicitly selectable", async () => {
     const content = new TextEncoder().encode("facade protocol dispatch");
     const modern = await MajikSignature.sign(content, key);
-    expect(modern).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(modern).toBeInstanceOf(MajikSignatureRecordV3);
     expect(
       (
         await MajikSignature.verify(
@@ -49,6 +51,10 @@ describe("MajikSignature v2", () => {
         )
       ).valid,
     ).toBe(true);
+
+    const explicitV2 = await MajikSignature.v2.sign({ content, key });
+    expect(explicitV2).toBeInstanceOf(MajikSignatureRecordV2);
+    expect((await MajikSignature.verify(content, explicitV2, MajikSignature.v2.expectedSignerFromKey(key))).valid).toBe(true);
 
     const objectStyle = await MajikSignature.v2.sign({
       content,
@@ -87,20 +93,23 @@ describe("MajikSignature v2", () => {
       MajikSignature.expectedSignerFromKey(key),
     );
     expect(tamperedResult.valid).toBe(false);
+    expect(MajikSignature.currentProtocolVersion).toBe(3);
     expect(MajikSignature.v2.version).toBe(2);
     expect(MajikSignature.v1.version).toBe(1);
     expect(MajikSignature.v1.Signature).toBe(MajikSignatureRecordV1);
+    expect(MajikSignature.Signature).toBe(MajikSignatureRecordV3);
+    expect(MajikSignature.Envelope).toBe(MajikSignatureEnvelopeV3);
     expect(MajikSignature.v2.Signature).toBe(MajikSignatureRecordV2);
-    expect("signFileV2" in MajikSignature).toBe(false);
-    expect("verifyFileV2" in MajikSignature).toBe(false);
+    expect("signFileV2" in MajikSignature).toBe(true);
+    expect("verifyFileV2" in MajikSignature).toBe(true);
     expect("signFileV2" in MajikSignature.v2).toBe(false);
   });
 
-  it("dispatches commitment, digest, and MajikKey verification by declared record version", async () => {
+  it("dispatches V3 and legacy V1/V2 commitment, digest, and MajikKey verification", async () => {
     const content = new TextEncoder().encode("root facade commitment dispatch");
     const modern = await MajikSignature.sign(content, key);
     const legacy = await MajikSignature.v1.sign({ content, key });
-    const modernSigner = expectedSigner(key);
+    const modernSigner = MajikSignature.expectedSignerFromKey(key);
     const legacyPublicKeys = MajikSignature.v1.publicKeysFromMajikKey(key);
 
     const modernCommitment = await MajikSignature.verifyCommitment(
@@ -152,29 +161,37 @@ describe("MajikSignature v2", () => {
     ).toThrow(/unsupported signature schema version/i);
   });
 
-  it("dispatches Base64 and CBOR deserialization for V1 and V2 records", async () => {
+  it("dispatches Base64 and CBOR deserialization for V1, V2, and V3 records", async () => {
     const content = new TextEncoder().encode("root parser version dispatch");
     const legacy = await MajikSignature.v1.sign({ content, key });
+    const legacyV2 = await MajikSignature.v2.sign({ content, key });
     const modern = await MajikSignature.sign(content, key);
 
-    expect(MajikSignature.Signature).toBe(MajikSignatureRecordV2);
+    expect(MajikSignature.Signature).toBe(MajikSignatureRecordV3);
     expect(MajikSignature.getProtocolVersion(legacy)).toBe(1);
     expect(MajikSignature.getProtocolVersion(legacy.toJSON())).toBe(1);
-    expect(MajikSignature.getProtocolVersion(modern)).toBe(2);
-    expect(MajikSignature.getProtocolVersion(modern.toJSON())).toBe(2);
+    expect(MajikSignature.getProtocolVersion(legacyV2)).toBe(2);
+    expect(MajikSignature.getProtocolVersion(modern)).toBe(3);
+    expect(MajikSignature.getProtocolVersion(modern.toJSON())).toBe(3);
 
     const legacyBase64 = MajikSignature.deserialize(legacy.serialize());
+    const legacyV2Base64 = MajikSignature.deserialize(legacyV2.serialize());
     const modernBase64 = MajikSignature.deserialize(modern.serialize());
     expect(legacyBase64).toBeInstanceOf(MajikSignatureRecordV1);
-    expect(modernBase64).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(legacyV2Base64).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(modernBase64).toBeInstanceOf(MajikSignatureRecordV3);
     expect(legacyBase64.toJSON()).toEqual(legacy.toJSON());
+    expect(legacyV2Base64.toJSON()).toEqual(legacyV2.toJSON());
     expect(modernBase64.toJSON()).toEqual(modern.toJSON());
 
     const legacyCbor = MajikSignature.fromCBOR(legacy.toCBOR());
+    const legacyV2Cbor = MajikSignature.fromCBOR(legacyV2.toCBOR());
     const modernCbor = MajikSignature.fromCBOR(modern.toCBOR());
     expect(legacyCbor).toBeInstanceOf(MajikSignatureRecordV1);
-    expect(modernCbor).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(legacyV2Cbor).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(modernCbor).toBeInstanceOf(MajikSignatureRecordV3);
     expect(legacyCbor.toJSON()).toEqual(legacy.toJSON());
+    expect(legacyV2Cbor.toJSON()).toEqual(legacyV2.toJSON());
     expect(modernCbor.toJSON()).toEqual(modern.toJSON());
   });
 

@@ -15,17 +15,20 @@ in this repository.
 
 ## Preserve protocol boundaries
 
-- The package-root MajikSignature facade writes V2 for new operations during the 2.x line; V3 is explicit/opt-in until the 3.0.0 release.
+- The package-root MajikSignature facade writes V3 for new raw records and single-file workflows. V2-only workflows (MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors) remain on the explicit `MajikSignature.v2` handler. V1 remains explicit through `MajikSignature.v1`.
 - V3 uses the strict deterministic-CBOR profile and mandatory co-signer policy commitments defined in V3_PROTOCOL_SPEC.md.
 - V1 remains an explicit compatibility surface through MajikSignature.v1
   and the /v1 package export.
 - Verification dispatches from the artifact's declared version. Never add
-  a fallback that retries a failed V2 verification as V1.
+  a fallback that retries a failed V1, V2, or V3 verification under another version.
 - Do not change V1 or V2 canonical payloads, serialization, timestamps, or
   verification semantics as an incidental part of later-protocol work.
 - Never relabel or reissue a V1/V2 record as V3. V3 migration preserves exact legacy bytes and uses the original versioned verifier.
-- V2 binds the exact selected algorithm IDs and matching public keys into
-  its canonical payload. Every selected algorithm must verify.
+- V2 and V3 bind the exact selected algorithm IDs and matching public keys into
+  their versioned canonical payloads. Every selected algorithm must verify.
+- Every V3 signature must commit to the envelope's mandatory policy hash; all
+  participants must authenticate the same policy commitment. V3 seals are
+  participant signatures, not V2-style hash-only integrity seals.
 - Never silently add a default algorithm to an explicit caller selection,
   discard a selected algorithm, or replace an unavailable algorithm.
 

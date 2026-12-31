@@ -387,6 +387,11 @@ export class MajikSignatureRecordV3 {
     };
   }
 
+  /** Canonical Base64 JSON serialization, compatible with the root version dispatcher. */
+  serialize(): string {
+    return bytesToBase64(new TextEncoder().encode(JSON.stringify(this.toJSON())));
+  }
+
   toCBOR(): Uint8Array {
     return encodeDeterministicCBOR(signatureToCBORModel(this.toJSON()));
   }

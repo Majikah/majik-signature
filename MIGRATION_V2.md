@@ -240,10 +240,10 @@ the existing experimental v1 design and is not part of the stable v2
 protocol contract.
 
 
-## Opt-in V3 and the planned 3.0.0 release
+## V3 and the 3.0.0 release
 
-The V3 protocol is being developed for the planned **3.0.0** major release. During the current 2.x line, package-root creation operations remain V2-default. Use `MajikSignature.v3` or `@majikah/majik-signature/v3` to opt into V3 record, envelope, co-signing, authenticated-seal, and supported-format file workflows.
+This section records the migration target that became the 3.0.0 package default. New raw-record and single-file operations now use V3 through the package root; `MajikSignature.v2` and `MajikSignature.v1` remain explicit compatibility handlers.
 
 V3 signs deterministic-CBOR payloads, requires every co-signer to include the same issuer-authenticated policy hash, and represents a seal as a separate V3 signature. It does not modify historical V1/V2 signature bytes. See [MIGRATION_V3.md](./MIGRATION_V3.md) and [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md).
 
-The V3 implementation does not yet replace V2 MJKSMAP batches, SignRoom sessions, TSA tokens, archive revision/order workflows, or CLI defaults. Those boundaries and release gates are listed in [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
+V3 does not replace V2 MJKSMAP batches, SignRoom sessions, TSA tokens, archive revision/order workflows, or V2 chain-anchor helpers. These capabilities remain available through the explicit V2 handler and CLI `--v2` selector. The current boundaries and release gates are listed in [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).

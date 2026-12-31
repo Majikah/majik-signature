@@ -18,7 +18,7 @@ describe("MajikSignature v2 file workflows", () => {
     signerKey: MajikKey = key,
     algorithms: readonly KeyId[] = [KeyId.ED25519, KeyId.ML_DSA_87],
   ): ExpectedSignerV2 {
-    return MajikSignature.expectedSignerFromKey(signerKey, algorithms);
+    return MajikSignature.v2.expectedSignerFromKey(signerKey, algorithms);
   }
 
   it("signs and embeds v2 signatures using the unified envelope policy", async () => {
@@ -27,7 +27,7 @@ describe("MajikSignature v2 file workflows", () => {
       { type: "text/plain" },
     );
     const allowedSigners = [expectedSigner()];
-    const signed = await MajikSignature.signFile(content, key, {
+    const signed = await MajikSignature.v2.signFile(content, key, {
       policy: {
         signers: { mode: "allowlist", allowedSigners },
         algorithms: { mode: "issuer" },
@@ -44,7 +44,7 @@ describe("MajikSignature v2 file workflows", () => {
     expect(signed.envelope.policy?.version).toBe(1);
     expect(signed.envelope.policy?.algorithms).toEqual({ mode: "issuer" });
 
-    const verified = await MajikSignature.verifyFile(signed.blob, {
+    const verified = await MajikSignature.v2.verifyFile(signed.blob, {
       expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
@@ -59,7 +59,7 @@ describe("MajikSignature v2 file workflows", () => {
   it("enforces issuer-committed required signers and quorum separately from cryptographic validity", async () => {
     const content = new Blob(["required signer and quorum verification"], { type: "text/plain" });
     const allowedSigners = [expectedSigner(), expectedSigner(secondKey)];
-    const signedByIssuer = await MajikSignature.signFile(content, key, {
+    const signedByIssuer = await MajikSignature.v2.signFile(content, key, {
       policy: {
         signers: { mode: "allowlist", allowedSigners },
         algorithms: { mode: "issuer" },
@@ -70,7 +70,7 @@ describe("MajikSignature v2 file workflows", () => {
     });
 
     expect(signedByIssuer.envelope.policy?.version).toBe(2);
-    const partial = await MajikSignature.verifyFile(signedByIssuer.blob, {
+    const partial = await MajikSignature.v2.verifyFile(signedByIssuer.blob, {
       expectedSigners: allowedSigners,
     });
     expect(partial.cryptographicallyValid).toBe(true);
@@ -80,10 +80,10 @@ describe("MajikSignature v2 file workflows", () => {
     expect(partial.policyEvaluation.missingRequiredSigners).toEqual([secondKey.fingerprint]);
     expect(partial.policyEvaluation.quorumSatisfied).toBe(false);
 
-    const completed = await MajikSignature.signFile(signedByIssuer.blob, secondKey, {
+    const completed = await MajikSignature.v2.signFile(signedByIssuer.blob, secondKey, {
       contentType: "text/plain",
     });
-    const trusted = await MajikSignature.verifyFile(completed.blob, {
+    const trusted = await MajikSignature.v2.verifyFile(completed.blob, {
       expectedSigners: allowedSigners,
       allowEmbeddedSigners: false,
     });
@@ -95,13 +95,13 @@ describe("MajikSignature v2 file workflows", () => {
     expect(trusted.policyEvaluation.verifiedSignerCount).toBe(2);
     expect(trusted.policyEvaluation.trustedSignerCount).toBe(2);
 
-    const embeddedOnly = await MajikSignature.verifyFile(completed.blob);
+    const embeddedOnly = await MajikSignature.v2.verifyFile(completed.blob);
     expect(embeddedOnly.cryptographicallyValid).toBe(true);
     expect(embeddedOnly.valid).toBe(true);
     expect(embeddedOnly.policyEvaluation.satisfied).toBe(true);
     expect(embeddedOnly.policyEvaluation.trustedSatisfied).toBe(false);
 
-    const stricterCallerQuorum = await MajikSignature.verifyFile(completed.blob, {
+    const stricterCallerQuorum = await MajikSignature.v2.verifyFile(completed.blob, {
       expectedSigners: allowedSigners,
       quorum: { minimumSigners: 3 },
     });
@@ -118,14 +118,14 @@ describe("MajikSignature v2 file workflows", () => {
     );
     const allowedSigners = [expectedSigner(), expectedSigner(secondKey, [KeyId.ML_DSA_87])];
 
-    const first = await MajikSignature.signFile(content, key, {
+    const first = await MajikSignature.v2.signFile(content, key, {
       policy: {
         signers: { mode: "allowlist", allowedSigners },
         algorithms: { mode: "open" },
       },
       contentType: "text/plain",
     });
-    const second = await MajikSignature.signFile(first.blob, secondKey, {
+    const second = await MajikSignature.v2.signFile(first.blob, secondKey, {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     });
@@ -135,7 +135,7 @@ describe("MajikSignature v2 file workflows", () => {
     expect(second.envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
     expect(second.envelope.fileVersions).toHaveLength(2);
 
-    const verified = await MajikSignature.verifyFile(second.blob, {
+    const verified = await MajikSignature.v2.verifyFile(second.blob, {
       expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
@@ -147,12 +147,12 @@ describe("MajikSignature v2 file workflows", () => {
 
   it("defaults to issuer-exact matching and permits subsets of an explicit algorithm allowlist", async () => {
     const content = new Blob(["issuer algorithm rules"], { type: "text/plain" });
-    const first = await MajikSignature.signFile(content, key, {
+    const first = await MajikSignature.v2.signFile(content, key, {
       contentType: "text/plain",
     });
 
     expect(first.envelope.policy?.algorithms).toEqual({ mode: "issuer" });
-    await expect(MajikSignature.signFile(first.blob, secondKey, {
+    await expect(MajikSignature.v2.signFile(first.blob, secondKey, {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     })).rejects.toThrow(/exact algorithm set/i);
@@ -161,7 +161,7 @@ describe("MajikSignature v2 file workflows", () => {
       expectedSigner(key, [KeyId.ML_DSA_87]),
       expectedSigner(secondKey, [KeyId.ML_DSA_87]),
     ];
-    const allowlisted = await MajikSignature.signFile(content, key, {
+    const allowlisted = await MajikSignature.v2.signFile(content, key, {
       algorithms: [KeyId.ML_DSA_87],
       policy: {
         signers: { mode: "allowlist", allowedSigners },
@@ -172,7 +172,7 @@ describe("MajikSignature v2 file workflows", () => {
       },
       contentType: "text/plain",
     });
-    const appended = await MajikSignature.signFile(allowlisted.blob, secondKey, {
+    const appended = await MajikSignature.v2.signFile(allowlisted.blob, secondKey, {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     });
@@ -182,7 +182,7 @@ describe("MajikSignature v2 file workflows", () => {
       allowedAlgorithms: [KeyId.ML_DSA_87],
     });
 
-    const verified = await MajikSignature.verifyFile(appended.blob, {
+    const verified = await MajikSignature.v2.verifyFile(appended.blob, {
       expectedSigners: allowedSigners,
     });
     expect(verified.valid).toBe(true);
@@ -198,13 +198,13 @@ describe("MajikSignature v2 file workflows", () => {
       contentType: "text/plain",
     });
 
-    const migratedVerification = await MajikSignature.verifyFile(legacy.blob, {
+    const migratedVerification = await MajikSignature.v2.verifyFile(legacy.blob, {
       expectedSigners: [expectedSigner()],
     });
     expect(migratedVerification.valid).toBe(true);
     expect(migratedVerification.envelope?.signatures[0].payloadVersion).toBe(1);
 
-    const appended = await MajikSignature.signFile(legacy.blob, secondKey, {
+    const appended = await MajikSignature.v2.signFile(legacy.blob, secondKey, {
       algorithms: [KeyId.ML_DSA_87],
       contentType: "text/plain",
     });
@@ -214,7 +214,7 @@ describe("MajikSignature v2 file workflows", () => {
     expect(payloadVersionsBySigner.get(legacy.envelope.signatures[0].signerId)).toBe(1);
     expect(payloadVersionsBySigner.get(secondKey.fingerprint)).toBe(2);
 
-    const verified = await MajikSignature.verifyFile(appended.blob, {
+    const verified = await MajikSignature.v2.verifyFile(appended.blob, {
       expectedSigners: [
         expectedSigner(),
         expectedSigner(secondKey, [KeyId.ML_DSA_87]),
@@ -229,12 +229,12 @@ describe("MajikSignature v2 file workflows", () => {
       ["Majik Signature v2 detached workflow"],
       { type: "text/plain" },
     );
-    const detached = await MajikSignature.signFileDetached(content, key, {
+    const detached = await MajikSignature.v2.signFileDetached(content, key, {
       contentType: "text/plain",
     });
 
     expect(detached.mjksig.type).toBe("application/vnd.majikah.mjksig");
-    const verified = await MajikSignature.verifyFileDetached(
+    const verified = await MajikSignature.v2.verifyFileDetached(
       detached.blob,
       detached.mjksig,
       { expectedSigners: [expectedSigner()] },
@@ -248,18 +248,18 @@ describe("MajikSignature v2 file workflows", () => {
       ["Majik Signature v2 trust boundary"],
       { type: "text/plain" },
     );
-    const signed = await MajikSignature.signFile(content, key, {
+    const signed = await MajikSignature.v2.signFile(content, key, {
       contentType: "text/plain",
     });
 
-    const noTrustedSet = await MajikSignature.verifyFile(signed.blob);
+    const noTrustedSet = await MajikSignature.v2.verifyFile(signed.blob);
     expect(noTrustedSet.valid).toBe(true);
     expect(noTrustedSet.cryptographicallyValid).toBe(true);
     expect(noTrustedSet.trusted).toBe(false);
     expect(noTrustedSet.results[0].trusted).toBe(false);
     expect(noTrustedSet.results[0].keySource).toBe("embedded");
 
-    const strictTrust = await MajikSignature.verifyFile(signed.blob, {
+    const strictTrust = await MajikSignature.v2.verifyFile(signed.blob, {
       requireTrustedSigners: true,
     });
     expect(strictTrust.valid).toBe(false);
@@ -268,7 +268,7 @@ describe("MajikSignature v2 file workflows", () => {
     expect(strictTrust.results[0].cryptographicallyValid).toBe(true);
     expect(strictTrust.results[0].trustReason).toMatch(/trusted public-key set/i);
 
-    const missingTrust = await MajikSignature.verifyFile(signed.blob, {
+    const missingTrust = await MajikSignature.v2.verifyFile(signed.blob, {
       expectedSigners: [],
     });
     expect(missingTrust.valid).toBe(false);
@@ -282,17 +282,17 @@ describe("MajikSignature v2 file workflows", () => {
       ["Majik Signature v2 sealed file"],
       { type: "text/plain" },
     );
-    const signed = await MajikSignature.signFile(content, key, {
+    const signed = await MajikSignature.v2.signFile(content, key, {
       contentType: "text/plain",
     });
-    const sealed = await MajikSignature.sealFile(
+    const sealed = await MajikSignature.v2.sealFile(
       signed.blob,
       key.fingerprint,
       { timestamp: "2026-12-07T12:00:00.000Z" },
     );
     expect(sealed.envelope.verifySeal().valid).toBe(true);
 
-    const verified = await MajikSignature.verifyFile(sealed.blob, {
+    const verified = await MajikSignature.v2.verifyFile(sealed.blob, {
       expectedSigners: [expectedSigner()],
     });
     expect(verified.valid).toBe(true);
@@ -301,8 +301,8 @@ describe("MajikSignature v2 file workflows", () => {
 
   it("supports direct v2 envelope extraction from a signed file", async () => {
     const content = new Blob(["extract v2 envelope"], { type: "text/plain" });
-    const signed = await MajikSignature.signFile(content, key);
-    const extracted = await MajikSignature.extractEnvelope(signed.blob);
+    const signed = await MajikSignature.v2.signFile(content, key);
+    const extracted = await MajikSignature.v2.extractEnvelope(signed.blob);
 
     expect(extracted.envelope?.version).toBe(2);
     expect(extracted.envelope?.signatures).toHaveLength(1);

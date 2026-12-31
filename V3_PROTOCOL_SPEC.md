@@ -1,6 +1,6 @@
 # Majik Signature Protocol V3
 
-**Status:** Implementation draft for the planned **3.0.0** major release. This document describes the V3 wire and verification rules implemented by the V3 SDK path in this branch. It is not an independent cryptographic standard or a certification claim.
+**Status:** Implementation draft for package **3.0.0**. This document describes the V3 wire and verification rules implemented by the V3 SDK and CLI single-file paths in the release-candidate branch. The package has not yet been published at 3.0.0. This is not an independent cryptographic standard or a certification claim.
 
 ## 1. Version model
 
@@ -15,7 +15,7 @@ Majik Signature has several deliberately independent version numbers:
 | MJKSIG container header | `2` | Existing CBOR transport encoding; this is not the logical protocol version |
 | Embedded CBOR marker | Existing shared marker | The inner envelope's `version` selects V1, V2, or V3 |
 
-The package version is still the currently published version during implementation. **3.0.0 is the target release**, not a claim that this branch has already shipped a 3.0.0 package.
+The release-candidate branch sets package metadata to **3.0.0**. The version is not evidence of publication; a protected release workflow and final release approval are still required.
 
 ## 2. Deterministic CBOR profile
 
@@ -113,15 +113,15 @@ V1 and V2 payload construction, signature bytes, envelope seals, and verificatio
 
 ## 9. Current V3 SDK coverage and known boundaries
 
-This implementation provides explicit V3 record signing/verification, issuer-policy envelopes, co-signing/quorum evaluation, authenticated seals, deterministic CBOR and MJKSIG serialization, supported-format embedded/detached file workflows, and non-destructive legacy byte-preservation helpers.
+This implementation provides V3 record signing/verification, issuer-policy envelopes, co-signing/quorum evaluation, authenticated seals, deterministic CBOR and MJKSIG serialization, supported-format embedded/detached file workflows, and non-destructive legacy byte-preservation helpers. The root SDK facade and CLI use V3 by default for new raw-record and single-file signing, verification, inspection, permission checks, and authenticated sealing.
 
-The following larger workflows are not promoted to V3 by this change and remain on their existing V1/V2 paths until separately specified and tested:
+The following workflows remain on their existing V1/V2 paths until separately specified and tested:
 
-- V3 MJKSMAP and batch manifests;
-- V3 SignRoom session and session-context protocol;
-- V3 TSA token and timestamp-attestation format;
-- V3 archive-assisted revision histories, signing order, and chain anchors;
-- V3 CLI commands and CI release defaults;
-- V3 external blockchain/Notary anchoring formats.
+- MJKSMAP and batch manifests;
+- SignRoom sessions and session-context protocols;
+- TSA tokens and timestamp-attestation formats;
+- Archive-assisted revision histories, signing order, and V2 chain-anchor helpers;
+- Directory/MJKSMAP, batch, TSA, and signing-order CLI workflows;
+- External blockchain/Notary anchoring formats.
 
-The V3 protocol handler is opt-in while the package root and CLI remain V2-default during the 2.x line. The 3.0.0 release gate must decide and test the migration of those remaining workflows before changing default creation behavior.
+V1 and V2 remain available through explicit handlers and selectors. V2-only workflows listed above have not been replaced by V3 schemas and must continue to use the V2 route.

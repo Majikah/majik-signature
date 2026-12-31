@@ -54,23 +54,33 @@ function failUsage(message: string): never {
   throw new Error(message);
 }
 
+function selectedSchemaVersion(options: Record<string, unknown>): 1 | 2 | 3 {
+  const v1 = Boolean(options.v1);
+  const v2 = Boolean(options.v2);
+  const v3 = Boolean(options.v3);
+  const selected = Number(v1) + Number(v2) + Number(v3);
+  if (selected > 1) {
+    failUsage("--v1, --v2, and --v3 are mutually exclusive.");
+  }
+  return v1 ? 1 : v2 ? 2 : 3;
+}
+
 function normalizeSignOptions(
   input: string,
   options: Record<string, any>,
 ): SignCliOptions {
   const map = Boolean(options.map || options.mjksmap || options.asMap);
-
   const cosignMap = options.cosign ?? options.cosignMap;
+  const schemaVersion = selectedSchemaVersion(options);
 
-  if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
-  if (options.v1 && (options.algorithm?.length || options.hashAlgorithm)) {
-    failUsage("--algorithm and --hash-algorithm require the v2 protocol.");
+  if (schemaVersion === 1 && (options.algorithm?.length || options.hashAlgorithm)) {
+    failUsage("--algorithm and --hash-algorithm require V2 or V3.");
   }
-  if (options.v1 && (options.requiredSigner?.length || options.quorum !== undefined)) {
-    failUsage("--required-signer and --quorum require the v2 protocol.");
+  if (schemaVersion === 1 && (options.requiredSigner?.length || options.quorum !== undefined)) {
+    failUsage("--required-signer and --quorum require V2 or V3.");
   }
   if (cosignMap && (options.requiredSigner?.length || options.quorum !== undefined)) {
-    failUsage("--required-signer and --quorum can only be set when creating a new V2 envelope, not while co-signing an existing map.");
+    failUsage("--required-signer and --quorum can only be set when creating a new envelope, not while co-signing an existing map.");
   }
 
   if (map && options.detached) {
@@ -89,12 +99,18 @@ function normalizeSignOptions(
     failUsage("--bundle requires --map or --cosign.");
   }
 
-  if (options.tsaToken && !options.detached && !(options.v1 && cosignMap)) {
-    failUsage("--tsa-token requires single-file --detached signing for v2; legacy v1 cosign may still use it with --v1.");
+  if (options.tsaToken && schemaVersion !== 2 && !(schemaVersion === 1 && cosignMap)) {
+    failUsage("--tsa-token is a V2 workflow; select --v2 and --detached.");
+  }
+  if (options.tsaToken && !options.detached && !(schemaVersion === 1 && cosignMap)) {
+    failUsage("--tsa-token requires detached signing; legacy V1 map cosigning may still use it.");
   }
 
   if (options.allowKey.length > 0 && cosignMap) {
     failUsage("--allow-key cannot be used with --cosign.");
+  }
+  if (schemaVersion === 3 && (map || cosignMap || options.bundle || options.continueOnError || options.tsaToken)) {
+    failUsage("V3 currently supports single-file signing only; select --v2 for MJKSMAP, bundles, batch processing, and TSA workflows.");
   }
 
   let mode: "embedded" | "detached" | "map" | "cosign-map";
@@ -120,7 +136,7 @@ function normalizeSignOptions(
     allowKeyPaths: options.allowKey ?? [],
     ...(options.requiredSigner?.length ? { requiredSignerIds: options.requiredSigner } : {}),
     ...(options.quorum !== undefined ? { quorumSize: options.quorum } : {}),
-    schemaVersion: options.v1 ? 1 as const : 2 as const,
+    schemaVersion,
     ...(options.algorithm?.length ? { algorithms: options.algorithm } : {}),
     ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
     continueOnError: Boolean(options.continueOnError),
@@ -145,7 +161,7 @@ export function createProgram(version = "test"): Command {
   program
     .name("mjksig")
     .description(
-      "Majik Signature CLI — algorithm-agile V2 by default, with explicit legacy V1 compatibility for signing, verification, and sealing.",
+      "Majik Signature CLI — V3 by default for single-file signing, verification, and authenticated seals; V1/V2 remain explicitly selectable.",
     )
     .version(version)
     .showHelpAfterError()
@@ -153,16 +169,17 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("sign <input>")
-    .description("Sign a file or folder with V2 by default; use --v1 for legacy V1 output.")
+    .description("Sign one file with V3 by default; use --v2 for V2 workflows or --v1 for legacy V1 output.")
     .requiredOption(
       "-k, --key <path>",
       "Majik Key JSON backup used for signing.",
     )
     .option("-o, --output <path>", "Output file or output directory.")
-    .option("--v2", "Explicitly select the default v2 protocol.")
-    .option("--v1", "Write a legacy v1 signature/envelope.")
-    .option("--algorithm <keyId>", "Registered V2 signature key ID; repeat to select multiple. Defaults to Ed25519 + ML-DSA-87.", collectValue, [])
-    .option("--hash-algorithm <hashId>", "Registered V2 content-hash ID; defaults to hash:sha-256.")
+    .option("--v3", "Explicitly select the default V3 single-file protocol.")
+    .option("--v2", "Select V2 for batch, MJKSMAP, TSA, and legacy file workflows.")
+    .option("--v1", "Write a legacy V1 signature/envelope.")
+    .option("--algorithm <keyId>", "Registered V2/V3 signature key ID; repeat to select multiple. Defaults to Ed25519 + ML-DSA-87.", collectValue, [])
+    .option("--hash-algorithm <hashId>", "Registered V2/V3 content-hash ID; defaults to hash:sha-256.")
     .option("--detached", "Write a detached .mjksig envelope instead of embedding it.")
     .option("--map", "Create an MJKSMAP manifest for a directory.")
     .option("--mjksmap", "Alias for --map.")
@@ -182,12 +199,12 @@ export function createProgram(version = "test"): Command {
     )
     .option(
       "--required-signer <fingerprint>",
-      "Signer fingerprint that must sign; repeat to require multiple identities (V2 only).",
+      "Signer fingerprint that must sign; repeat to require multiple identities (V2/V3).",
       collectValue,
       [],
     )
-    .option("--quorum <minimumSigners>", "Minimum distinct signer count required by the V2 policy.", parsePositiveInteger)
-    .option("--tsa-token <path>", "Pre-issued Majik Timestamp token JSON; V2 supports one detached file.")
+    .option("--quorum <minimumSigners>", "Minimum distinct signer count required by the V2/V3 policy.", parsePositiveInteger)
+    .option("--tsa-token <path>", "Pre-issued Majik Timestamp token JSON; select --v2 (one detached file).")
     .option("--continue-on-error", "Continue batch processing after individual file failures.")
     .option("--overwrite", "Allow replacing an existing separate output.")
     .option("--json", "Print the structured operation result as JSON.")
@@ -212,17 +229,25 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("verify <input>")
-    .description("Verify an embedded signature, detached .mjksig, or MJKSMAP. V2 parsing is the default; use --v1 for legacy-only verification.")
+    .description("Verify an embedded or detached V3 signature by default; use --v2 for MJKSMAP and V2 workflows or --v1 for legacy V1-only verification.")
     .option("-k, --key <path>", "Optional Majik Key JSON backup used to pin one trusted signer.")
     .option(
       "--trusted-signer <path>",
-      "Public-key-only ExpectedSignerV2 JSON descriptor; repeat for each trusted signer.",
+      "Public-key-only ExpectedSignerV2/ExpectedSignerV3 JSON descriptor; repeat for each trusted signer.",
       collectValue,
       [],
     )
     .option(
       "--require-trusted",
       "Fail unless every signature is verified against a caller-supplied trusted public key.",
+    )
+    .option(
+      "--trusted-sealer <path>",
+      "Public-key-only ExpectedSignerV3 JSON descriptor for the envelope sealer.",
+    )
+    .option(
+      "--require-trusted-sealer",
+      "Fail unless an envelope seal matches the caller-trusted sealer descriptor.",
     )
     .option(
       "--required-signer <fingerprint>",
@@ -240,25 +265,37 @@ export function createProgram(version = "test"): Command {
       [],
     )
     .option("--strict", "Require --order to match the full chronological signer sequence.")
-    .option("--v2", "Explicitly select the default V2 verifier.")
+    .option("--v3", "Explicitly select the default V3 single-file verifier.")
+    .option("--v2", "Use the V2 verifier, including MJKSMAP support.")
     .option("--v1", "Use the legacy V1-only verifier.")
     .option("--json", "Print the structured verification result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
-      if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
+      const schemaVersion = selectedSchemaVersion(options);
       if (options.map && options.detached) failUsage("--map and --detached cannot be combined.");
       if (options.strict && !(options.order?.length)) failUsage("--strict requires --order.");
+      if (schemaVersion === 3 && (options.map || options.order?.length || options.strict)) {
+        failUsage("V3 CLI does not implement MJKSMAP or signing-order verification; select --v2.");
+      }
+      if ((options.trustedSealer || options.requireTrustedSealer) && schemaVersion !== 3) {
+        failUsage("--trusted-sealer and --require-trusted-sealer require V3 verification.");
+      }
+      if (options.requireTrustedSealer && !options.trustedSealer) {
+        failUsage("--require-trusted-sealer requires --trusted-sealer.");
+      }
       if (options.v1 && (options.trustedSigner?.length || options.requireTrusted || options.requiredSigner?.length || options.quorum !== undefined)) {
-        failUsage("--trusted-signer, --require-trusted, --required-signer, and --quorum require V2 verification.");
+        failUsage("--trusted-signer, --require-trusted, --required-signer, and --quorum require V2 or V3 verification.");
       }
       if (options.requireTrusted && !options.key && !(options.trustedSigner?.length)) {
         failUsage("--require-trusted requires --key or at least one --trusted-signer.");
       }
       const normalized: VerifyCliOptions = {
-        schemaVersion: options.v1 ? 1 as const : 2 as const,
+        schemaVersion,
         input,
         keyPath: options.key,
         trustedSignerPaths: options.trustedSigner ?? [],
+        ...(options.trustedSealer ? { trustedSealerPath: options.trustedSealer } : {}),
         requireTrusted: Boolean(options.requireTrusted),
+        requireTrustedSealer: Boolean(options.requireTrustedSealer),
         ...(options.requiredSigner?.length ? { requiredSignerIds: options.requiredSigner } : {}),
         ...(options.quorum !== undefined ? { quorumSize: options.quorum } : {}),
         detachedPath: options.detached,
@@ -286,23 +323,24 @@ export function createProgram(version = "test"): Command {
 
   program
     .command("seal <input>")
-    .description("Seal an existing embedded signature envelope or detached .mjksig; V2 is the default.")
+    .description("Apply an authenticated V3 seal by default; use --v2 for V2 hash seals or --v1 for legacy V1 seals.")
     .requiredOption(
       "-k, --key <path>",
       "Majik Key JSON backup used to apply the seal.",
     )
     .option("-o, --output <path>", "Optional output path; defaults to updating the input artifact in place.")
     .option("--timestamp <iso>", "Explicit ISO 8601 seal timestamp.")
-    .option("--hash-algorithm <hashId>", "V2 seal commitment hash ID; defaults to hash:sha3-512.")
+    .option("--hash-algorithm <hashId>", "V2/V3 seal commitment hash ID; defaults to the protocol-specific SHA-3-512 profile.")
+    .option("--v3", "Apply an authenticated V3 participant seal.")
+    .option("--v2", "Apply a V2 hash-based integrity seal.")
     .option("--v1", "Seal a legacy V1 envelope.")
-    .option("--v2", "Explicitly select the default V2 seal.")
     .option("--overwrite", "Allow replacing an existing separate output.")
     .option("--json", "Print the structured seal result as JSON.")
     .action(async (input: string, options: Record<string, any>) => {
-      if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
-      if (options.v1 && options.hashAlgorithm) failUsage("--hash-algorithm requires the v2 protocol.");
+      const schemaVersion = selectedSchemaVersion(options);
+      if (schemaVersion === 1 && options.hashAlgorithm) failUsage("--hash-algorithm requires V2 or V3.");
       const normalized: SealCliOptions = {
-        schemaVersion: options.v1 ? 1 as const : 2 as const,
+        schemaVersion,
         input,
         keyPath: options.key,
         output: options.output,

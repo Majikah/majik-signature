@@ -12,9 +12,9 @@ export type SignMode = "embedded" | "detached" | "map" | "cosign-map";
 
 /** Parsed inputs and policies for the CLI sign operation. */
 export interface SignCliOptions {
-  /** Opt into algorithm-agile v2 output for supported single-file modes. */
-  schemaVersion?: 1 | 2;
-  /** Registered Majik Key signature algorithm IDs; defaults to Ed25519 + ML-DSA-87. */
+  /** Protocol version for signing; V3 is the default and supports single-file workflows. */
+  schemaVersion?: 1 | 2 | 3;
+  /** Registered Majik Key signature algorithm IDs; defaults to the current hybrid profile. */
   algorithms?: string[];
   /** Namespaced hash algorithm ID; defaults to hash:sha-256. */
   hashAlgorithm?: import("../core/hash/index.js").HashAlgorithmId;
@@ -36,9 +36,9 @@ export interface SignCliOptions {
    */
   allowKeyPaths: string[];
 
-  /** Required signer fingerprints committed into the new V2 policy. */
+  /** Required signer fingerprints committed into the new V2 or V3 policy. */
   requiredSignerIds?: string[];
-  /** Minimum distinct signer count committed into the new V2 policy. */
+  /** Minimum distinct signer count committed into the new V2 or V3 policy. */
   quorumSize?: number;
 
   /**
@@ -80,8 +80,8 @@ export interface SignCliOptions {
 
 /** Parsed inputs and verification requirements for the CLI verify operation. */
 export interface VerifyCliOptions {
-  /** Opt into the v2 envelope/file verifier. */
-  schemaVersion?: 1 | 2;
+  /** Protocol version for verification; V3 is the default. */
+  schemaVersion?: 1 | 2 | 3;
   input: string;
 
   /**
@@ -92,8 +92,14 @@ export interface VerifyCliOptions {
    */
   keyPath?: string;
 
-  /** Repeatable public-key-only ExpectedSignerV2 JSON descriptors. */
+  /** Repeatable public-key-only ExpectedSignerV2 or ExpectedSignerV3 JSON descriptors. */
   trustedSignerPaths?: string[];
+
+  /** Public-key-only ExpectedSignerV3 descriptor for the authenticated envelope sealer. */
+  trustedSealerPath?: string;
+
+  /** Fail verification unless the envelope seal matches the caller-trusted sealer. */
+  requireTrustedSealer?: boolean;
 
   /** Fail the verification operation unless every signature has a caller-trusted key. */
   requireTrusted?: boolean;
@@ -128,7 +134,7 @@ export interface VerifyCliOptions {
 
 /** Parsed inputs for sealing an existing embedded envelope. */
 export interface SealCliOptions {
-  schemaVersion?: 1 | 2;
+  schemaVersion?: 1 | 2 | 3;
   input: string;
   keyPath: string;
   output?: string;

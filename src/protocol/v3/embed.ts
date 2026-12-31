@@ -225,7 +225,7 @@ export class MajikSignatureEmbedV3 {
     const protocol = new MajikSignatureV3();
     if (envelope) {
       envelope = await protocol.coSign(original, envelope, key, {
-        ...(options.issuerAlgorithms !== undefined ? { algorithms: options.issuerAlgorithms } : {}),
+        ...(options.algorithms !== undefined ? { algorithms: options.algorithms } : {}),
         ...(options.hashAlgorithm !== undefined ? { hashAlgorithm: options.hashAlgorithm } : {}),
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
@@ -238,7 +238,9 @@ export class MajikSignatureEmbedV3 {
       };
       envelope = await protocol.createEnvelope(original, key, {
         ...policy,
-        ...(options.issuerAlgorithms !== undefined ? { issuerAlgorithms: options.issuerAlgorithms } : {}),
+        ...(options.issuerAlgorithms !== undefined || options.algorithms !== undefined
+          ? { issuerAlgorithms: options.issuerAlgorithms ?? options.algorithms }
+          : {}),
         ...(options.hashAlgorithm !== undefined ? { hashAlgorithm: options.hashAlgorithm } : {}),
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,

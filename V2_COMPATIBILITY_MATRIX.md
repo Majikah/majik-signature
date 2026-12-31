@@ -1,7 +1,8 @@
 # Pre-2.0.0 Compatibility and V2 Capability Matrix
 
-This document is the release gate for preserving the pre-2.0.0 Majik Signature
-feature set as the package uses V2 by default.
+This document tracks preservation of the pre-2.0.0 Majik Signature feature
+set as the package uses V3 by default and retains V2 as an explicit
+compatibility route.
 
 ## Compatibility verdict
 
@@ -12,19 +13,21 @@ Existing V1 wire artifacts remain V1 and must continue to be handled by the V1
 protocol when an application needs legacy V1 output.
 
 V2 is not required to write V1 wire data to preserve the old capabilities.
-Where a V2-native equivalent exists, use the V2-default root facade. V2 now
-covers the V1 stable file-verification, signer-inspection, sealing, and
-chain-anchor helper families, in addition to signing-order, archive-assisted
-revision verification, and detached batch workflows.
+Where a V2-native equivalent exists, use the explicit `MajikSignature.v2`
+handler. V2 now covers the V1 stable file-verification, signer-inspection,
+sealing, and chain-anchor helper families, in addition to signing-order,
+archive-assisted revision verification, and detached batch workflows.
 
-The package-root API changed in 2.0.0: callers that previously relied on
-unsuffixed methods to produce V1 records must now use the explicit
-`.v1` handler. This is a routing/API migration, not deletion of the V1
-implementation.
+The package-root API changed in 2.0.0 and again in 3.0.0: callers that previously relied on
+unsuffixed methods to produce V1 records must use the explicit `.v1`
+handler. In 3.0.0, unsuffixed raw-record and single-file workflows move to V3;
+callers that need V2 output or V2-only workflows must use `.v2` (or the
+V2-suffixed root convenience methods). This is an API-routing migration, not
+deleting of historical protocol implementations.
 
 ## Capability matrix
 
-| Previous capability | Current V2/root support | Preserved compatibility route |
+| Previous capability | Explicit V2 handler support | Preserved compatibility route |
 | --- | --- | --- |
 | Raw content signing and streaming | V2-native; crypto-agile registered algorithms | `MajikSignature.v1.sign()` / `signStream()` for V1 output |
 | Version-aware parsing and verification | V2 records use V2; root verification dispatches by declared record version | `MajikSignature.v1` for explicit legacy verification |
@@ -63,7 +66,7 @@ implementation.
 
 ## V2 batch API
 
-The V2-default package root and `MajikSignature.v2` expose:
+The explicit `MajikSignature.v2` handler exposes:
 
 - `signBatchDetached(files, key, options?)`
 - `signBatchDetachedStream(files, key, options?)`
@@ -88,9 +91,9 @@ const v1Batch = await MajikSignature.v1.Signature.signBatchDetached(
   key,
 );
 
-// Current V2 behavior for new work.
-const v2Signature = await MajikSignature.sign(content, key);
-const v2Batch = await MajikSignature.signBatchDetached(
+// Explicit V2 behavior for legacy artifacts and V2-only workflows.
+const v2Signature = await MajikSignature.v2.sign({ content, key });
+const v2Batch = await MajikSignature.v2.signBatchDetached(
   [{ path: "report.pdf", blob: file }],
   key,
 );
@@ -123,6 +126,6 @@ API parity**. A V1-only helper is not deleted; it remains callable through
 implemented, and regression-tested.
 
 
-## V3 and the planned 3.0.0 transition
+## V3 and the 3.0.0 default transition
 
-V3 is developed as an explicit, opt-in protocol during the current 2.x line. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.
+V3 is the current root default for new raw records and single-file workflows. MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors remain V2-only and are available through `MajikSignature.v2`. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.

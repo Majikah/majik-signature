@@ -1,45 +1,62 @@
 # V3 Compatibility and Release Matrix
 
 **Target package release:** 3.0.0  
-**Current package metadata during development:** 2.5.0  
-**Default protocol during the 2.x line:** V2
+**Release branch:** `release/3.0.0-cli-docs-security`  
+**Protocol default:** V3 for new raw records and single-file workflows
 
 ## Protocol routing
 
-| Artifact/workflow | Current handler | V3 branch behavior |
+| Artifact/workflow | 3.0.0 route | Compatibility behavior |
 | --- | --- | --- |
-| V1 signature record | V1 | Preserved and routed by declared version |
-| V2 signature record | V2 | Preserved and routed by declared version |
-| V3 signature record | V3 | New deterministic-CBOR record and explicit version dispatch |
-| V1 envelope/file | V1 | Must remain on the V1 verifier; no implicit rewrite |
-| V2 envelope/file | V2 | Must remain on the V2 verifier; V3 file APIs reject legacy embedded payloads |
-| V3 envelope/file | V3 | Explicit embedded/detached APIs, policy-aware verification and authenticated seals |
+| V1 signature record | V1 parser and verifier | Preserved; explicit V1 output through `MajikSignature.v1` |
+| V2 signature record | V2 parser and verifier | Preserved; explicit V2 operations through `MajikSignature.v2` |
+| V3 signature record | V3 parser and verifier | Current root default for new records |
+| V1 envelope/file | V1 handler | Historical V1 payload and seal semantics retained |
+| V2 envelope/file | V2 handler | Historical V2 payload and hash-seal semantics retained |
+| V3 envelope/file | V3 handler | Policy-bound signing, caller-trust verification, authenticated seal |
 | MJKSIG outer container | Existing container framing | CBOR container version 2 carries inner logical schema 3 |
-| MJKSMAP / batch | V1/V2 | No V3 manifest schema in this implementation |
-| SignRoom sessions | V1/V2 | No V3 session/context schema in this implementation |
-| TSA | V1/V2 | No V3 timestamp-token schema in this implementation |
-| Archive revisions/order/anchors | V1/V2 | No V3 revision or anchoring schema in this implementation |
-| CLI | V2 default with V1 compatibility | No V3 CLI flags/default switch in this implementation |
+| MJKSMAP / batch | V2 | No V3 manifest schema; explicitly selected through V2 |
+| SignRoom sessions | V2 | No V3 session/context schema; explicitly selected through V2 |
+| TSA | V2 | No V3 timestamp-token schema; explicitly selected through V2 |
+| Archive revisions/order/anchors | V2 | No V3 revision or anchor schema; explicitly selected through V2 |
+| CLI single-file sign/verify/seal | V3 default | `--v2` and `--v1` select historical protocols |
+| CLI folder/MJKSMAP/TSA/order workflows | V2 | Select `--v2`; unsupported V3 combinations fail closed |
 
-## V3 milestone coverage
+## 3.0.0 implementation coverage
 
-| Milestone | Current implementation status | Release gate |
+| Milestone | Implementation | Validation expectation |
 | --- | --- | --- |
-| #5 V3 protocol specification and canonical serialization | Deterministic-CBOR profile, canonical V3 signature payload, policy/snapshot/seal domains, V3 JSON/CBOR/MJKSIG schemas | Golden vectors, cross-language implementation, independent parser and malformed-CBOR review |
-| #6 Authenticated seals and co-signer policy commitments | Every co-signer signs one issuer policy hash; quorum and required-signer evaluation; seal has a dedicated V3 signature | Adversarial policy, signer substitution, seal mutation, and trusted-sealer test matrix |
-| #7 V3 verification, migration and backward compatibility | Root signature parser/verify dispatch includes V3; explicit V3 file APIs; exact legacy byte-preservation helper; V1/V2 parsers remain version-specific | Cross-version fixture suite for real archived V1/V2 artifacts, API/CLI migration decision, V3 MJKSMAP/SignRoom/TSA/revision coverage or explicit 3.0.0 deferral |
+| V3 protocol and deterministic serialization | Deterministic-CBOR profile, canonical V3 signature payload, policy/snapshot/seal domains, JSON/CBOR records and envelopes | Golden vectors, malformed-CBOR and canonical-input tests |
+| Authenticated seals and co-signer policy commitments | Every participant signs one issuer policy hash; required-signer and quorum evaluation; participant-authenticated seal | Policy mutation, signer substitution, seal mutation, and trusted-sealer tests |
+| Version-aware parsing and backward compatibility | Root parsers and verification dispatch support V1/V2/V3; V1/V2 implementations remain explicit | Historical fixtures and no-downgrade tests |
+| V3 single-file SDK | Root embedded/detached signing, verification, and authenticated sealing | Embedded and detached root-facade tests across supported format handlers |
+| V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer and sealer descriptors, independently enforced signer/sealer trust, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal, trust and tamper tests |
+| Documentation and package surface | V3 root API, migration guide, explicit V2 routes, versioned package exports | API docs, package smoke tests and consumer type checks |
+| V2-only workflow retention | MJKSMAP, batch, SignRoom, TSA, archive revisions/order and anchoring remain under V2 | V2 regression suites must explicitly select V2 |
 
 ## Compatibility invariants
 
-- Never change V1 or V2 canonical payload bytes, signature fields, or seal interpretation.
+- Never change V1 or V2 canonical payload bytes, signature fields, timestamps, or seal interpretation.
 - Never rewrite `version: 1` or `version: 2` to `version: 3`.
 - Never retry a failed verification with another protocol version.
 - V3 signatures require `payloadVersion: 3` and a mandatory policy hash.
-- Every co-signer must sign the same issuer policy hash.
+- Every V3 co-signer must sign the same issuer policy hash.
 - A V3 authenticated seal is checked as a signature, not only as a recomputed hash.
 - Embedded public keys are cryptographic inputs, not proof of real-world identity.
-- Migration evidence checks exact-byte preservation only. It does not verify or reissue the legacy signature.
+- Migration evidence checks exact-byte preservation only; it does not verify or reissue the legacy signature.
+- V3 CLI scope is single-file only; unsupported V3 batch/TSA/order inputs must be rejected rather than silently routed.
 
-## 3.0.0 release gate
+## Pre-publication release gate
 
-Do not bump `package.json` to 3.0.0 or change the package-root default merely because the V3 source folder exists. Before release, CI and review must confirm deterministic serialization vectors, adversarial parsing, V1/V2 fixture compatibility, supported V3 file formats, documentation and package exports, and a deliberate disposition for workflows still implemented only by V1/V2.
+Package version 3.0.0 is a release candidate target, not evidence of publication. Before publishing or tagging:
+
+- [ ] CI passes on the exact release commit for supported Node.js versions.
+- [ ] Typecheck, security lint, full Vitest, build, package smoke, and browser smoke checks pass.
+- [ ] V3 root and CLI sign/verify/seal workflows pass with caller-trusted signer descriptors.
+- [ ] V1/V2 regression fixtures pass without changing their canonical payloads or seal meanings.
+- [ ] Installed-tarball exports and the `mjksig` executable are verified from the packed package.
+- [ ] Documentation, local links, IETF workspace pointers, and version metadata are consistent.
+- [ ] npm trusted publishing and the protected `npm` GitHub environment are configured.
+- [ ] Maintainer performs a final review of release notes, provenance, and package contents.
+
+No release should be tagged or published solely because the source branch is versioned 3.0.0.

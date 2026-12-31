@@ -98,9 +98,9 @@ majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000
 
 The V2 domain separator is `majikah-tsa-v2:`.
 
-## 5. Required future vectors
+## 5. Required native protocol vectors
 
-Before an Internet-Draft is submitted, publish deterministic fixtures for at least:
+The following deterministic fixtures are required to complete native MajikTimestamp verification coverage:
 
 | Vector | Expected outcome |
 |---|---|
@@ -133,4 +133,4 @@ Complete vectors SHOULD include:
 - Expected structural, cryptographic, and trust results.
 - Negative mutation cases.
 
-The repository currently does not publish complete deterministic TSA signature vectors. These must be generated using dedicated test-only keys and reviewed before the document claims cross-implementation interoperability.
+The repository currently does not publish complete deterministic TSA signature vectors. Generate them using dedicated test-only keys and review them before making cross-implementation interoperability claims. Any RFC submission readiness requirements are tracked separately in [ietf/TSA_IETF_SUBMISSION.md](./ietf/TSA_IETF_SUBMISSION.md).

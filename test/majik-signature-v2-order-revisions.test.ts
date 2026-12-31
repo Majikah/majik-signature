@@ -24,7 +24,7 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
     signerKey: MajikKey,
     algorithms: readonly KeyId[] = [KeyId.ED25519, KeyId.ML_DSA_87],
   ): ExpectedSignerV2 {
-    return MajikSignature.expectedSignerFromKey(signerKey, algorithms);
+    return MajikSignature.v2.expectedSignerFromKey(signerKey, algorithms);
   }
 
   it("verifies V2 chronological order across distinct historical revisions", async () => {
@@ -33,12 +33,12 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
     const draft = new Blob(["initial V2 revision"], { type: "text/plain" });
     const revised = new Blob(["updated V2 revision"], { type: "text/plain" });
 
-    const first = await MajikSignature.signFile(draft, key, {
+    const first = await MajikSignature.v2.signFile(draft, key, {
       timestamp: t1,
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
       contentType: "text/plain",
     });
-    const second = await MajikSignature.signFile(revised, secondKey, {
+    const second = await MajikSignature.v2.signFile(revised, secondKey, {
       existingEnvelope: first.envelope,
       timestamp: t2,
       contentType: "text/plain",
@@ -81,15 +81,15 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
 
   it("supports strict unexpected-signer checks and pending signers", async () => {
     const source = new Blob(["strict order checks"], { type: "text/plain" });
-    const first = await MajikSignature.signFile(source, key, {
+    const first = await MajikSignature.v2.signFile(source, key, {
       timestamp: "2026-08-01T10:00:00.000Z",
       contentType: "text/plain",
     });
-    const second = await MajikSignature.signFile(first.blob, secondKey, {
+    const second = await MajikSignature.v2.signFile(first.blob, secondKey, {
       timestamp: "2026-08-01T10:05:00.000Z",
       contentType: "text/plain",
     });
-    const third = await MajikSignature.signFile(second.blob, thirdKey, {
+    const third = await MajikSignature.v2.signFile(second.blob, thirdKey, {
       timestamp: "2026-08-01T10:10:00.000Z",
       contentType: "text/plain",
     });
@@ -113,12 +113,12 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   it("verifies signing order against a detached V2 envelope", async () => {
     const t1 = "2026-08-01T11:00:00.000Z";
     const t2 = "2026-08-01T11:05:00.000Z";
-    const first = await MajikSignature.signFileDetached(
+    const first = await MajikSignature.v2.signFileDetached(
       new Blob(["detached first revision"], { type: "text/plain" }),
       key,
       { timestamp: t1, contentType: "text/plain" },
     );
-    const second = await MajikSignature.signFileDetached(
+    const second = await MajikSignature.v2.signFileDetached(
       new Blob(["detached final revision"], { type: "text/plain" }),
       secondKey,
       {
@@ -139,7 +139,7 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   });
 
   it("verifies actual bytes for every supplied embedded historical revision", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["archive revision one"], { type: "text/plain" }),
       key,
       {
@@ -148,7 +148,7 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
         contentType: "text/plain",
       },
     );
-    const second = await MajikSignature.signFile(
+    const second = await MajikSignature.v2.signFile(
       new Blob(["archive revision two"], { type: "text/plain" }),
       secondKey,
       {
@@ -180,12 +180,12 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   });
 
   it("does not treat a revision-chain commitment as proof of historical bytes", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["original archived bytes"], { type: "text/plain" }),
       key,
       { timestamp: "2026-08-01T13:00:00.000Z", contentType: "text/plain" },
     );
-    const second = await MajikSignature.signFile(
+    const second = await MajikSignature.v2.signFile(
       new Blob(["current file bytes"], { type: "text/plain" }),
       secondKey,
       {
@@ -212,12 +212,12 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   });
 
   it("verifies actual bytes for every supplied detached historical revision", async () => {
-    const first = await MajikSignature.signFileDetached(
+    const first = await MajikSignature.v2.signFileDetached(
       new Blob(["detached archive revision one"], { type: "text/plain" }),
       key,
       { timestamp: "2026-08-01T14:00:00.000Z", contentType: "text/plain" },
     );
-    const second = await MajikSignature.signFileDetached(
+    const second = await MajikSignature.v2.signFileDetached(
       new Blob(["detached archive revision two"], { type: "text/plain" }),
       secondKey,
       {
@@ -242,12 +242,12 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   });
 
   it("accepts the client's legacy public-key resolver shape for standard V2 algorithms", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["legacy key resolver revision one"], { type: "text/plain" }),
       key,
       { timestamp: "2026-08-01T15:00:00.000Z", contentType: "text/plain" },
     );
-    const second = await MajikSignature.signFile(
+    const second = await MajikSignature.v2.signFile(
       new Blob(["legacy key resolver revision two"], { type: "text/plain" }),
       secondKey,
       {
@@ -293,7 +293,7 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
   });
 
   it("strips a valid embedded envelope before detached revision verification", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["signed embedded document"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },

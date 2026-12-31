@@ -96,9 +96,10 @@ trust distinctions documented in SECURITY.md.
 
 Public examples should:
 
-- Use the V2-default root API for new integrations.
-- Use MajikSignature.v1 only for an intentional V1 compatibility workflow.
-- Use the correct algorithm-aware ExpectedSignerV2 shape for V2 verification.
+- Use the V3-default root API for new raw-record and single-file integrations.
+- Use `MajikSignature.v2` for MJKSMAP, batch, SignRoom, TSA, revision/order, and other V2-only workflows.
+- Use `MajikSignature.v1` only for intentional V1 compatibility workflows.
+- Use version-matched `ExpectedSignerV2` or `ExpectedSignerV3` descriptors for verification.
 - Obtain expected public keys from a trusted source rather than trusting
   envelope-embedded keys.
 - Explain when optional keys must be added to a Majik Key.

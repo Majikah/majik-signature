@@ -288,9 +288,11 @@ version-specific calls use the handler namespace. Immutable wire records are
 separate classes named `MajikSignatureRecordV1` and
 `MajikSignatureRecordV2`.
 
-## Remaining migration boundaries
+## Historical V2 migration boundary
 
-The stable 2.0.2 root API now writes v2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
+This section records the implementation state at the V2 2.0.2 release. In Majik Signature 3.0.0, the root facade defaults to V3 for new raw records and single-file workflows; V2 remains available through `MajikSignature.v2` for historical artifacts and V2-only capabilities.
+
+At the stable 2.0.2 release, the root API wrote V2 by default, using the shared `ProtocolHandler` instance contract. The implementation is separated
 into `protocol/v1` and `protocol/v2`; the root `MajikSignature` facade routes
 new writes to v2, and readers dispatch only from an explicit schema marker.
 An unsupported version or failed v2 verification is never retried as v1.
@@ -303,8 +305,9 @@ under `src/experimental/stamp` and is exported only through
 wire contract and compact Ed25519 DCT proof are intentionally unchanged; image
 stamps are explicitly outside the stable v2 protocol contract.
 
-The CLI writes and verifies V2 by default. `--v1` explicitly selects the
-legacy V1 path; `--v2` remains accepted as an explicit alias for the default.
+At the V2 2.0.2 release, the CLI wrote and verified V2 by default. In 3.0.0,
+select `--v2` explicitly for these V2 CLI workflows; V3 is the default for
+single-file signing, verification, detached signatures, and authenticated seals.
 V2 CLI signing includes embedded and detached files, recursive folder
 operations, MJKSMAP creation and co-signing, registered signature-algorithm
 selection, content-hash selection, and sealing. V2 verification includes file
@@ -320,16 +323,9 @@ v2-specific SignRoom signing and verification APIs are now implemented. CLI
 TSA-token ingestion, SignRoom orchestration outside this SDK, and any external
 session service integration still need v2 adoption and compatibility testing.
 
-The v2 package major-version transition and SDK compatibility guide are now
-part of this PR. External SignRoom service orchestration and integration tests
-remain an application-level adoption task, not an SDK protocol gap. The PR
-remains draft pending a fresh complete CI run and review.
+The V2 package migration and its compatibility boundaries are documented in
+[MIGRATION_V2.md](./MIGRATION_V2.md) and
+[V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md). External SignRoom
+service orchestration remains an application-level integration task, not a
+wire-protocol capability of this SDK.
 
-
-## Validation status
-
-The earlier additive implementation passed Node 24 CI, but that run predates
-the major-version facade, CLI default switch, versioned source layout, and
-experimental image-stamp relocation. A new CI run on the final PR head is
-required before merge; no validation result is carried forward from the older
-run.

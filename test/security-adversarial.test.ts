@@ -21,7 +21,7 @@ describe("adversarial protocol input hardening", () => {
   beforeAll(async () => {
     key = await getTestKey();
     content = new TextEncoder().encode("adversarial input hardening fixture");
-    signature = await MajikSignature.sign(content, key);
+    signature = await MajikSignature.v2.sign(content, key);
   }, 120000);
 
   it("rejects accessor-backed facade inputs without invoking attacker getters", () => {
@@ -403,7 +403,7 @@ describe("adversarial protocol input hardening", () => {
     expect(Object.isFrozen(HASH_ALGORITHM_ID)).toBe(true);
     expect(Object.getOwnPropertyDescriptor(HASH_ALGORITHM_ID, "SHA_256")?.writable)
       .toBe(false);
-    expect(MajikSignature.currentProtocolVersion).toBe(2);
+    expect(MajikSignature.currentProtocolVersion).toBe(3);
     expect(signature.algorithms).toEqual([
       KeyId.ED25519,
       KeyId.ML_DSA_87,
@@ -411,7 +411,7 @@ describe("adversarial protocol input hardening", () => {
   });
 
   it("rejects accessor-backed trusted signer inputs before invoking getters", () => {
-    const expectedSigner = MajikSignature.expectedSignerFromKey(
+    const expectedSigner = MajikSignature.v2.expectedSignerFromKey(
       key,
     ) as ExpectedSignerV2;
     let getterCalled = false;

@@ -42,14 +42,14 @@ Posting an Internet-Draft does not mean that the IETF endorses the protocol. Int
 
 | Artifact | Current status |
 |---|---|
-| [TSA_SPEC.md](TSA_SPEC.md) | Initial working specification |
-| [TSA_POLICY.md](TSA_POLICY.md) | Initial public policy; important operational assurances remain unspecified |
+| [TSA_SPEC.md](../TSA_SPEC.md) | Initial working specification |
+| [TSA_POLICY.md](../TSA_POLICY.md) | Initial public policy; important operational assurances remain unspecified |
 | [TSA_INTEROPERABILITY.md](TSA_INTEROPERABILITY.md) | RFC 3161 / RFC 5816 boundary documented |
-| [V1 JSON Schema](schemas/majik-timestamp-v1.schema.json) | Structural schema draft |
-| [V2 JSON Schema](schemas/majik-timestamp-v2.schema.json) | Structural schema draft |
-| [Test vector plan](TSA_TEST_VECTORS.md) | Required deterministic vectors identified; complete vectors remain outstanding |
-| [RFCXML source scaffold](ietf/draft-fabian-majiktimestamp-00.xml) | Initial authoring scaffold; not submission-ready |
-| [ISE cover-letter template](ietf/ISE-SUBMISSION-COVER-LETTER.md) | Preparation template |
+| [V1 JSON Schema](../schemas/majik-timestamp-v1.schema.json) | Structural schema draft |
+| [V2 JSON Schema](../schemas/majik-timestamp-v2.schema.json) | Structural schema draft |
+| [Test vector plan](../TSA_TEST_VECTORS.md) | Required deterministic vectors identified; complete vectors remain outstanding |
+| [RFCXML source scaffold](draft-fabian-majiktimestamp-00.xml) | Initial authoring scaffold; not submission-ready |
+| [ISE cover-letter template](ISE-SUBMISSION-COVER-LETTER.md) | Preparation template |
 
 ## 4. Technical readiness checklist
 

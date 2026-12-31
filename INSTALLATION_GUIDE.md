@@ -2,11 +2,12 @@
 
 This guide is for developers adding signing and verification to a Node.js or
 TypeScript application. It uses plain language and examples you can adapt
-directly. The package-root API creates V2 signatures by default. V1 is kept for
-reading and intentionally producing older signatures.
+directly. The package-root API creates V3 signatures for new raw-record and
+single-file workflows. V1 and V2 remain available for historical artifacts;
+MJKSMAP, TSA, signing order, and revision workflows remain explicitly on V2.
 
 - Package: **@majikah/majik-signature**
-- Documented release: **2.3.0**
+- Documented release: **3.0.0**
 - Runtime: Node.js **22.12.0** or newer
 - Key management: **@majikah/majik-key**
 
@@ -86,66 +87,36 @@ library knows its identifier.
 
 ## 3. Choose the algorithms your application needs
 
-V2 defaults to **Ed25519 + ML-DSA-87**. It can also use one algorithm or any
-other non-empty combination registered by this SDK. The table below lists all
-18 signing algorithms implemented in this release.
+V3 is the default for new raw-record and single-file workflows. Its default
+**Hybrid Standard** profile combines Ed25519 with ML-DSA-87. V3 also supports
+the registered classical, post-quantum, and RFC 10073 composite algorithms
+listed in the [README algorithm registry](./README.md#supported-signature-algorithms).
+The detailed composite profiles, contexts, and key/signature layouts are in
+the [canonical RFC 10073 guide](./ietf/composite-ml-dsa-65-ed25519.md).
+V2 retains its historical algorithm set for existing artifacts and V2-only
+workflows.
 
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-
-Falcon is experimental and is not FN-DSA / FIPS 206. Reserved FN-DSA IDs and
-unsupported LMS are not usable. ML-KEM is a key-encapsulation algorithm, not
-a signature algorithm.
-
-### The keys available in an account determine the combinations it can sign
-
-Every selected algorithm requires its private key to be present in the
-specific Majik Key supplied to the signing operation. New Majik Keys contain
-the core signing pair Ed25519 and ML-DSA-87; the other algorithms are optional.
-A key imported from a backup may have a different set.
-
-Check the account before signing:
+The algorithms selected for signing must all exist in the specific Majik Key
+being used. New Majik Keys contain Ed25519 and ML-DSA-87; optional algorithms
+must be added when the key is created or restored, or derived later using the
+original recovery phrase and current passphrase.
 
 ~~~ts
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 
-const algorithms = [
-  KeyId.ED25519,
-  KeyId.ML_DSA_87,
-  KeyId.SLH_DSA_SHA2_128S,
-] as const;
-
+const algorithms = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
 const missing = key.missingKeys(algorithms);
 if (missing.length > 0) {
   throw new Error("Majik Key is missing signing keys: " + missing.join(", "));
 }
 
-// This describes the public keys for exactly the selected algorithms.
+// A V3 trust descriptor binds the fingerprint to the selected public keys.
 const expectedSigner = MajikSignature.expectedSignerFromKey(key, algorithms);
 ~~~
 
 To add an optional algorithm to an existing account, Majik Key requires the
-original recovery phrase and the current passphrase. The recovery phrase is
-used to derive the missing key; the passphrase protects the existing vault.
+original recovery phrase and the current passphrase:
 
 ~~~ts
 const added = await key.addKeys(
@@ -157,14 +128,7 @@ const added = await key.addKeys(
 console.log("Added key IDs:", added);
 ~~~
 
-You can request extra algorithms when creating a new account or restoring a
-mnemonic backup by passing them in the keys option. The account itself is the
-source of truth: key.hasKeys(selectedAlgorithms) must be true before you try
-to sign with that full set.
-
-### Recommended presets
-
-The package exports four immutable combinations:
+The SDK exports four common profile presets:
 
 | Preset | Algorithms |
 | --- | --- |
@@ -173,12 +137,10 @@ The package exports four immutable combinations:
 | PQ Hybrid Compact | ML-DSA-87 + SLH-DSA-SHA2-128s |
 | Maximum PQ | ML-DSA-87 + SLH-DSA-SHAKE-256s |
 
-Presets are not a limit. You can combine other supported IDs, up to 32 unique
-algorithm entries per signer record. All 18 currently registered algorithms
-can be selected together when the supplied Majik Key contains every one of
-those private keypairs. Only 18 handlers are currently registered in this
-release. The explicit set is sorted into a canonical order by the SDK.
-No default algorithm is added when you pass your own list.
+Presets are conveniences, not restrictions. You can select any non-empty,
+unique combination supported by the protocol version and the supplied key.
+The SDK canonicalizes algorithm ordering; it does not silently add a default
+algorithm when you pass an explicit list.
 
 ## 4. Sign and verify text or bytes
 
@@ -386,7 +348,10 @@ const detachedResult = await MajikSignature.verifyFileDetached(
 if (!detachedResult.valid) throw new Error("Detached multi-signer verification failed");
 ~~~
 
-## 8. Verify a strict signing order
+## 8. Verify a strict signing order (V2)
+
+Signing-order verification remains a V2 workflow in 3.0.0. Use the explicit
+`MajikSignature.v2` handler and version-matched V2 signer descriptors.
 
 Some workflows require specific people to sign in a specific order. Your
 application should hand the current file to each signer in sequence; the
@@ -398,20 +363,20 @@ been added. It is not a network lock or an access-control service.
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 
-const aliceSigner = MajikSignature.expectedSignerFromKey(
+const aliceSigner = MajikSignature.v2.expectedSignerFromKey(
   aliceKey,
   [KeyId.ED25519, KeyId.ML_DSA_87],
 );
-const bobSigner = MajikSignature.expectedSignerFromKey(
+const bobSigner = MajikSignature.v2.expectedSignerFromKey(
   bobKey,
   [KeyId.ML_DSA_87],
 );
 
 // The application passes the updated file to Bob only after Alice completes.
-const aliceSigned = await MajikSignature.signFile(contractPdf, aliceKey);
-const bobSigned = await MajikSignature.signFile(aliceSigned.blob, bobKey);
+const aliceSigned = await MajikSignature.v2.signFile(contractPdf, aliceKey);
+const bobSigned = await MajikSignature.v2.signFile(aliceSigned.blob, bobKey);
 
-const order = await MajikSignature.verifyFileOrder(
+const order = await MajikSignature.v2.verifyFileOrder(
   bobSigned.blob,
   [aliceSigner, bobSigner],
   { strict: true },
@@ -498,11 +463,12 @@ AbortSignal when your application needs cancellation.
 For a browser File, the equivalent input can be file.stream(). For a
 one-shot stream, create a new stream for each independent operation.
 
-## 10. Stream a batch of large files into an MJKSMAP
+## 10. Stream a batch of large files into an MJKSMAP (V2)
 
-When an application signs many files, signBatchDetachedStream() processes
-one-shot sources sequentially and writes one MJKSMAP manifest or separate
-MJKSIG files. Each source is consumed once.
+When an application signs many files, the V2-only
+`MajikSignature.v2.signBatchDetachedStream()` method processes one-shot
+sources sequentially and writes one MJKSMAP manifest or separate MJKSIG files.
+Each source is consumed once.
 
 ~~~ts
 import { createReadStream } from "node:fs";
@@ -519,7 +485,7 @@ async function* fileBytes(path: string): AsyncGenerator<Uint8Array> {
 const path = "./records/large-record.bin";
 const byteLength = (await stat(path)).size;
 
-const batch = await MajikSignature.signBatchDetachedStream(
+const batch = await MajikSignature.v2.signBatchDetachedStream(
   [
     {
       path: "records/large-record.bin",
@@ -571,7 +537,7 @@ Signature algorithms determine which private-key operations sign the
 canonical payload. The content-hash algorithm determines how the input bytes
 are summarized before signing.
 
-V2 supports SHA-256 (the default), SHA-384, SHA-512, SHA3-256, and SHA3-512.
+V3 and V2 support SHA-256 (the default), SHA-384, SHA-512, SHA3-256, and SHA3-512.
 Select a hash separately from the signature algorithms:
 
 ~~~ts
@@ -584,22 +550,23 @@ const signed = await MajikSignature.signFile(contractPdf, key, {
 ## 12. Preserve and verify file revisions
 
 V2 file envelopes can track revisions when each new signer signs an updated
-file. Pass the previous envelope using existingEnvelope. Keep the prior
+file. This is a V2-only workflow in 3.0.0. Use the explicit `MajikSignature.v2`
+handler and pass the previous envelope using existingEnvelope. Keep the prior
 signed file if you need to prove the actual bytes of each historical version.
 
 ~~~ts
-const revisionOne = await MajikSignature.signFile(firstDraft, aliceKey);
-const revisionTwo = await MajikSignature.signFile(updatedDraft, bobKey, {
+const revisionOne = await MajikSignature.v2.signFile(firstDraft, aliceKey);
+const revisionTwo = await MajikSignature.v2.signFile(updatedDraft, bobKey, {
   existingEnvelope: revisionOne.envelope,
 });
 
-const revisionCheck = await MajikSignature.verifyFileRevisions(
+const revisionCheck = await MajikSignature.v2.verifyFileRevisions(
   revisionTwo.blob,
   [revisionOne.blob],
   {
     expectedSigners: [
-      MajikSignature.expectedSignerFromKey(aliceKey),
-      MajikSignature.expectedSignerFromKey(bobKey),
+      MajikSignature.v2.expectedSignerFromKey(aliceKey),
+      MajikSignature.v2.expectedSignerFromKey(bobKey),
     ],
   },
 );
@@ -616,17 +583,23 @@ must be checked.
 
 ## 13. Seal a completed envelope
 
-A seal records an integrity commitment to the envelope state and prevents
-further signatures from being appended. It does not replace cryptographic
-verification of each signer's signature or prove real-world identity.
+A V3 seal is an authenticated signature from an eligible envelope participant
+covering the envelope state; it prevents later modifications. Verify it using
+an independently trusted sealer descriptor when the sealer's identity matters.
+V2 hash-based integrity seals remain available through `MajikSignature.v2.sealFile()`.
 
 ~~~ts
 import { writeFile } from "node:fs/promises";
 
-const sealed = await MajikSignature.sealFile(
-  revisionTwo.blob,
-  aliceKey.fingerprint,
-);
+const signedV3 = await MajikSignature.signFile(contractPdf, aliceKey);
+const sealed = await MajikSignature.sealFile(signedV3.blob, aliceKey);
+const sealVerification = await MajikSignature.verifySeal(sealed.blob, {
+  expectedSealer: MajikSignature.expectedSignerFromKey(aliceKey),
+});
+
+if (!sealVerification.valid) {
+  throw new Error("The V3 authenticated seal is not valid");
+}
 
 await writeFile(
   "./contract.sealed.pdf",
@@ -638,27 +611,31 @@ Keep the returned sealed artifact and verify the signatures and seal when
 consuming it. See the API reference for seal inspection and verification
 helpers.
 
-## 14. Keep V1 compatibility when required
+## 14. Keep V1 and V2 compatibility when required
 
-The package root uses V2 for new signing. Choose V1 explicitly only when an
-existing integration must continue producing legacy V1 records:
+The package root uses V3 for new raw-record and single-file signing. Choose
+V2 explicitly for historical V2 artifacts and V2-only capabilities; choose
+V1 only when an existing integration must continue producing legacy V1 records:
 
 ~~~ts
-const legacySignature = await MajikSignature.v1.sign(content, key);
+const v2Signature = await MajikSignature.v2.sign({ content, key });
+const v2File = await MajikSignature.v2.signFile(file, key);
+
+const legacySignature = await MajikSignature.v1.sign({ content, key });
 const legacyFile = await MajikSignature.v1.signFile(file, key);
 ~~~
 
-A V2 verifier can dispatch from an artifact's declared version, but writing
-legacy V1 signatures should be an intentional compatibility decision. Do not
-switch to V1 simply because a V2 verification failed.
+The root verifier dispatches V1, V2, or V3 from the artifact's declared version.
+Writing legacy signatures should be an intentional compatibility decision.
+Do not retry a failed verification under a different protocol.
 
 ## 15. Store or transport a signature record
 
-A raw V2 signature record can be serialized as Base64 JSON or CBOR. A file
-signature can also be exported as a portable MJKSIG Blob.
+A raw V3 or V2 signature record can be serialized as Base64 JSON or CBOR. A
+file signature can also be exported as a portable MJKSIG Blob.
 
 ~~~ts
-// V2 raw record:
+// V3 raw record:
 const encoded = signature.serialize();
 const restored = MajikSignature.deserialize(encoded);
 const cbor = signature.toCBOR();
@@ -679,7 +656,7 @@ trusted source after loading an artifact.
   or key.missingKeys() for the entire selected set before signing.
 - **Assuming the verifier should trust embedded public keys.** Obtain the
   expected signer key set from an authenticated source and pass it in
-  expectedSigners or ExpectedSignerV2.
+  expectedSigners or a version-matched ExpectedSignerV2 / ExpectedSignerV3 descriptor.
 - **Mixing hash and signature algorithm selection.** algorithms selects
   signature keys; hashAlgorithm selects the content digest.
 - **Reusing a consumed stream.** Create a new stream for each sign or verify
@@ -697,5 +674,7 @@ trusted source after loading an artifact.
 - [Complete API contracts and method details](./API_REFERENCE.md)
 - [CLI install and command examples](./CLI_README.md)
 - [V1-to-V2 migration notes](./MIGRATION_V2.md)
+- [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
+- [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
 - [MJKSIG container format](./MJKSIG_SPEC.md)
 - [MJKSMAP manifest format](./MJKSMAP_SPEC.md)
