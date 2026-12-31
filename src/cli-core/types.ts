@@ -161,6 +161,8 @@ export interface TsaAttachCliOptions {
   detachedPath?: string;
   signerId: string;
   tokenPath: string;
+  /** The exact request previously emitted by tsa-request; required for nonce and request-ID binding. */
+  requestPath: string;
   output?: string;
   overwrite: boolean;
   json: boolean;
