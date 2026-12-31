@@ -638,11 +638,10 @@ export class MajikSignatureEnvelopeV3 {
       const signatureTrustContext: TrustEvaluationContext = {
         ...trustContext,
         signedAt: signature.timestamp,
-        ...(trustedTime ? { trustedTime } : {}),
       };
       const trustEvaluation = trustedTime
         ? evaluateSignerTrustWithTrustedTime(
-            signature.toJSON(), resolution, "signer", trustContext, trustedTime,
+            signature.toJSON(), resolution, "signer", signatureTrustContext, trustedTime,
           )
         : evaluateSignerTrust(
             signature.toJSON(), resolution, "signer", signatureTrustContext,
