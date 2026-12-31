@@ -2,8 +2,9 @@
  * Stable Majik Signature facade.
  *
  * The latest protocol (v3) is used for new records and single-file workflows.
- * Use `MajikSignature.v2` for V2 maps, TSA, sessions, revisions, and legacy
- * single-file artifacts; use `MajikSignature.v1` only for V1 compatibility.
+ * Use `MajikSignature.v2` for V2 maps, batch, SignRoom, legacy V2 TSA tokens,
+ * revisions, and chain anchors. V3 provides its own timestamp-token format.
+ * Use `MajikSignature.v1` only for V1 compatibility.
  * Verification dispatches from the declared record version and never retries
  * a failed verification under another protocol.
  */
@@ -185,7 +186,7 @@ export class MajikSignature {
   static readonly v1 = Object.freeze(new MajikSignatureV1());
   /** Explicit V2 handler for existing artifacts and V2-only capabilities. */
   static readonly v2 = Object.freeze(new MajikSignatureV2());
-  /** Current V3 handler for policy-bound signatures and authenticated seals. */
+  /** Current V3 handler for policy-bound signatures, authenticated seals, and native timestamp tokens. */
   static readonly v3 = Object.freeze(new MajikSignatureV3());
 
   /** Current V3 signature-record model. */
