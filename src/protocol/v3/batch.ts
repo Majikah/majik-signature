@@ -17,6 +17,10 @@ import type {
   StreamingHashOptions,
 } from "../../core/hash/streaming/types.js";
 import { MAX_MJKSMAP_ENTRIES, MAX_MJKSMAP_PATH_CHARS } from "../../core/constants.js";
+import {
+  DEFAULT_HASH_CHUNK_SIZE,
+  validateHashChunkSize,
+} from "../../core/hash/streaming/config.js";
 import type { TrustProvider, TrustProviderRequest, TrustedSignerResolution } from "../../core/trust/types.js";
 import type { FileLike } from "../v1/types.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
@@ -268,10 +272,8 @@ async function hashSourceAlgorithms(
 ): Promise<{ hashes: Map<HashAlgorithmId, MajikHash>; bytesProcessed: number }> {
   const distinct = [...new Set(algorithms)];
   if (distinct.length === 0) throw new TypeError("At least one V3 MJKSMAP hash algorithm is required");
-  const chunkSize = options.chunkSize ?? 1024 * 1024;
-  if (!Number.isSafeInteger(chunkSize) || chunkSize < 1 || chunkSize > 64 * 1024 * 1024) {
-    throw new RangeError("V3 streaming chunkSize must be between 1 byte and 64 MiB");
-  }
+  const chunkSize = options.chunkSize ?? DEFAULT_HASH_CHUNK_SIZE;
+  validateHashChunkSize(chunkSize);
   for (const [field, value] of [["totalBytes", options.totalBytes], ["maxBytes", options.maxBytes]] as const) {
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
       throw new RangeError(field + " must be a non-negative safe integer");
