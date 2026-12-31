@@ -3,6 +3,14 @@
  * Public API surface for majik-signature.
  */
 
+export type * from "./core/implementations/contracts/index.js";
+export {
+  MajikSignatureProtocolImplementations,
+  MajikSignatureProtocolImplementationV1,
+  MajikSignatureProtocolImplementationV2,
+  MajikSignatureProtocolImplementationV3,
+} from "./core/implementations/index.js";
+
 export type * from "./protocol/protocol-handler.js";
 export type * from "./protocol/envelope-handler.js";
 
