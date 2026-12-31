@@ -11,7 +11,7 @@ import {
   MajikHash,
   type HashAlgorithmId,
 } from "../../core/hash/index.js";
-import { encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
+import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import type { ExpectedSignerV3, MajikSignatureV3JSON } from "./types.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
 import { MajikSignatureEnvelopeV3 } from "./envelope.js";
@@ -153,6 +153,9 @@ export class MajikSignatureOrderV3 {
       throw new TypeError("V3 signing-order record is malformed");
     }
     const parsedSignature = MajikSignatureRecordV3.fromJSON(input.signature);
+    const allowed = ["version", "id", "envelopePolicyHash", "orderedSignerIds", "createdAt", "signature"];
+    const extra = Object.keys(input as unknown as Record<string, unknown>).filter((key) => !allowed.includes(key));
+    if (extra.length > 0) throw new TypeError("V3 signing-order record contains unsupported fields");
     const normalized = {
       version: 3 as const,
       id: input.id,
@@ -174,6 +177,18 @@ export class MajikSignatureOrderV3 {
       createdAt: this.#value.createdAt,
       signature: MajikSignatureRecordV3.fromJSON(this.#value.signature).toJSON(),
     };
+  }
+
+  toCBOR(): Uint8Array {
+    return encodeDeterministicCBOR(this.toJSON());
+  }
+
+  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureOrderV3 {
+    const value = decodeDeterministicCBOR(input);
+    if (!value || typeof value !== "object" || Array.isArray(value) || value instanceof Uint8Array) {
+      throw new TypeError("V3 signing-order CBOR payload is malformed");
+    }
+    return MajikSignatureOrderV3.fromJSON(value as SigningOrderV3JSON);
   }
 
   async verify(
