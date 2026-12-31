@@ -108,6 +108,8 @@ describe("SignRoom v2 session-bound file workflows", () => {
             ...new Set([...issuerProfile, ...participantProfile]),
           ],
         },
+        requiredSigners: [participantKey.fingerprint],
+        quorum: { minimumSigners: 2 },
       },
     });
     const participant = await MajikSignature.signSessionFile(
@@ -151,6 +153,28 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(verified.results.every((entry) => entry.valid)).toBe(true);
     expect(verified.versionChainIntegrity.valid).toBe(true);
     expect(verified.policyIntegrity.valid).toBe(true);
+    expect(verified.policyEvaluation.satisfied).toBe(true);
+    expect(verified.policyEvaluation.trustedSatisfied).toBe(true);
+
+    const insufficientQuorum = await MajikSignature.verifySessionFile(
+      participant.blob,
+      participant.mjksig,
+      {
+        expectedSessionContexts: {
+          [issuerKey.fingerprint]: issuerContext,
+          [participantKey.fingerprint]: participantContext,
+        },
+        expectedSignerPublicKeys: {
+          [issuerKey.fingerprint]: issuerSigner,
+          [participantKey.fingerprint]: participantSigner,
+        },
+        quorum: { minimumSigners: 3 },
+      },
+    );
+    expect(insufficientQuorum.valid).toBe(false);
+    expect(insufficientQuorum.policyEvaluation.satisfied).toBe(false);
+    expect(insufficientQuorum.policyEvaluation.trustedSatisfied).toBe(false);
+    expect(insufficientQuorum.policyEvaluation.reason).toMatch(/quorum/i);
   });
 
   it("rejects a latest v2 FileVersion that has no matching signer record", async () => {

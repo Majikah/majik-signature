@@ -57,6 +57,15 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
     expect(result.integrityValid).toBe(true);
     expect(result.usesUnattestedTimestamp).toBe(true);
     expect(result.violations).toHaveLength(0);
+    expect(result.policyEvaluation.satisfied).toBe(true);
+
+    const incompleteQuorum = await MajikSignature.verifyFileOrder(
+      second.blob,
+      [expectedSigner(key), expectedSigner(secondKey)],
+      { quorum: { minimumSigners: 3 } },
+    );
+    expect(incompleteQuorum.valid).toBe(false);
+    expect(incompleteQuorum.policyEvaluation.quorumSatisfied).toBe(false);
 
     const reversed = await MajikSignature.verifyFileOrder(second.blob, [
       expectedSigner(secondKey),
@@ -161,6 +170,13 @@ describe("Majik Signature V2 signing order and archive-assisted revisions", () =
     ]);
     expect(result.results[0].contentHash?.alg).toBe(HASH_ALGORITHM_ID.SHA3_512);
     expect(result.results.every((entry) => entry.keySource === "caller")).toBe(true);
+    const unmetPolicy = await MajikSignature.verifyFileRevisions(second.blob, [first.blob], {
+      expectedSigners: [expectedSigner(key), expectedSigner(secondKey)],
+      quorum: { minimumSigners: 3 },
+    });
+    expect(unmetPolicy.allValid).toBe(false);
+    expect(unmetPolicy.policyEvaluation.satisfied).toBe(false);
+    expect(unmetPolicy.policyEvaluation.quorumSatisfied).toBe(false);
   });
 
   it("does not treat a revision-chain commitment as proof of historical bytes", async () => {

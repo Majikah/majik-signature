@@ -634,7 +634,11 @@ async function verifyEnvelope(
     if (!latestRevisionSignatureFound) fileContentValid = false;
   }
 
-  const candidates = options.expectedSignerId
+  const hasPolicyRequirements =
+    envelope.policy?.version === 2 ||
+    options.requiredSigners !== undefined ||
+    options.quorum !== undefined;
+  const candidates = options.expectedSignerId && !hasPolicyRequirements
     ? envelope.signatures.filter((record) => record.signerId === options.expectedSignerId)
     : [...envelope.signatures];
   const records = candidates.length > 0
@@ -758,6 +762,22 @@ async function verifyEnvelope(
   }
 
   const policyIntegrity = envelope.verifyPolicyIntegrity();
+  const verifiedSignerIds = results
+    .filter((result) => result.cryptographicallyValid && result.signerId)
+    .map((result) => result.signerId!);
+  const trustedSignerIds = results
+    .filter((result) => result.cryptographicallyValid && result.trusted && result.signerId)
+    .map((result) => result.signerId!);
+  const policyEvaluation = envelope.evaluatePolicyRequirements(
+    verifiedSignerIds,
+    trustedSignerIds,
+    {
+      ...(options.requiredSigners !== undefined
+        ? { requiredSigners: options.requiredSigners }
+        : {}),
+      ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+    },
+  );
   const baseVersionChainIntegrity = envelope.verifyVersionChainIntegrity();
   const signatureRevisionIntegrity = envelope.verifySignatureRevisionIntegrity();
   const versionChainIntegrity = {
@@ -783,6 +803,7 @@ async function verifyEnvelope(
   const valid =
     signaturesValid &&
     policyIntegrity.valid &&
+    policyEvaluation.satisfied &&
     versionChainIntegrity.valid &&
     sealIntegrity.valid &&
     fileContentValid &&
@@ -795,6 +816,7 @@ async function verifyEnvelope(
     envelope,
     handler: "mjksmap",
     policyIntegrity,
+    policyEvaluation,
     versionChainIntegrity,
     sealIntegrity,
     revisionAware,
@@ -809,6 +831,7 @@ async function verifyEnvelope(
                 ? "No signature matches the latest recorded revision"
                 : undefined) ??
             policyIntegrity.reason ??
+            policyEvaluation.reason ??
             versionChainIntegrity.reason ??
             sealIntegrity.reason ??
             "V2 batch verification failed",

@@ -21,7 +21,9 @@ import type {
   MultiSigEnvelopeV2JSON,
   MajikSignatureV2JSON,
   EnvelopePolicyOptionsV2,
+  EnvelopeQuorumV2,
   PolicyIntegrityV2,
+  PolicyEvaluationV2,
   ChainAnchorV2,
   FileChainVerificationV2,
   RevisionCommitmentResultV2,
@@ -193,6 +195,10 @@ export interface VerifyFileV2Options extends VerifyOptionsV2 {
    * available separately as cryptographicallyValid.
    */
   requireTrustedSigners?: boolean;
+  /** Additional caller-required signer fingerprints; requirements are additive to issuer policy. */
+  requiredSigners?: readonly MajikKeyFingerprint[];
+  /** Additional caller-required minimum of distinct valid signers. */
+  quorum?: EnvelopeQuorumV2;
   mimeType?: string;
   expectedSigners?: readonly ExpectedSignerV2[];
   forceFallback?: boolean;
@@ -227,6 +233,7 @@ export interface FileVerificationV2 {
   handler?: string;
   mimeType?: string;
   policyIntegrity: PolicyIntegrityV2;
+  policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: SealVerificationV2;
   /** Whether the envelope carries fileVersions and uses revision-aware verification. */
@@ -262,6 +269,7 @@ export interface RevisionSetVerificationV2 extends RevisionSetVerification {
   version: 2;
   results: RevisionCheckResultV2[];
   policyIntegrity: PolicyIntegrityV2;
+  policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: SealVerificationV2;
 }
@@ -633,6 +641,21 @@ async function verifyRevisionSetV2(
       },
   );
 
+  const verifiedSignerIds = results
+    .filter((result) => result.status === "verified" && result.signerId)
+    .map((result) => result.signerId!);
+  const trustedSignerIds = results
+    .filter((result) => result.status === "verified" && result.keySource === "caller" && result.signerId)
+    .map((result) => result.signerId!);
+  const policyEvaluation = envelope.evaluatePolicyRequirements(
+    verifiedSignerIds,
+    trustedSignerIds,
+    {
+      ...(options.requiredSigners !== undefined ? { requiredSigners: options.requiredSigners } : {}),
+      ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+    },
+  );
+
   return {
     version: 2,
     allValid:
@@ -640,10 +663,12 @@ async function verifyRevisionSetV2(
       results.every((result) => result.status === "verified") &&
       versionChainIntegrity.valid &&
       policyIntegrity.valid &&
+      policyEvaluation.satisfied &&
       sealIntegrity.valid,
     isCompleteSet: results.every((result) => result.status !== "unmatched"),
     results,
     policyIntegrity,
+    policyEvaluation,
     versionChainIntegrity,
     sealIntegrity,
   };
@@ -849,6 +874,7 @@ function chainVerificationFromFileResult(
       verification.sealIntegrity.valid &&
       verification.fileContentValid,
     policyIntegrity: verification.policyIntegrity,
+    policyEvaluation: verification.policyEvaluation,
     versionChainIntegrity: verification.versionChainIntegrity,
     sealIntegrity: {
       valid: verification.sealIntegrity.valid,
@@ -960,7 +986,7 @@ export class MajikSignatureEmbedV2 {
     const signerKeys = MajikSignatureEmbedV2.expectedSignerFromKey(key, algorithmIds).keys;
     nextEnvelope.assertPolicyAllows(key.fingerprint, signerKeys, algorithmIds);
     const policyHash =
-      nextEnvelope.policy?.version === 1 && nextEnvelope.signatures.length === 0
+      (nextEnvelope.policy?.version === 1 || nextEnvelope.policy?.version === 2) && nextEnvelope.signatures.length === 0
         ? nextEnvelope.createPolicyHash(algorithmIds, hashAlgorithm)
         : undefined;
 
@@ -1076,7 +1102,7 @@ export class MajikSignatureEmbedV2 {
     const signerKeys = MajikSignatureEmbedV2.expectedSignerFromKey(key, algorithmIds).keys;
     nextEnvelope.assertPolicyAllows(key.fingerprint, signerKeys, algorithmIds);
     const policyHash =
-      nextEnvelope.policy?.version === 1 && nextEnvelope.signatures.length === 0
+      (nextEnvelope.policy?.version === 1 || nextEnvelope.policy?.version === 2) && nextEnvelope.signatures.length === 0
         ? nextEnvelope.createPolicyHash(algorithmIds, hashAlgorithm)
         : undefined;
 
@@ -1438,6 +1464,22 @@ export class MajikSignatureEmbedV2 {
     }
 
     const policyIntegrity = envelope.verifyPolicyIntegrity();
+    const verifiedSignerIds = results
+      .filter((result) => result.cryptographicallyValid && result.signerId)
+      .map((result) => result.signerId!);
+    const trustedSignerIds = results
+      .filter((result) => result.cryptographicallyValid && result.trusted && result.signerId)
+      .map((result) => result.signerId!);
+    const policyEvaluation = envelope.evaluatePolicyRequirements(
+      verifiedSignerIds,
+      trustedSignerIds,
+      {
+        ...(options.requiredSigners !== undefined
+          ? { requiredSigners: options.requiredSigners }
+          : {}),
+        ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+      },
+    );
     const baseVersionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const signatureRevisionIntegrity = envelope.verifySignatureRevisionIntegrity();
     const versionChainIntegrity = {
@@ -1464,6 +1506,7 @@ export class MajikSignatureEmbedV2 {
     const valid =
       signaturesValid &&
       policyIntegrity.valid &&
+      policyEvaluation.satisfied &&
       versionChainIntegrity.valid &&
       sealIntegrity.valid &&
       fileContentValid;
@@ -1485,6 +1528,7 @@ export class MajikSignatureEmbedV2 {
       handler,
       mimeType,
       policyIntegrity,
+      policyEvaluation,
       versionChainIntegrity,
       sealIntegrity,
       revisionAware,
@@ -1495,6 +1539,7 @@ export class MajikSignatureEmbedV2 {
               results.find((result) => !result.valid)?.reason ??
               fileContentReason ??
               policyIntegrity.reason ??
+              policyEvaluation.reason ??
               versionChainIntegrity.reason ??
               sealIntegrity.reason ??
               "V2 file verification failed",

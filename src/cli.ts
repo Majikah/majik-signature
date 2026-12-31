@@ -40,6 +40,14 @@ function collectValue(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
+function parsePositiveInteger(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error("Expected a positive safe integer.");
+  }
+  return parsed;
+}
+
 function failUsage(message: string): never {
   console.error(`✘ ${message}`);
   process.exitCode = 2;
@@ -57,6 +65,12 @@ function normalizeSignOptions(
   if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
   if (options.v1 && (options.algorithm?.length || options.hashAlgorithm)) {
     failUsage("--algorithm and --hash-algorithm require the v2 protocol.");
+  }
+  if (options.v1 && (options.requiredSigner?.length || options.quorum !== undefined)) {
+    failUsage("--required-signer and --quorum require the v2 protocol.");
+  }
+  if (cosignMap && (options.requiredSigner?.length || options.quorum !== undefined)) {
+    failUsage("--required-signer and --quorum can only be set when creating a new V2 envelope, not while co-signing an existing map.");
   }
 
   if (map && options.detached) {
@@ -104,6 +118,8 @@ function normalizeSignOptions(
     timestamp: options.timestamp,
     validUntil: options.validUntil,
     allowKeyPaths: options.allowKey ?? [],
+    ...(options.requiredSigner?.length ? { requiredSignerIds: options.requiredSigner } : {}),
+    ...(options.quorum !== undefined ? { quorumSize: options.quorum } : {}),
     schemaVersion: options.v1 ? 1 as const : 2 as const,
     ...(options.algorithm?.length ? { algorithms: options.algorithm } : {}),
     ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
@@ -164,6 +180,13 @@ export function createProgram(version = "test"): Command {
       collectValue,
       [],
     )
+    .option(
+      "--required-signer <fingerprint>",
+      "Signer fingerprint that must sign; repeat to require multiple identities (V2 only).",
+      collectValue,
+      [],
+    )
+    .option("--quorum <minimumSigners>", "Minimum distinct signer count required by the V2 policy.", parsePositiveInteger)
     .option("--tsa-token <path>", "Pre-issued Majik Timestamp token JSON; V2 supports one detached file.")
     .option("--continue-on-error", "Continue batch processing after individual file failures.")
     .option("--overwrite", "Allow replacing an existing separate output.")
@@ -201,6 +224,13 @@ export function createProgram(version = "test"): Command {
       "--require-trusted",
       "Fail unless every signature is verified against a caller-supplied trusted public key.",
     )
+    .option(
+      "--required-signer <fingerprint>",
+      "Additional signer identity that must be present; repeat for multiple identities.",
+      collectValue,
+      [],
+    )
+    .option("--quorum <minimumSigners>", "Additional minimum count of distinct verified signers.", parsePositiveInteger)
     .option("--detached <path>", "Detached .mjksig envelope to verify against the input file.")
     .option("--map <path>", "MJKSMAP manifest used to verify the input directory.")
     .option(
@@ -217,8 +247,8 @@ export function createProgram(version = "test"): Command {
       if (options.v1 && options.v2) failUsage("--v1 and --v2 cannot be combined.");
       if (options.map && options.detached) failUsage("--map and --detached cannot be combined.");
       if (options.strict && !(options.order?.length)) failUsage("--strict requires --order.");
-      if (options.v1 && (options.trustedSigner?.length || options.requireTrusted)) {
-        failUsage("--trusted-signer and --require-trusted require V2 verification.");
+      if (options.v1 && (options.trustedSigner?.length || options.requireTrusted || options.requiredSigner?.length || options.quorum !== undefined)) {
+        failUsage("--trusted-signer, --require-trusted, --required-signer, and --quorum require V2 verification.");
       }
       if (options.requireTrusted && !options.key && !(options.trustedSigner?.length)) {
         failUsage("--require-trusted requires --key or at least one --trusted-signer.");
@@ -229,6 +259,8 @@ export function createProgram(version = "test"): Command {
         keyPath: options.key,
         trustedSignerPaths: options.trustedSigner ?? [],
         requireTrusted: Boolean(options.requireTrusted),
+        ...(options.requiredSigner?.length ? { requiredSignerIds: options.requiredSigner } : {}),
+        ...(options.quorum !== undefined ? { quorumSize: options.quorum } : {}),
         detachedPath: options.detached,
         mapPath: options.map,
         order: options.order ?? [],

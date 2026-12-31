@@ -108,6 +108,14 @@ export class MajikSignatureSessionV2 {
         results: [],
         tsaResults: [],
         policyIntegrity: envelope.verifyPolicyIntegrity(),
+        policyEvaluation: envelope.evaluatePolicyRequirements(
+          [],
+          [],
+          {
+            ...(options.requiredSigners !== undefined ? { requiredSigners: options.requiredSigners } : {}),
+            ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+          },
+        ),
         versionChainIntegrity: envelope.verifyVersionChainIntegrity(),
         sealIntegrity: envelope.isSealed ? envelope.verifySeal() : { valid: true },
         reason: "Session envelope contains no participant signatures",
@@ -313,6 +321,17 @@ export class MajikSignatureSessionV2 {
     }
 
     const policyIntegrity = envelope.verifyPolicyIntegrity();
+    const verifiedSignerIds = results
+      .filter((result) => result.valid && result.signerId)
+      .map((result) => result.signerId!);
+    const policyEvaluation = envelope.evaluatePolicyRequirements(
+      verifiedSignerIds,
+      verifiedSignerIds,
+      {
+        ...(options.requiredSigners !== undefined ? { requiredSigners: options.requiredSigners } : {}),
+        ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+      },
+    );
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const sealIntegrity = envelope.isSealed
       ? envelope.verifySeal()
@@ -328,6 +347,7 @@ export class MajikSignatureSessionV2 {
       latestRevisionSigned &&
       results.every((result) => result.valid) &&
       policyIntegrity.valid &&
+      policyEvaluation.satisfied &&
       versionChainIntegrity.valid &&
       sealIntegrity.valid &&
       tsaValid &&
@@ -342,6 +362,7 @@ export class MajikSignatureSessionV2 {
         : undefined) ??
       results.find((result) => !result.valid)?.reason ??
       policyIntegrity.reason ??
+      policyEvaluation.reason ??
       versionChainIntegrity.reason ??
       sealIntegrity.reason ??
       tsaResults.find((result) => !result.valid)?.reason ??
@@ -354,6 +375,7 @@ export class MajikSignatureSessionV2 {
       results,
       tsaResults,
       policyIntegrity,
+      policyEvaluation,
       versionChainIntegrity,
       sealIntegrity,
       ...(reason ? { reason } : {}),

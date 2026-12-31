@@ -156,6 +156,115 @@ describe("MajikSignatureEnvelopeV2", () => {
     );
   });
 
+  it("commits required signers and quorum in policy schema v2 without changing policy v1", async () => {
+    const algorithms = [KeyId.ED25519, KeyId.ML_DSA_87];
+    const allowedSigners = [expectedSigner(key), expectedSigner(secondKey)];
+    const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "issuer" },
+        requiredSigners: [secondKey.fingerprint, key.fingerprint],
+        quorum: { minimumSigners: 2 },
+      },
+      key.fingerprint,
+    );
+
+    expect(unsigned.policy?.version).toBe(2);
+    expect(unsigned.policy?.requiredSigners).toEqual(
+      [key.fingerprint, secondKey.fingerprint].sort(),
+    );
+    expect(unsigned.getEnvelopeInfo().policyRequirements).toMatchObject({
+      requiredSigners: [key.fingerprint, secondKey.fingerprint].sort(),
+      missingRequiredSigners: [key.fingerprint, secondKey.fingerprint].sort(),
+      observedSignerCount: 0,
+      quorumCurrentlyMet: false,
+      quorum: { minimumSigners: 2 },
+    });
+
+    const policyHash = unsigned.createPolicyHash(algorithms);
+    const issuer = await MajikSignatureRecordV2.sign(
+      "schema-v2 required signer policy",
+      key,
+      { algorithms, policyHash },
+    );
+    const envelope = unsigned.withSignature(issuer);
+
+    expect(envelope.verifyPolicyIntegrity()).toMatchObject({
+      valid: true,
+      policyVersion: 2,
+      issuerSignerId: key.fingerprint,
+    });
+
+    const jsonRoundTrip = MajikSignatureEnvelopeV2.fromJSON(envelope.toJSON());
+    expect(jsonRoundTrip.policy).toEqual(envelope.policy);
+    expect(jsonRoundTrip.verifyPolicyIntegrity().valid).toBe(true);
+
+    const cborRoundTrip = MajikSignatureEnvelopeV2.fromCBOR(envelope.toCBOR());
+    expect(cborRoundTrip.policy).toEqual(envelope.policy);
+    expect(cborRoundTrip.verifyPolicyIntegrity().valid).toBe(true);
+
+    const partial = cborRoundTrip.evaluatePolicyRequirements(
+      [key.fingerprint],
+      [key.fingerprint],
+    );
+    expect(partial.satisfied).toBe(false);
+    expect(partial.trustedSatisfied).toBe(false);
+    expect(partial.missingRequiredSigners).toEqual([secondKey.fingerprint]);
+    expect(partial.missingTrustedRequiredSigners).toEqual([secondKey.fingerprint]);
+    expect(partial.quorumSatisfied).toBe(false);
+    expect(partial.trustedQuorumSatisfied).toBe(false);
+
+    const duplicateRevisionIdentity = cborRoundTrip.evaluatePolicyRequirements(
+      [key.fingerprint, key.fingerprint],
+      [key.fingerprint, key.fingerprint],
+    );
+    expect(duplicateRevisionIdentity.verifiedSignerCount).toBe(1);
+    expect(duplicateRevisionIdentity.trustedSignerCount).toBe(1);
+    expect(duplicateRevisionIdentity.quorumSatisfied).toBe(false);
+
+    const complete = cborRoundTrip.evaluatePolicyRequirements(
+      [key.fingerprint, secondKey.fingerprint],
+      [key.fingerprint, secondKey.fingerprint],
+    );
+    expect(complete.satisfied).toBe(true);
+    expect(complete.trustedSatisfied).toBe(true);
+    expect(complete.quorumSatisfied).toBe(true);
+    expect(complete.trustedQuorumSatisfied).toBe(true);
+
+    const unknownField = envelope.toJSON();
+    unknownField.policy = {
+      ...unknownField.policy!,
+      unexpected: true,
+    } as typeof unknownField.policy;
+    expect(() => MajikSignatureEnvelopeV2.fromJSON(unknownField)).toThrow(/unknown|unexpected|policy/i);
+    expect(() => unsigned.evaluatePolicyRequirements(
+      [key.fingerprint],
+      [secondKey.fingerprint],
+    )).toThrow(/subset/i);
+  });
+
+  it("rejects policy v2 requirements that are unbound or exceed the signer allowlist", () => {
+    const allowedSigners = [expectedSigner(key), expectedSigner(secondKey)];
+    const unbound = bytesToBase64(new Uint8Array(32).fill(7));
+    expect(() => MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "issuer" },
+        requiredSigners: [unbound],
+      },
+      key.fingerprint,
+    )).toThrow(/must appear in.*allowedSigners/i);
+
+    expect(() => MajikSignatureEnvelopeV2.empty().withPolicy(
+      {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "issuer" },
+        quorum: { minimumSigners: 3 },
+      },
+      key.fingerprint,
+    )).toThrow(/cannot exceed/i);
+  });
+
   it("allows any configured algorithm subset and rejects algorithms outside the policy allowlist", async () => {
     const content = "issuer allowlisted algorithm profile";
     const unsigned = MajikSignatureEnvelopeV2.empty().withPolicy(

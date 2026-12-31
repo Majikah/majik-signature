@@ -36,6 +36,11 @@ export interface SignCliOptions {
    */
   allowKeyPaths: string[];
 
+  /** Required signer fingerprints committed into the new V2 policy. */
+  requiredSignerIds?: string[];
+  /** Minimum distinct signer count committed into the new V2 policy. */
+  quorumSize?: number;
+
   /**
    * Apply the signing operation to all files in a folder, continuing after
    * individual failures.
@@ -92,6 +97,11 @@ export interface VerifyCliOptions {
 
   /** Fail the verification operation unless every signature has a caller-trusted key. */
   requireTrusted?: boolean;
+
+  /** Additional signer fingerprints that must be present in the verified envelope. */
+  requiredSignerIds?: string[];
+  /** Additional minimum number of distinct signers required at verification time. */
+  quorumSize?: number;
 
   /**
    * Detached .mjksig sidecar.

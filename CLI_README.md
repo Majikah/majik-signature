@@ -155,6 +155,8 @@ mjksig sign <input> --key <path> [options]
 | `--timestamp <iso>` | Supply an explicit ISO 8601 signature timestamp. |
 | `--valid-until <iso>` | Add an expiration timestamp to signature metadata. |
 | `--allow-key <path>` | Add another authorized signer to the initial allowlist. Repeatable. The primary signing key is included automatically. |
+| `--required-signer <fingerprint>` | Commit a required signer identity in the new V2 policy. Repeat for multiple identities; each must be present in the signer allowlist. |
+| `--quorum <minimumSigners>` | Commit the minimum number of distinct signers required by the new V2 policy. |
 | `--tsa-token <path>` | Read a pre-issued TSA token from a JSON file. V2 supports one detached file per token. |
 | `--continue-on-error` | Continue a folder, map, or co-sign batch after an individual file fails. |
 | `--overwrite` | Permit replacing an existing output where the selected mode writes to a separate path. |
@@ -170,6 +172,28 @@ mjksig sign ./document.pdf --key ./alice.json --algorithm pq:ml-dsa-87
 ```
 
 The supplied Majik Key must contain the private-key material needed for every selected signature algorithm. The first example explicitly selects the default hybrid profile; the second selects ML-DSA-87 only.
+
+### Required-signer and quorum policy (V2)
+
+Use `--required-signer` and/or `--quorum` when creating a new envelope to
+commit participant requirements in policy schema v2. Each required fingerprint
+must be represented by the primary signing key or a repeated `--allow-key`
+entry. The public keys from those keys are committed with the policy. A
+quorum-only policy does not require an allowlist.
+
+```bash
+mjksig sign ./contract.pdf --key ./alice.json \
+  --allow-key ./bob.json --allow-key ./carol.json \
+  --required-signer ALICE_FINGERPRINT \
+  --required-signer BOB_FINGERPRINT \
+  --quorum 3
+```
+
+These options establish policy only on the first signature. They cannot rewrite
+an existing envelope or change an existing MJKSMAP during co-signing. Existing
+policy schema v0/v1 envelopes remain verifiable; new requirements use a
+separate schema-v2 policy commitment.
+
 
 The current SDK registers 18 usable signature algorithms. You may combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. You may select any non-empty, duplicate-free combination by repeating `--algorithm`, up to the V2 record limit of 32 entries. A Majik Key must contain every selected private key; new keys include Ed25519 and ML-DSA-87 by default, while additional algorithms must be included when the key is created/restored or added later through Majik Key.
 
@@ -348,6 +372,8 @@ mjksig verify <input> [options]
 | `-k, --key <path>` | Optional Majik Key JSON backup used to pin one trusted signer identity. |
 | `--trusted-signer <path>` | Public-key-only `ExpectedSignerV2` JSON descriptor; repeat for each trusted signer. |
 | `--require-trusted` | Fail unless every signature has a matching caller-supplied trusted public key. Requires `--key` or at least one `--trusted-signer`. |
+| `--required-signer <fingerprint>` | Additional signer identity that must be present; repeat for multiple identities. V2 only. |
+| `--quorum <minimumSigners>` | Additional minimum number of distinct verified signers. V2 only. |
 | `--detached <path>` | Detached `.mjksig` envelope to verify against the input file. |
 | `--map <path>` | MJKSMAP manifest used to verify the input directory. |
 | `--order <signers>` | Comma-separated signer fingerprints in expected chronological order. |
@@ -393,6 +419,25 @@ mjksig verify ./contract.pdf \
 ```
 
 The existing `--key` option remains supported. It loads public keys from a Majik Key JSON backup without requiring the private key to be unlocked. When `--require-trusted` is enabled, every signer in the envelope must be represented by caller-supplied trusted keys.
+
+The additional `--required-signer` and `--quorum` verification options are
+additive to any requirements committed by the issuer. They cannot weaken the
+envelope policy. The CLI reports `policyIntegrity` and `policyEvaluation`
+in JSON output; missing required identities or quorum make the overall
+`valid` result false even when `cryptographicallyValid` is true.
+
+```bash
+mjksig verify ./contract.pdf \
+  --trusted-signer ./trust/alice.public.json \
+  --trusted-signer ./trust/bob.public.json \
+  --required-signer COMPLIANCE_FINGERPRINT \
+  --quorum 3 --require-trusted --json
+```
+
+The command's `--required-signer` is a fingerprint constraint, not a way to
+supply or trust a key. Use `--trusted-signer` or `--key` to independently
+authenticate public keys. Policy schema v2 required identities are bound to
+the issuer's signer allowlist.
 
 ### Detached verification
 

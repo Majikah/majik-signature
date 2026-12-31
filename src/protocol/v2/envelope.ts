@@ -57,6 +57,9 @@ import type {
   EnvelopePolicyOptionsV2,
   EnvelopePolicyDataV2,
   PolicyIntegrityV2,
+  EnvelopeQuorumV2,
+  PolicyEvaluationV2,
+  PolicyRequirementsInfoV2,
 } from "./types.js";
 import type { MultiSigEnvelope } from "../v1/types.js";
 import { resolveSignatureAlgorithms, SIGNATURE_HANDLER_REGISTRY, SignatureValidator } from "../../core/signature/index.js";
@@ -84,7 +87,7 @@ function algorithmsAreSubset(
 function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
   if (
     !isRecord(input) ||
-    (input.version !== 0 && input.version !== 1) ||
+    (input.version !== 0 && input.version !== 1 && input.version !== 2) ||
     typeof input.issuerSignerId !== "string"
   ) {
     throw new TypeError(
@@ -93,7 +96,9 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
   }
   assertExactKeys(
     input,
-    ["version", "issuerSignerId", "signers", "algorithms"],
+    input.version === 2
+      ? ["version", "issuerSignerId", "signers", "algorithms", "requiredSigners", "quorum"]
+      : ["version", "issuerSignerId", "signers", "algorithms"],
     "policy",
   );
   if (
@@ -210,11 +215,71 @@ function canonicalEnvelopePolicy(input: unknown): EnvelopePolicyDataV2 {
     });
   }
 
+  if (input.version === 1) {
+    return Object.freeze({
+      version: 1,
+      issuerSignerId: input.issuerSignerId,
+      signers,
+      algorithms,
+    });
+  }
+
+  let requiredSigners: string[] | undefined;
+  if (input.requiredSigners !== undefined) {
+    if (
+      !isDenseDataArray(input.requiredSigners, MAX_ALLOWLIST_ENTRIES) ||
+      input.requiredSigners.length === 0 ||
+      input.requiredSigners.some((entry) => typeof entry !== "string")
+    ) {
+      throw new TypeError("Policy requiredSigners must be a non-empty array of signer fingerprints");
+    }
+    requiredSigners = input.requiredSigners.map((entry, index) => {
+      const fingerprint = canonicalBase64(entry, `policy.requiredSigners[${index}]`, 32);
+      if (fingerprint.byteLength !== 32) {
+        throw new TypeError(`policy.requiredSigners[${index}] must encode a 32-byte fingerprint`);
+      }
+      return entry;
+    }).sort(compareText);
+    if (new Set(requiredSigners).size !== requiredSigners.length) {
+      throw new TypeError("Policy requiredSigners must not contain duplicate signer IDs");
+    }
+    if (signers.mode !== "allowlist") {
+      throw new TypeError("Policy requiredSigners requires a signer allowlist that binds each required identity to its public keys");
+    }
+    const allowedIds = new Set(signers.allowedSigners.map((entry) => entry.signerId));
+    if (requiredSigners.some((signerId) => !allowedIds.has(signerId))) {
+      throw new TypeError("Every policy requiredSigner must appear in policy.signers.allowedSigners");
+    }
+  }
+
+  let quorum: EnvelopeQuorumV2 | undefined;
+  if (input.quorum !== undefined) {
+    if (
+      !isRecord(input.quorum) ||
+      Object.keys(input.quorum).length !== 1 ||
+      !Number.isSafeInteger(input.quorum.minimumSigners) ||
+      (input.quorum.minimumSigners as number) < 1 ||
+      (input.quorum.minimumSigners as number) > MAX_ALLOWLIST_ENTRIES
+    ) {
+      throw new TypeError(`Policy quorum.minimumSigners must be an integer from 1 to ${MAX_ALLOWLIST_ENTRIES}`);
+    }
+    quorum = Object.freeze({ minimumSigners: input.quorum.minimumSigners as number });
+    if (signers.mode === "allowlist" && quorum.minimumSigners > signers.allowedSigners.length) {
+      throw new TypeError("Policy quorum.minimumSigners cannot exceed the signer allowlist size");
+    }
+  }
+
+  if (!requiredSigners && !quorum) {
+    throw new TypeError("Policy version 2 requires requiredSigners, quorum, or both");
+  }
+
   return Object.freeze({
-    version: 1,
+    version: 2,
     issuerSignerId: input.issuerSignerId,
     signers,
     algorithms,
+    ...(requiredSigners ? { requiredSigners: Object.freeze(requiredSigners) } : {}),
+    ...(quorum ? { quorum } : {}),
   });
 }
 
@@ -248,6 +313,16 @@ function policyToCBOR(policy: EnvelopePolicyDataV2): Record<string, unknown> {
             })),
           },
     algorithms: normalized.algorithms,
+    ...(normalized.version === 2 && normalized.requiredSigners
+      ? {
+          requiredSigners: normalized.requiredSigners.map((signerId) =>
+            canonicalBase64(signerId, "policy.requiredSigners", 32),
+          ),
+        }
+      : {}),
+    ...(normalized.version === 2 && normalized.quorum
+      ? { quorum: { minimumSigners: normalized.quorum.minimumSigners } }
+      : {}),
   };
 }
 
@@ -259,6 +334,21 @@ function policyFromCBOR(input: unknown): EnvelopePolicyDataV2 {
     !isRecord(input.algorithms)
   ) {
     throw new TypeError("V2 CBOR envelope policy is malformed");
+  }
+
+  if (input.version !== 0 && input.version !== 1 && input.version !== 2) {
+    throw new TypeError("Unsupported CBOR V2 policy version");
+  }
+  assertExactKeys(
+    input,
+    input.version === 2
+      ? ["version", "issuerSignerId", "signers", "algorithms", "requiredSigners", "quorum"]
+      : ["version", "issuerSignerId", "signers", "algorithms"],
+    "CBOR V2 envelope policy",
+  );
+  if (input.version === 2 && input.requiredSigners !== undefined &&
+      !isDenseDataArray(input.requiredSigners, MAX_ALLOWLIST_ENTRIES)) {
+    throw new TypeError("CBOR policy requiredSigners is sparse or oversized");
   }
 
   let signers: Record<string, unknown>;
@@ -319,6 +409,17 @@ function policyFromCBOR(input: unknown): EnvelopePolicyDataV2 {
     issuerSignerId: bytesToBase64(input.issuerSignerId),
     signers,
     algorithms,
+    ...(input.requiredSigners !== undefined
+      ? {
+          requiredSigners: input.requiredSigners.map((entry, index) => {
+            if (!(entry instanceof Uint8Array)) {
+              throw new TypeError(`CBOR policy requiredSigners[${index}] is malformed`);
+            }
+            return bytesToBase64(entry);
+          }),
+        }
+      : {}),
+    ...(input.quorum !== undefined ? { quorum: input.quorum } : {}),
   });
 }
 
@@ -1018,6 +1119,22 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
           keys: entry.keys.map((key) => ({ ...key })),
         }))
       : null;
+    const requiredSigners = this.#policy?.version === 2
+      ? [...(this.#policy.requiredSigners ?? [])]
+      : [];
+    const observedSignerIds = new Set(this.#signatures.map((entry) => entry.signerId));
+    const missingRequiredSigners = requiredSigners.filter((signerId) => !observedSignerIds.has(signerId));
+    const quorum = this.#policy?.version === 2 && this.#policy.quorum
+      ? { ...this.#policy.quorum }
+      : null;
+    const policyRequirements: PolicyRequirementsInfoV2 = {
+      requiredSigners: Object.freeze(requiredSigners),
+      quorum,
+      presentRequiredSigners: Object.freeze(requiredSigners.filter((signerId) => observedSignerIds.has(signerId))),
+      missingRequiredSigners: Object.freeze(missingRequiredSigners),
+      observedSignerCount: observedSignerIds.size,
+      quorumCurrentlyMet: quorum === null || observedSignerIds.size >= quorum.minimumSigners,
+    };
     return {
       isMultiSig: this.hasAllowlist() || this.hasMultipleSignatories(),
       hasMultipleSignatories: this.hasMultipleSignatories(),
@@ -1028,6 +1145,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
       allowlist,
       signatureCount: this.#signatures.length,
       policyIntegrity,
+      policyRequirements,
       versionChainIntegrity,
       sealIntegrity: {
         valid: sealIntegrity.valid,
@@ -1107,11 +1225,18 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         "policy.issuerSignerId must encode a 32-byte fingerprint",
       );
     }
+    const policyVersion = options.requiredSigners !== undefined || options.quorum !== undefined
+      ? 2 as const
+      : 1 as const;
     const policy = canonicalEnvelopePolicy({
-      version: 1,
+      version: policyVersion,
       issuerSignerId,
       signers: options.signers,
       algorithms: options.algorithms,
+      ...(options.requiredSigners !== undefined
+        ? { requiredSigners: options.requiredSigners }
+        : {}),
+      ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
     });
     return MajikSignatureEnvelopeV2.fromJSON({ ...this.toJSON(), policy });
   }
@@ -1121,9 +1246,9 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     issuerAlgorithms: readonly KeyId[],
     hashAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
   ): MajikHash {
-    if (!this.#policy || this.#policy.version !== 1) {
+    if (!this.#policy || (this.#policy.version !== 1 && this.#policy.version !== 2)) {
       throw new Error(
-        "A new version-1 envelope policy has not been configured",
+        "A new issuer-authenticated envelope policy has not been configured",
       );
     }
     return MajikSignatureEnvelopeV2.hashPolicy(
@@ -1176,9 +1301,9 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     hashAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
   ): MajikHash {
     const normalized = canonicalEnvelopePolicy(policy);
-    if (normalized.version !== 1) {
+    if (normalized.version !== 1 && normalized.version !== 2) {
       throw new TypeError(
-        "Only policy schema version 1 can be newly committed",
+        "Only policy schema versions 1 and 2 can be newly committed",
       );
     }
     const algorithms = [...issuerAlgorithms].sort(compareText);
@@ -1199,7 +1324,9 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     }
     return MajikHash.digest(
       JSON.stringify({
-        policyDomain: "majik-envelope-policy-v1",
+        policyDomain: normalized.version === 1
+          ? "majik-envelope-policy-v1"
+          : "majik-envelope-policy-v2",
         policy: normalized,
         issuerAlgorithms: algorithms,
       }),
@@ -2385,7 +2512,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     if (!issuer.policyHash) {
       return {
         valid: false,
-        policyVersion: 1,
+        policyVersion: policy.version,
         issuerSignerId: policy.issuerSignerId,
         issuerAlgorithms: issuer.algorithms,
         reason:
@@ -2402,7 +2529,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     } catch (error) {
       return {
         valid: false,
-        policyVersion: 1,
+        policyVersion: policy.version,
         issuerSignerId: policy.issuerSignerId,
         issuerAlgorithms: issuer.algorithms,
         reason:
@@ -2414,7 +2541,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     if (!issuer.policyHash.equals(expectedPolicyHash)) {
       return {
         valid: false,
-        policyVersion: 1,
+        policyVersion: policy.version,
         issuerSignerId: policy.issuerSignerId,
         issuerAlgorithms: issuer.algorithms,
         reason: "Envelope policy does not match the issuer signed commitment",
@@ -2424,7 +2551,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
       if (signature.signerId !== issuer.signerId && signature.policyHash) {
         return {
           valid: false,
-          policyVersion: 1,
+          policyVersion: policy.version,
           issuerSignerId: issuer.signerId,
           issuerAlgorithms: issuer.algorithms,
           reason: "Only the issuer signature may carry policyHash",
@@ -2439,7 +2566,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
       } catch (error) {
         return {
           valid: false,
-          policyVersion: 1,
+          policyVersion: policy.version,
           issuerSignerId: issuer.signerId,
           issuerAlgorithms: issuer.algorithms,
           reason:
@@ -2451,9 +2578,123 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
     }
     return {
       valid: true,
-      policyVersion: 1,
+      policyVersion: policy.version,
       issuerSignerId: issuer.signerId,
       issuerAlgorithms: Object.freeze([...issuer.algorithms]),
+    };
+  }
+
+  /**
+   * Evaluate committed and caller-supplied required-signer/quorum conditions.
+   * Inputs are identities from successfully verified records; trusted identities
+   * must be a subset of those records and come from independent caller key sets.
+   */
+  evaluatePolicyRequirements(
+    verifiedSignerIds: readonly MajikKeyFingerprint[],
+    trustedSignerIds: readonly MajikKeyFingerprint[] = [],
+    options: {
+      requiredSigners?: readonly MajikKeyFingerprint[];
+      quorum?: EnvelopeQuorumV2;
+    } = {},
+  ): PolicyEvaluationV2 {
+    if (!isRecord(options)) {
+      throw new TypeError("Policy evaluation options must be a plain data object");
+    }
+    assertExactKeys(options, ["requiredSigners", "quorum"], "policy evaluation options");
+
+    const validateIds = (
+      values: readonly string[],
+      field: string,
+      rejectDuplicates: boolean,
+    ): Set<string> => {
+      if (!isDenseDataArray(values, MAX_ALLOWLIST_ENTRIES)) {
+        throw new TypeError(`${field} must be a dense array of no more than ${MAX_ALLOWLIST_ENTRIES} signer IDs`);
+      }
+      const ids = new Set<string>();
+      for (let index = 0; index < values.length; index++) {
+        const value = values[index];
+        if (typeof value !== "string" || canonicalBase64(value, `${field}[${index}]`, 32).byteLength !== 32) {
+          throw new TypeError(`${field}[${index}] must be a 32-byte signer fingerprint`);
+        }
+        if (ids.has(value) && rejectDuplicates) {
+          throw new TypeError(`${field} must not contain duplicate signer IDs`);
+        }
+        ids.add(value);
+      }
+      return ids;
+    };
+
+    // Count distinct identities, not signature records: a signer may sign
+    // multiple revisions without increasing the quorum count.
+    const verified = validateIds(verifiedSignerIds, "verifiedSignerIds", false);
+    const trusted = validateIds(trustedSignerIds, "trustedSignerIds", false);
+    for (const signerId of trusted) {
+      if (!verified.has(signerId)) {
+        throw new TypeError("trustedSignerIds must be a subset of verifiedSignerIds");
+      }
+    }
+
+    const committedRequired = this.#policy?.version === 2
+      ? [...(this.#policy.requiredSigners ?? [])]
+      : [];
+    const requestedRequired = options.requiredSigners === undefined
+      ? []
+      : [...validateIds(options.requiredSigners, "requiredSigners", true)];
+    const required = new Set([...committedRequired, ...requestedRequired]);
+
+    let minimumSigners = this.#policy?.version === 2
+      ? this.#policy.quorum?.minimumSigners
+      : undefined;
+    if (options.quorum !== undefined) {
+      if (!isRecord(options.quorum)) {
+        throw new TypeError("quorum must be a plain data object");
+      }
+      assertExactKeys(options.quorum, ["minimumSigners"], "quorum");
+      if (
+        !Number.isSafeInteger(options.quorum.minimumSigners) ||
+        (options.quorum.minimumSigners as number) < 1 ||
+        (options.quorum.minimumSigners as number) > MAX_ALLOWLIST_ENTRIES
+      ) {
+        throw new TypeError(`quorum.minimumSigners must be an integer from 1 to ${MAX_ALLOWLIST_ENTRIES}`);
+      }
+      minimumSigners = Math.max(minimumSigners ?? 0, options.quorum.minimumSigners);
+    }
+
+    const requiredSigners = [...required].sort(compareText);
+    const missingRequiredSigners = requiredSigners.filter((signerId) => !verified.has(signerId));
+    const missingTrustedRequiredSigners = requiredSigners.filter((signerId) => !trusted.has(signerId));
+    const quorumSatisfied = minimumSigners === undefined || verified.size >= minimumSigners;
+    const trustedQuorumSatisfied = minimumSigners === undefined || trusted.size >= minimumSigners;
+    const satisfied = missingRequiredSigners.length === 0 && quorumSatisfied;
+    const trustedSatisfied = missingTrustedRequiredSigners.length === 0 && trustedQuorumSatisfied;
+    const reasons: string[] = [];
+    if (missingRequiredSigners.length > 0) {
+      reasons.push(`Missing required signer(s): ${missingRequiredSigners.join(", ")}`);
+    }
+    if (!quorumSatisfied && minimumSigners !== undefined) {
+      reasons.push(`Signer quorum not met: ${verified.size} verified; ${minimumSigners} required`);
+    }
+    const trustedReasons: string[] = [];
+    if (missingTrustedRequiredSigners.length > 0) {
+      trustedReasons.push(`Required signer(s) not independently trusted: ${missingTrustedRequiredSigners.join(", ")}`);
+    }
+    if (!trustedQuorumSatisfied && minimumSigners !== undefined) {
+      trustedReasons.push(`Trusted signer quorum not met: ${trusted.size} trusted; ${minimumSigners} required`);
+    }
+
+    return {
+      satisfied,
+      trustedSatisfied,
+      requiredSigners: Object.freeze(requiredSigners),
+      missingRequiredSigners: Object.freeze(missingRequiredSigners),
+      missingTrustedRequiredSigners: Object.freeze(missingTrustedRequiredSigners),
+      ...(minimumSigners !== undefined ? { minimumSigners } : {}),
+      verifiedSignerCount: verified.size,
+      trustedSignerCount: trusted.size,
+      quorumSatisfied,
+      trustedQuorumSatisfied,
+      ...(reasons.length > 0 ? { reason: reasons.join("; ") } : {}),
+      ...(trustedReasons.length > 0 ? { trustedReason: trustedReasons.join("; ") } : {}),
     };
   }
 

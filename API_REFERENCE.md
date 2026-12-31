@@ -813,6 +813,80 @@ if (!verification.valid || !verification.trusted) {
 }
 ```
 
+### Required signers, quorum, and policy evaluation
+
+V2 issuer policies support two schema versions. Policy schema v1 retains the
+original signer-admission and algorithm-rule commitment. Policy schema v2 adds
+`requiredSigners` (a set of signer fingerprints) and/or `quorum` (a minimum
+number of distinct signers). Schema v2 is selected automatically when either
+field is provided to `signFile()` or `signFileDetached()`; existing schema v0
+and v1 envelopes remain readable without rewriting their signed policy bytes.
+
+Required identities in a committed policy must appear in the policy's signer
+allowlist, which binds each fingerprint to its algorithm-indexed public keys.
+A quorum-only policy may use an open signer rule. The first issuer signature
+authenticates the entire schema-v2 policy using a separate policy-hash domain;
+later signers cannot change the committed requirements.
+
+```ts
+const allowedSigners = [
+  MajikSignature.expectedSignerFromKey(issuerKey),
+  MajikSignature.expectedSignerFromKey(approverKey),
+  MajikSignature.expectedSignerFromKey(auditorKey),
+  MajikSignature.expectedSignerFromKey(complianceKey),
+];
+
+const issuerRevision = await MajikSignature.signFile(file, issuerKey, {
+  policy: {
+    signers: { mode: "allowlist", allowedSigners },
+    algorithms: { mode: "issuer" },
+    requiredSigners: [approverKey.fingerprint, auditorKey.fingerprint],
+    quorum: { minimumSigners: 3 },
+  },
+});
+const approverRevision = await MajikSignature.signFile(issuerRevision.blob, approverKey);
+const auditorRevision = await MajikSignature.signFile(approverRevision.blob, auditorKey);
+const complianceRevision = await MajikSignature.signFile(auditorRevision.blob, complianceKey);
+
+// Caller requirements are additive; they cannot weaken the issuer policy.
+const verification = await MajikSignature.verifyFile(complianceRevision.blob, {
+  expectedSigners: allowedSigners,
+  allowEmbeddedSigners: false,
+  requiredSigners: [complianceKey.fingerprint],
+  quorum: { minimumSigners: 4 },
+});
+
+if (!verification.valid) {
+  throw new Error(verification.policyEvaluation.reason ?? "Signer policy was not satisfied");
+}
+```
+
+`VerifyFileV2Options.requiredSigners` and `quorum` add runtime requirements to
+those committed by the issuer. Required identities are combined as a set and
+the greater quorum threshold applies. A caller cannot remove a committed
+identity or lower the issuer's threshold. The same options are available to
+MJKSMAP and SignRoom session verification, and to signing-order and
+archive-assisted revision verification.
+
+`policyIntegrity` and `policyEvaluation` answer different questions:
+- `policyIntegrity.valid` confirms the issuer commitment and policy rules are
+  internally consistent; it does not prove the issuer is trusted.
+- `policyEvaluation.satisfied` confirms each required identity and the minimum
+  count are present among successfully verified signatures.
+- `policyEvaluation.trustedSatisfied` confirms those same conditions using
+  caller-trusted signer keys rather than embedded keys.
+- `policyEvaluation.verifiedSignerCount` and `trustedSignerCount` count
+  distinct fingerprints, not signature records.
+- `policyRequirements` on `getEnvelopeInfo()` is a metadata-only snapshot of
+  which identities appear in the envelope; it is not a cryptographic result.
+
+Missing required signers or quorum make the overall `valid` result false while
+`cryptographicallyValid` can remain true. This deliberately distinguishes a
+valid signature proof from a workflow whose participant policy is incomplete.
+Embedded-key-only verification can satisfy `policyEvaluation.satisfied` while
+`trustedSatisfied` remains false. Use `requireTrustedSigners: true` and supply
+trusted keys when identity assurance is also required.
+
 The V2 signature record also exposes
 `MajikSignatureRecordV2.expectedSignerFromKey()`, the algorithm-agile
 counterpart to V1's record-level helper. V2's

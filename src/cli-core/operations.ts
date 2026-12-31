@@ -40,7 +40,12 @@ import type { MajikTimestampV2 } from "../protocol/v2/types.js";
 
 import { MajikSignatureEnvelopeV2 } from "../protocol/v2/envelope.js";
 
-import type { ExpectedSignerV2 } from "../protocol/v2/types.js";
+import type {
+  ExpectedSignerV2,
+  EnvelopePolicyOptionsV2,
+  PolicyIntegrityV2,
+  PolicyEvaluationV2,
+} from "../protocol/v2/types.js";
 
 import type {
   BatchFileInput,
@@ -284,6 +289,42 @@ async function buildExpectedSignersV2(
   return dedupeExpectedSignersV2(signers);
 }
 
+/** Build the issuer policy requested by V2 CLI flags without weakening signer-key binding. */
+function buildEnvelopePolicyOptionsV2(
+  expectedSigners: ExpectedSignerV2[] | undefined,
+  options: SignCliOptions,
+): EnvelopePolicyOptionsV2 | undefined {
+  const requiredSigners = options.requiredSignerIds ?? [];
+  if (new Set(requiredSigners).size !== requiredSigners.length) {
+    throw new TypeError("--required-signer must not repeat a signer fingerprint.");
+  }
+  if (requiredSigners.length > 0 && !expectedSigners?.length) {
+    throw new TypeError("--required-signer requires --allow-key to establish a signer allowlist containing the required identities.");
+  }
+  if (requiredSigners.length > 0) {
+    const allowed = new Set(expectedSigners!.map((entry) => entry.signerId));
+    const missing = requiredSigners.filter((signerId) => !allowed.has(signerId));
+    if (missing.length > 0) {
+      throw new TypeError(`Every --required-signer must be present in the --allow-key signer set: ${missing.join(", ")}`);
+    }
+  }
+  const hasOptions =
+    Boolean(expectedSigners?.length) ||
+    requiredSigners.length > 0 ||
+    options.quorumSize !== undefined;
+  if (!hasOptions) return undefined;
+  return {
+    signers: expectedSigners?.length
+      ? { mode: "allowlist", allowedSigners: expectedSigners }
+      : { mode: "open" },
+    algorithms: { mode: "issuer" },
+    ...(requiredSigners.length > 0 ? { requiredSigners } : {}),
+    ...(options.quorumSize !== undefined
+      ? { quorum: { minimumSigners: options.quorumSize } }
+      : {}),
+  };
+}
+
 async function signSingleEmbeddedFileV2(
   inputPath: string,
   options: SignCliOptions,
@@ -291,13 +332,14 @@ async function signSingleEmbeddedFileV2(
   expectedSigners?: ExpectedSignerV2[],
 ): Promise<CliResult> {
   const source = await readBlob(inputPath);
+  const policy = buildEnvelopePolicyOptionsV2(expectedSigners, options);
   const signed = await MajikSignatureEmbedV2.signFile(source, signingKey, {
     contentType: options.contentType,
     timestamp: options.timestamp,
     mimeType: mimeTypeForPath(inputPath),
     algorithms: (options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS) as KeyId[],
     ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
-    expectedSigners,
+    ...(policy ? { policy } : {}),
     validUntil: options.validUntil,
   });
 
@@ -360,13 +402,14 @@ async function signSingleDetachedFileV2(
   expectedSigners?: ExpectedSignerV2[],
 ): Promise<CliResult> {
   const source = await readBlob(inputPath);
+  const policy = buildEnvelopePolicyOptionsV2(expectedSigners, options);
   const signed = await MajikSignatureEmbedV2.signFileDetached(source, signingKey, {
     contentType: options.contentType,
     timestamp: options.timestamp,
     mimeType: mimeTypeForPath(inputPath),
     algorithms: (options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS) as KeyId[],
     ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
-    expectedSigners,
+    ...(policy ? { policy } : {}),
     validUntil: options.validUntil,
   });
 
@@ -1097,6 +1140,7 @@ async function signFolderEmbeddedV2(
   if (outputDirectory !== inputDirectory) assertNotInsideInput(inputDirectory, outputDirectory);
   const failures: Array<{ path: string; error: string }> = [];
   const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+  const policy = buildEnvelopePolicyOptionsV2(expectedSigners, options);
 
   for (const file of files) {
     try {
@@ -1106,7 +1150,7 @@ async function signFolderEmbeddedV2(
         mimeType: file.mimeType,
         algorithms: algorithms as KeyId[],
         ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
-        expectedSigners,
+        ...(policy ? { policy } : {}),
         validUntil: options.validUntil,
       });
       let outputBlob = signed.blob;
@@ -1179,6 +1223,7 @@ async function signFolderDetachedV2(
   if (outputDirectory !== inputDirectory) assertNotInsideInput(inputDirectory, outputDirectory);
   const failures: Array<{ path: string; error: string }> = [];
   const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+  const policy = buildEnvelopePolicyOptionsV2(expectedSigners, options);
 
   for (const file of files) {
     try {
@@ -1188,7 +1233,7 @@ async function signFolderDetachedV2(
         mimeType: file.mimeType,
         algorithms: algorithms as KeyId[],
         ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
-        expectedSigners,
+        ...(policy ? { policy } : {}),
         validUntil: options.validUntil,
       });
       let envelope = signed.envelope;
@@ -1237,6 +1282,7 @@ async function signFolderMapV2(
   let map = MajikSignatureMapV2.empty(options.timestamp ?? new Date().toISOString());
   const failures: Array<{ path: string; error: string }> = [];
   const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+  const policy = buildEnvelopePolicyOptionsV2(expectedSigners, options);
 
   for (const file of files) {
     try {
@@ -1246,7 +1292,7 @@ async function signFolderMapV2(
         mimeType: file.mimeType,
         algorithms: algorithms as KeyId[],
         ...(options.hashAlgorithm ? { hashAlgorithm: options.hashAlgorithm } : {}),
-        expectedSigners,
+        ...(policy ? { policy } : {}),
         validUntil: options.validUntil,
       });
       const envelope = options.seal
@@ -1379,6 +1425,9 @@ async function cosignFolderMapV2(
 
 
 export async function runSign(options: SignCliOptions): Promise<CliResult> {
+  if (options.schemaVersion === 1 && (options.requiredSignerIds?.length || options.quorumSize !== undefined)) {
+    throw new Error("--required-signer and --quorum require V2 signing.");
+  }
   const inputPath = resolveCliPath(options.input);
   const kind = await getPathKind(inputPath);
 
@@ -1397,9 +1446,13 @@ export async function runSign(options: SignCliOptions): Promise<CliResult> {
         throw new Error("V2 --tsa-token is supported only for one detached file; a pre-issued digest token cannot be reused across a folder or map.");
       }
       const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
-      const expectedSignersV2 = options.allowKeyPaths.length > 0
+      const expectedSignersV2 = options.allowKeyPaths.length > 0 || (options.requiredSignerIds?.length ?? 0) > 0
         ? await buildExpectedSignersV2(signingKey, options.allowKeyPaths, algorithms)
         : undefined;
+      if (options.mode === "cosign-map" && (options.requiredSignerIds?.length || options.quorumSize !== undefined)) {
+        throw new Error("--required-signer and --quorum cannot change an existing co-sign map policy.");
+      }
+      buildEnvelopePolicyOptionsV2(expectedSignersV2, options);
       if (options.mode === "cosign-map") return await cosignFolderMapV2(inputPath, options, signingKey);
       if (options.mode === "map") return await signFolderMapV2(inputPath, options, signingKey, expectedSignersV2);
       if (kind === "file" && options.mode === "embedded") {
@@ -1983,6 +2036,8 @@ async function verifyV2MapFolder(
     order?: unknown;
     cryptographicallyValid?: boolean;
     trusted?: boolean;
+    policyIntegrity?: PolicyIntegrityV2;
+    policyEvaluation?: PolicyEvaluationV2;
   }> = [];
 
   for (const file of files) {
@@ -2018,6 +2073,10 @@ async function verifyV2MapFolder(
       ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
       allowEmbeddedSigners: !options.requireTrusted,
       requireTrustedSigners: Boolean(options.requireTrusted),
+      ...(options.requiredSignerIds?.length ? { requiredSigners: options.requiredSignerIds } : {}),
+      ...(options.quorumSize !== undefined
+        ? { quorum: { minimumSigners: options.quorumSize } }
+        : {}),
     });
     let order: { valid: boolean; expected: string[]; actual: string[] } | undefined;
     if (options.order.length > 0) {
@@ -2037,6 +2096,8 @@ async function verifyV2MapFolder(
       order,
       cryptographicallyValid: verification.cryptographicallyValid,
       trusted: verification.trusted,
+      policyIntegrity: verification.policyIntegrity,
+      policyEvaluation: verification.policyEvaluation,
       reason: valid ? undefined : verification.reason ?? (order && !order.valid ? "Signing order does not match." : "V2 signature verification failed."),
     });
   }
@@ -2051,7 +2112,7 @@ async function verifyV2MapFolder(
     fileResults.every((file) => file.cryptographicallyValid === true);
   const allIdentityTrusted =
     fileResults.length > 0 &&
-    fileResults.every((file) => file.status === "verified" && file.trusted === true);
+    fileResults.every((file) => file.trusted === true);
   return result("verify", {
     input: inputDirectory, map: mapPath, schemaVersion: 2,
     verdict: allValid ? "valid" : "invalid",
@@ -2125,6 +2186,10 @@ async function verifyV2File(
     ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
     allowEmbeddedSigners: !options.requireTrusted,
     requireTrustedSigners: Boolean(options.requireTrusted),
+    ...(options.requiredSignerIds?.length ? { requiredSigners: options.requiredSignerIds } : {}),
+    ...(options.quorumSize !== undefined
+      ? { quorum: { minimumSigners: options.quorumSize } }
+      : {}),
   };
   const verification = options.detachedPath
     ? await MajikSignatureEmbedV2.verifyFileDetached(file, expectedEnvelope, verificationOptions)
@@ -2159,6 +2224,7 @@ async function verifyV2File(
       signatures: verification.results,
       order: orderResult,
       policyIntegrity: verification.policyIntegrity,
+      policyEvaluation: verification.policyEvaluation,
       versionChainIntegrity: verification.versionChainIntegrity,
       sealIntegrity: verification.sealIntegrity,
       sealed: verification.envelope?.isSealed ?? false,
@@ -2198,8 +2264,13 @@ export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
     }
   }
 
-  if (options.requireTrusted || options.trustedSignerPaths?.length) {
-    throw new Error("--require-trusted and --trusted-signer are available only for V2 verification.");
+  if (
+    options.requireTrusted ||
+    options.trustedSignerPaths?.length ||
+    options.requiredSignerIds?.length ||
+    options.quorumSize !== undefined
+  ) {
+    throw new Error("--require-trusted, --trusted-signer, --required-signer, and --quorum are available only for V2 verification.");
   }
 
   const kind = await getPathKind(inputPath);
