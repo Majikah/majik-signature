@@ -5,18 +5,19 @@
 **Protocol family:** MajikTimestamp  
 **Maintainer:** Majikah Solutions OPC  
 **Reference implementation:** [Majik Signature](https://github.com/Majikah/majik-signature)  
-**Last reviewed against implementation:** 2026-12-09
+**Last reviewed against implementation:** 2026-12-31
 
-> This document describes the Majik-native timestamp attestation format implemented by the Majik Signature V1 and V2 protocol models. It is not an RFC, an IETF standard, an RFC 3161 implementation, or a claim of independently audited time accuracy. The implementation status and limitations in this document are intentional.
+> This document describes the Majik-native timestamp attestation formats implemented by the Majik Signature V1, V2, and V3 protocol models. It is not an RFC, an IETF standard, an RFC 3161 implementation, or a claim of independently audited time accuracy. The V1/V2 payload formats remain unchanged; V3 uses its own deterministic-CBOR domains and request-bound token model.
 
 ## 1. Abstract
 
 MajikTimestamp is a signed timestamp-attestation format used by the Majikah ecosystem. It binds a digest descriptor, a timestamp assertion, a server-generated nonce, and a timestamp-authority identity into a canonical payload signed with the versioned Majik Signature protocol.
 
-The format supports two logical generations:
+The format supports three logical generations:
 
 - V1 uses a fixed SHA-256 digest descriptor and the V1 Majik Signature profile.
 - V2 uses the algorithm-tagged `HashEntry` model and the V2 Majik Signature profile.
+- V3 uses deterministic CBOR, a requester-generated 32-byte nonce and request ID, a V3 TSA policy commitment, and a V3 signature over a domain-separated timestamp payload. Signature-scope tokens can provide historical signature-time evidence after the TSA signature and authority trust have both been verified.
 
 A timestamp record is evidence that the identified Majik signing key signed the specified timestamp assertion and digest commitment. Whether that key is trusted, and whether its clock was sufficiently accurate, are separate verification and operational-policy decisions.
 
@@ -81,6 +82,10 @@ The V2 record uses `version: 2`. It also carries `payloadVersion`, which identif
 - `payloadVersion: 2` identifies a newly created V2 payload.
 
 A migrated record MUST NOT be re-signed or have its historical canonical payload silently upgraded during normalization.
+
+### 5.3 V3 record
+
+The V3 token uses `version: 3` and `payloadVersion: 3`. V3 is not a V2 token with a changed version number: its payload, policy commitment, and signature use distinct V3 domain separators and deterministic-CBOR encoding. V3 timestamp tokens are nested in V3 signature records and are not accepted as V1/V2 tokens.
 
 ## 6. Data model
 
@@ -152,7 +157,44 @@ The V2 `HashEntry` JSON representation is:
 
 The algorithm identifier and digest encoding are part of the commitment. A verifier MUST validate that the digest length matches the selected registered hash algorithm.
 
-### 6.3 Record identifier
+### 6.3 V3 timestamp token
+
+A V3 timestamp token has this logical JSON shape:
+
+```ts
+interface MajikTimestampV3 {
+  version: 3;
+  payloadVersion: 3;
+  id: string;
+  payload: {
+    requestId: string;
+    digest: HashEntry & { scope: "content" | "signature" };
+    nonce: string; // canonical Base64, exactly 32 bytes
+    timestamp: string;
+    accuracyMs?: number;
+    tsa: {
+      id: string;
+      signerFingerprint: string;
+      policyId?: string;
+    };
+  };
+  policy: {
+    version: 3;
+    tsaId: string;
+    signerId: string;
+    algorithms: string[]; // unique, sorted KeyIds
+  };
+  signature: MajikSignatureV3JSON; // nested TSA signature; no nested tsa property
+}
+```
+
+The structural JSON schema is [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json). Runtime validation additionally checks canonical Base64, exact key sets, algorithm registry membership, policy/payload identity agreement, and cryptographic verification.
+
+The associated `MajikTSARequestV3` is created by the requester and contains `version: 3`, a generated `requestId`, an algorithm-tagged digest and scope, a 32-byte random nonce, and the subject signature's asserted `signedAt`. The TSA response MUST echo the request ID, nonce, digest descriptor, and scope unchanged. The request ID and nonce are included in the signed V3 TSA payload.
+
+V3 policy binds the TSA ID, signer fingerprint, and sorted signature algorithms through a dedicated policy hash. The nested TSA signature MUST match the policy's signer and algorithm set and MUST carry the policy commitment. Nested timestamp tokens are prohibited.
+
+### 6.4 Record identifier
 
 The top-level `id` is an issuance/correlation identifier. The current canonical TSA payload builders do not include this top-level field in the signed payload. It MUST NOT be treated as an authenticated security attribute or used as the sole replay-prevention mechanism. Implementations SHOULD validate its presence and bounds as part of structural validation.
 
@@ -270,6 +312,46 @@ The `scope` member is omitted when undefined. The V2 digest uses the canonical J
 
 The signed bytes are the UTF-8 encoding of the V2 domain separator followed immediately by the UTF-8 encoding of the compact JSON body.
 
+### 10.4 V3 canonical payloads
+
+V3 uses deterministic CBOR for the TSA payload and TSA policy. It does not reuse V1/V2 compact-JSON canonicalization.
+
+The V3 timestamp payload domain separator is:
+
+```text
+majikah-tsa-v3:
+```
+
+The deterministic-CBOR map contains the following fields (optional fields are omitted, not encoded as null):
+
+- `version: 3`
+- `requestId`
+- `digest` with `alg`, lowercase hexadecimal `hash`, and `scope`
+- `nonce` as a 32-byte CBOR byte string
+- `timestamp`
+- optional `accuracyMs`
+- `tsa` with `id`, 32-byte signer fingerprint, and optional `policyId`
+
+The signed bytes are the UTF-8 domain separator followed by the deterministic-CBOR encoding of that map.
+
+The V3 timestamp policy domain separator is:
+
+```text
+majikah-tsa-policy-v3:
+```
+
+Its deterministic-CBOR map contains `version: 3`, `tsaId`, the 32-byte signer fingerprint, and the sorted algorithm ID array. The nested V3 TSA signature's mandatory `policyHash` is the selected MajikHash digest of the domain-separated policy bytes.
+
+For `scope: "signature"`, the request digest is computed over the completed V3 signature attestation. Its domain separator is:
+
+```text
+majik-signature-attestation-v3:
+```
+
+The attestation body is deterministic CBOR over the canonical V3 signature fields, excluding the optional attached TSA token. This avoids a circular commitment and means the timestamp refers to the signature record rather than only its source content. For `scope: "content"`, the request digest is the signature record's content hash.
+
+The V3 token's nested TSA signature is a V3 record over the domain-separated timestamp bytes. The nested record MUST NOT itself contain a TSA token.
+
 ### 10.3 Version separation
 
 The V1 and V2 domain separators are distinct. A V1 signature MUST NOT be interpreted as a V2 TSA signature. A V2 verifier handling `payloadVersion: 1` MUST use the V1 canonicalization and applicable legacy hash representation.
@@ -321,6 +403,24 @@ At minimum, verification includes:
 10. Apply application-specific timestamp freshness, time-acceptance, revocation, and archival policies.
 
 A verifier MUST NOT report an embedded-key-only signature check as proof of external TSA identity. Implementations SHOULD expose separate `valid` and `trusted` outcomes, matching the distinction in the V2 verification result.
+
+### V3 verification
+
+V3 verification MUST:
+
+1. Parse only the declared V3 timestamp schema and reject nested TSA tokens.
+2. Validate the exact request ID, nonce length/encoding, digest algorithm, digest scope, TSA identity, sorted policy algorithms, and policy commitment.
+3. Recompute the digest from the subject record (content scope) or the canonical signature attestation (signature scope).
+4. Verify the nested V3 TSA signature over the exact domain-separated deterministic-CBOR payload.
+5. When an original `MajikTSARequestV3` is available, compare request ID, nonce, signedAt, digest algorithm/value, and scope exactly.
+6. Apply the caller-selected freshness policy: maximum token age is optional; maximum future skew defaults to zero; the TSA timestamp MUST NOT predate the subject signature's asserted timestamp.
+7. Evaluate the TSA identity/key set using an explicitly supplied expected TSA descriptor or `TrustProvider` with purpose `timestamp-authority`.
+
+A self-consistent but untrusted TSA token has `valid: true`, `cryptographicallyValid: true`, and `trusted: false`. Token validity and external TSA trust are separate. A V3 envelope requires `requireTrustedTimestamps: true` to require a trusted, signature-scope timestamp for each signer.
+
+Only a V3 signature-scope token that is both cryptographically valid and trusted by the caller's timestamp-authority policy can be used as internal historical time evidence for key/authorization lifecycle evaluation. A content-scope token does not prove that the signer signature existed at the TSA timestamp. A token's signed `accuracyMs` is metadata asserted by the TSA and does not independently prove clock accuracy.
+
+The requester-generated nonce and request ID bind one request to its response. They do not by themselves create global replay protection: services that require one-time issuance MUST maintain server-side request/nonce uniqueness and replay state. Verification with `expectedRequest` or the CLI's required saved request checks exact request binding.
 
 ## 14. Trust and key lifecycle
 
@@ -411,21 +511,22 @@ The detailed standards comparison and optional adapter boundary are maintained i
 
 The specification records the following repository-level implementation status as of 2026-12-09:
 
-| Capability | V1 | V2 |
-|---|---|---|
-| Timestamp record type | Implemented | Implemented |
-| TSA payload type | Implemented | Implemented |
-| Domain-separated canonical bytes | Implemented | Implemented |
-| SHA-256 digest | Implemented | Supported through registry |
-| Algorithm-tagged digest | No | Implemented |
-| Content/signature scope | Implemented | Implemented |
-| 32-byte generated nonce | Implemented | Implemented |
-| Nested Majik Signature | V1 record | V2 record |
-| Legacy migration support | Source format | V1 payload retained |
-| Independent trust evaluation | Supported by API | Supported by API |
-| RFC 3161 CMS token | Not implemented | Not implemented |
-| RFC 5816 ESSCertIDv2 | Not implemented | Not implemented |
-| Quantified time accuracy | Not encoded | Not encoded |
+| Capability | V1 | V2 | V3 |
+|---|---|---|---|
+| Timestamp record type | Implemented | Implemented | Implemented |
+| TSA payload type | Implemented | Implemented | Implemented |
+| Canonical signed payload | Domain-separated compact JSON | Domain-separated compact JSON | Domain-separated deterministic CBOR |
+| Algorithm-tagged digest | No | Implemented | Implemented |
+| Content/signature scope | Implemented | Implemented | Implemented |
+| 32-byte nonce | TSA-generated | TSA-generated | Requester-generated and echoed |
+| Request ID in signed payload | No | No | Yes |
+| TSA policy commitment | No | V2 token identity through nested signer | Dedicated V3 policy hash |
+| Nested Majik Signature | V1 record | V2 record | V3 record; no nested TSA |
+| External trust evaluation | Supported by API | Supported by API | Caller-supplied timestamp-authority trust |
+| Trusted signature-time lifecycle evidence | Not provided | Not provided | Signature-scope token can supply verified evidence after TSA trust validation |
+| RFC 3161 CMS token | Not implemented | Not implemented | Not implemented |
+| RFC 5816 ESSCertIDv2 | Not implemented | Not implemented | Not implemented |
+| Independently proven clock accuracy | Not provided | Not provided | Not provided; accuracyMs is signed metadata only |
 
 This table describes library capabilities, not a claim that every deployed service adapter exposes every library feature.
 
