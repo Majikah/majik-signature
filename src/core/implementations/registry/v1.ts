@@ -131,5 +131,7 @@ export const MajikSignatureProtocolImplementationV1 = Object.freeze({
   typeof MajikSignatureEmbedV1,
   typeof MajikSignatureV1,
   typeof factories,
-  Record<string, never>
+  {
+    readonly Embed: typeof v1EmbedCapabilities;
+  }
 >;
