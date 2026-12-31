@@ -189,6 +189,68 @@ export interface MultiSigEnvelopeV3JSON {
   seal?: EnvelopeSealV3;
 }
 
+/** One V3 batch-manifest entry. The nested envelope signs the exact file bytes. */
+export interface MjksMapEntryV3 {
+  path: string;
+  contentHash: MajikHashJSON;
+  size?: number;
+  mimeType?: string;
+  envelope: MultiSigEnvelopeV3JSON;
+}
+
+/** Canonical payload committed by the V3 MJKSMAP root digest and root envelope. */
+export interface MjksMapV3HashPayload {
+  version: 3;
+  createdAt: string;
+  count: number;
+  entries: MjksMapEntryV3[];
+}
+
+/** JSON model for a V3 MJKSMAP manifest; rootEnvelope authenticates the path/digest index. */
+export interface MjksMapV3JSON {
+  version: 3;
+  createdAt: string;
+  entries: MjksMapEntryV3[];
+  rootHash: MajikHashJSON;
+  rootEnvelope: MultiSigEnvelopeV3JSON;
+}
+
+export type MjksMapResolveStatusV3 =
+  | "path_match"
+  | "path_tampered"
+  | "relocated"
+  | "not_found";
+
+export interface MjksMapResolveResultV3 {
+  status: MjksMapResolveStatusV3;
+  entry?: MjksMapEntryV3;
+  originalPath?: string;
+}
+
+/** V3 SignRoom context is independently supplied by the session service. */
+export interface MajikSessionSigningContextV3 {
+  version: 3;
+  sessionId: string;
+  challengeId: string;
+  policyHash: MajikHashJSON;
+}
+
+/** Trusted signer and authoritative context maps used by V3 SignRoom verification. */
+export interface SessionFileVerifyOptionsV3 extends Omit<VerifyEnvelopeOptionsV3, "content"> {
+  expectedSessionContexts: Readonly<Record<string, MajikSessionSigningContextV3>>;
+  expectedSigners: readonly ExpectedSignerV3[];
+}
+
+/** Combined V3 SignRoom outcome keeps context, envelope, and timestamp outcomes distinct. */
+export interface SessionFileVerificationResultV3 {
+  valid: boolean;
+  contextValid: boolean;
+  sessionId?: string;
+  policyHash?: MajikHashJSON;
+  envelope: EnvelopeVerificationV3;
+  reason?: string;
+}
+
 export interface SignOptionsV3 {
   algorithms?: readonly KeyId[];
   hashAlgorithm?: HashAlgorithmId;
