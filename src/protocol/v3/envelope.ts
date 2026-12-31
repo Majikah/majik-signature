@@ -710,13 +710,13 @@ export class MajikSignatureEnvelopeV3 {
       version: 3,
       alg: [...json.alg],
       policy: json.policy,
-      signatures: json.signatures.map((entry) => MajikSignatureRecordV3.fromJSON(entry).toCBOR()).map((entry) => decodeCanonicalCBOR(entry)),
+      signatures: json.signatures.map((entry) => MajikSignatureRecordV3.fromJSON(entry).toCBOR()).map((entry) => decodeDeterministicCBOR(entry)),
       ...(json.seal ? { seal: {
         version: 3,
         timestamp: json.seal.timestamp,
         sealedBy: json.seal.sealedBy,
         snapshotHash: MajikHash.fromJSON(json.seal.snapshotHash).toCBOR(),
-        signature: decodeCanonicalCBOR(MajikSignatureRecordV3.fromJSON(json.seal.signature).toCBOR()),
+        signature: decodeDeterministicCBOR(MajikSignatureRecordV3.fromJSON(json.seal.signature).toCBOR()),
       } } : {}),
     });
   }
@@ -797,7 +797,7 @@ export class MajikSignatureEnvelopeV3 {
   }
 
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureEnvelopeV3 {
-    const value = decodeCanonicalCBOR(input);
+    const value = decodeDeterministicCBOR(input);
     if (!isRecord(value) || value.version !== 3 ||
         !isDenseDataArray(value.alg, 32) ||
         !isDenseDataArray(value.signatures, MAX_SIGNATURES_PER_ENVELOPE) ||
