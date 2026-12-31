@@ -46,6 +46,7 @@ export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   timestamp?: string;
   contentType?: string;
   validUntil?: string;
+  sessionContextHash?: MajikHash;
   algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
 }
 
@@ -159,6 +160,7 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
       ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return policy.withSignature(signature);
@@ -175,6 +177,7 @@ export class MajikSignatureV3 {
       timestamp?: string;
       contentType?: string;
       validUntil?: string;
+      sessionContextHash?: MajikHash;
       algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
     } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
@@ -195,6 +198,7 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
       ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return envelope.withSignature(record);
