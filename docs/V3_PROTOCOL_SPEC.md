@@ -1,12 +1,13 @@
 # Majik Signature V3 Protocols
 
-> This guide consolidates the V3 signature record, authenticated envelope, SignRoom session, revision-chain, signing-order, and external anchor protocols implemented by the SDK. It is a description of this implementation, not a separate standards publication or a certification claim.
+> This guide consolidates the V3 signature record, authenticated envelope, SignRoom session, revision-chain, signing-order, and external anchor protocols implemented by the SDK. It describes this implementation; it is not a separate standards publication or a certification claim.
 
-#### Majik Signature Protocol V3
+## Signature records and authenticated envelopes
+
 
 **Status:** Implementation specification for the Majik Signature 3.0.0 SDK.
 
-#### 1. Version model
+### 1. Version model
 
 Majik Signature has several deliberately independent version numbers:
 
@@ -21,7 +22,7 @@ Majik Signature has several deliberately independent version numbers:
 
 The release-candidate branch sets package metadata to **3.0.0**. The version is not evidence of publication; a protected release workflow and final release approval are still required.
 
-#### 2. Deterministic CBOR profile
+### 2. Deterministic CBOR profile
 
 V3 uses RFC 8949 core deterministic CBOR ordering for cryptographic preimages and V3 CBOR serialization. The implemented profile intentionally accepts a smaller value set:
 
@@ -35,7 +36,7 @@ This is an application profile, not a general-purpose CBOR canonicalization serv
 
 Public helpers are `encodeDeterministicCBOR()` and `decodeDeterministicCBOR()` from the `./cbor` package entry point.
 
-#### 3. V3 signature record
+### 3. V3 signature record
 
 A V3 record has:
 
@@ -54,7 +55,7 @@ The canonical signing payload is:
 
 All algorithms selected by a signer sign the exact same payload bytes. The parser requires unique and identically ordered KeyIds and keys, canonical Base64 in JSON representations, algorithm-specific key/signature lengths, and a valid mandatory policy hash. A V3 verifier never retries an invalid V3 record as V1 or V2.
 
-#### 4. Issuer policy and co-signer commitments
+### 4. Issuer policy and co-signer commitments
 
 A V3 envelope has one immutable policy. Its normalized policy contains:
 
@@ -77,7 +78,7 @@ When `algorithms.mode` is `issuer`, every participant uses the exact issuer algo
 
 Required signers must be members of an allowlist when a signer allowlist is used. Quorum counts distinct signer fingerprints, not signature records or algorithm components. Caller-required signers and quorum are additive; they cannot weaken the issuer's committed rules.
 
-#### 5. Authenticated envelope seals
+### 5. Authenticated envelope seals
 
 A V3 seal is not just a recomputable envelope hash. It contains:
 
@@ -91,7 +92,7 @@ The sealer must be a participant in the envelope and must use the public-key set
 
 A sealed V3 envelope is immutable: it cannot accept another co-signature.
 
-#### 6. Verification result semantics
+### 6. Verification result semantics
 
 V3 separates cryptographic verification, policy satisfaction, and trust:
 
@@ -103,19 +104,19 @@ V3 separates cryptographic verification, policy satisfaction, and trust:
 
 For record-only verification, the signed digest and signature payload are checked. For file verification, the actual stripped file bytes are also hashed and compared against the signed content digest.
 
-#### 7. Containers and embedding
+### 7. Containers and embedding
 
 V3 JSON is accepted for application inspection and interchange. V3 cryptographic CBOR and serialized V3 envelope CBOR must be deterministic. The standard MJKSIG binary container continues to use the existing CBOR container header version (2); its inner envelope carries logical version 3. This avoids conflating the transport encoding with the cryptographic protocol version.
 
 Supported format adapters embed a shared CBOR transport marker followed by Base64-encoded deterministic V3 envelope CBOR. The V3 parser requires the inner schema version to equal 3. It never treats a V1/V2 embedded payload as V3.
 
-#### 8. V1/V2 compatibility and migration
+### 8. V1/V2 compatibility and migration
 
 V1 and V2 payload construction, signature bytes, envelope seals, and verification semantics remain unchanged. V1/V2 artifacts must continue to be parsed and verified by their original versioned handler. A failed V3 parse or verification is never retried as V1/V2, and a failed V1/V2 verification is never retried as V3.
 
 `preserveLegacyArtifactForV3()` stores the exact original artifact bytes as Base64 together with the source version, source encoding, import timestamp, and SHA-256 source digest. `verifyLegacyArtifactEvidenceV3()` checks byte-preservation integrity only. It does not validate the original signature, translate an old payload, upgrade a seal, grant trust, or reissue legacy signatures. Applications must still invoke the V1/V2 verifier for the preserved artifact.
 
-#### 9. Current V3 SDK coverage and known boundaries
+### 9. Current V3 SDK coverage and known boundaries
 
 This implementation provides V3 record signing/verification, issuer-policy envelopes, co-signing/quorum evaluation, authenticated seals, deterministic CBOR and MJKSIG serialization, supported-format embedded/detached file workflows, and non-destructive legacy byte-preservation helpers. The root SDK facade and CLI use V3 by default for new raw-record and single-file signing, verification, inspection, permission checks, and authenticated sealing.
 
@@ -131,21 +132,20 @@ These extensions do not alter V1/V2 payloads or legacy semantics. Their CLI expo
 
 ---
 
-## V3 SignRoom Session Protocol
+## SignRoom session protocol
 
-#### Majik SignRoom V3
 
 **Status:** Implemented V3 SDK context and verification model  
 **Logical schema:** 3  
 **Canonical context domain:** `majikah-signroom-context-v3:`
 
-#### 1. Scope
+### 1. Scope
 
 SignRoom V3 is a context-bound multi-participant signing workflow built on V3 signature envelopes. It preserves the existing V2 SignRoom model and creates a separate V3 context commitment. Session metadata is not trusted merely because it is supplied alongside a signature.
 
 Each participant receives a distinct challenge and an immutable session-policy digest. The V3 signature record commits the resulting context hash through its signed `sessionContextHash` field.
 
-#### 2. Participant context
+### 2. Participant context
 
 The authoritative application/session service supplies:
 
@@ -160,7 +160,7 @@ interface MajikSessionSigningContextV3 {
 
 Identifiers are bounded, non-empty strings. The policy hash is an algorithm-tagged MajikHash representing the immutable session policy snapshot. The challenge ID is participant-specific and must be unique within the session.
 
-#### 3. Canonical commitment
+### 3. Canonical commitment
 
 The V3 context payload is the UTF-8 domain separator `majikah-signroom-context-v3:` followed by deterministic-CBOR encoding of:
 
@@ -171,7 +171,7 @@ The V3 context payload is the UTF-8 domain separator `majikah-signroom-context-v
 
 The selected MajikHash digest of that byte sequence is placed in the participant's V3 signature `sessionContextHash` before the signature is created. Changing the session, challenge, or policy hash changes the signed V3 preimage and invalidates that participant signature.
 
-#### 4. Session invariants
+### 4. Session invariants
 
 A valid V3 SignRoom envelope requires:
 
@@ -185,32 +185,31 @@ A valid V3 SignRoom envelope requires:
 
 The verifier accepts the authoritative context map from the caller. It does not infer session state or authorization from embedded envelope metadata.
 
-#### 5. API
+### 5. API
 
 `MajikSignatureSessionV3.createEnvelope()` creates the issuer signature with the issuer's session context committed. `coSign()` adds a participant signature with that participant's independently supplied context. `verifyEnvelope()` validates all context invariants and then verifies the envelope.
 
 File-level `signFile()`, `signFileDetached()`, `verifyFile()`, and `verifyFileDetached()` provide the matching V3 file workflows. The underlying V3 envelope may also carry signer TSA tokens; timestamp trust remains governed by V3 TSA verification policy.
 
-#### 6. Challenge replay boundary
+### 6. Challenge replay boundary
 
 The challenge ID is signed into the participant context commitment. The library checks uniqueness across the supplied session participant set. It does not maintain a server-side challenge database and cannot determine whether a challenge was used in a different session or request. The SignRoom service must atomically issue and consume one-time challenges, enforce expiry, and preserve the authoritative policy/context records.
 
-#### 7. Compatibility
+### 7. Compatibility
 
 V2 SignRoom retains its V2 context hash, payload, TSA, and verification formats. V3 session contexts are explicitly versioned and domain-separated. No V2 session record is silently upgraded or reinterpreted as V3.
 
 
 ---
 
-## V3 Revision, Signing-Order, and Chain-Anchor Protocol
+## Revision, signing-order, and chain-anchor protocol
 
-#### Majik Signature V3 Revision, Signing-Order, and Chain-Anchor Protocol
 
 **Status:** V3 SDK implementation slice  
 **Logical protocol:** 3  
 **Domains:** `majikah-revision-chain-v3:`, `majikah-signing-order-v3:`, `majikah-chain-anchor-v3:`
 
-#### 1. Revision-chain commitments
+### 1. Revision-chain commitments
 
 A V3 revision chain is an ordered sequence for one stable application-defined `fileId`. Each revision descriptor commits to:
 
@@ -245,7 +244,7 @@ revision descriptor changes its commitment and breaks all later predecessor
 links. Applications remain responsible for retaining original revision
 artifacts and controlling who may create the next revision.
 
-#### 2. Authenticated signing order
+### 2. Authenticated signing order
 
 Envelope array order is not by itself an independently authenticated order
 policy. V3 provides a separate `MajikSignatureOrderV3` attestation. It signs:
@@ -268,7 +267,7 @@ causes the order check to fail. The order attestation does not replace the
 envelope's own signer policy, quorum, co-signature, or authenticated-seal
 checks.
 
-#### 3. External V3 seal anchoring
+### 3. External V3 seal anchoring
 
 A chain-anchor request is created only for an already sealed V3 envelope.
 It binds:
@@ -301,19 +300,19 @@ A result remains invalid when provider verification fails, the seal/request
 hash does not match, confirmation requirements are not met, or finality is
 required but not established.
 
-#### 4. Version and compatibility boundaries
+### 4. Version and compatibility boundaries
 
 These V3 objects are separately versioned and domain-separated. They do not
 modify V1/V2 canonical payloads, revision semantics, signing-order helpers,
 or chain-anchor types. A V3 failure is never retried under V2. V2 revision,
 order, and anchor artifacts remain handled by the explicit V2 APIs.
 
-#### 5. API entry points
+### 5. API entry points
 
 - `buildRevisionChainHashV3()` and `verifyRevisionChainV3()`
 - `MajikSignatureOrderV3.create()` / `.verify()`
 - `createChainAnchorRequestV3()` and `verifyChainAnchorV3()`
 
-See [API_REFERENCE.md](../API_REFERENCE.md) and
+See [API_REFERENCE.md](./API_REFERENCE.md) and
 [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for public
 surface mapping and release gates.

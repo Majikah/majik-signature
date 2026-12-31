@@ -2,13 +2,14 @@
 
 This document combines the historical V2 preservation matrix with the current V3 compatibility matrix. V3 is the default for new root-facade workflows; V1 and V2 remain explicit, versioned compatibility surfaces for existing artifacts.
 
-## V3 Compatibility and Release Matrix
+## Current protocol: V3
+
 
 **Target package release:** 3.0.0  
 **Finalization PR:** [#37](https://github.com/Majikah/majik-signature/pull/37)  
 **Protocol default:** V3 for new raw records, single-file workflows, root TSA issuance, SignRoom file methods, and MJKSMAP/batch APIs
 
-## Protocol routing
+### Protocol routing
 
 | Artifact/workflow | 3.0.0 route | Compatibility behavior |
 | --- | --- | --- |
@@ -26,7 +27,7 @@ This document combines the historical V2 preservation matrix with the current V3
 | CLI single-file sign/verify/seal | V3 default | `--v2` and `--v1` select historical protocols |
 | CLI folder/MJKSMAP/SignRoom/batch/signing-order workflows | V2 | V3 root SDK methods are available, but dedicated V3 CLI subcommands are not included in 3.0.0. The CLI rejects unsupported V3 combinations rather than silently falling back. V3 TSA request/attach is available for single-file envelopes. |
 
-## 3.0.0 implementation coverage
+### 3.0.0 implementation coverage
 
 | Milestone | Implementation | Validation expectation |
 | --- | --- | --- |
@@ -41,7 +42,7 @@ This document combines the historical V2 preservation matrix with the current V3
 | Root facade workflow parity | V3 root TSA issuance, SignRoom file methods, buffered/streaming MJKSMAP batch, key-pinned verification, summary, seal and extraction; explicit V2 aliases | Root-facade tests, V3 stream truncation/path tests, buffered existing-embedded-metadata tests, V2 regression tests |
 | V2 compatibility retention | Historical MJKSMAP, batch, SignRoom, TSA, revisions/order, and anchor formats remain available through explicit legacy APIs; V3 has separately versioned SDK protocols for the capabilities listed above | V2 regression suites must explicitly select V2 and preserve V1/V2 TSA canonical bytes |
 
-## Compatibility invariants
+### Compatibility invariants
 
 - Never change V1 or V2 canonical payload bytes, signature fields, timestamps, or seal interpretation.
 - Never rewrite `version: 1` or `version: 2` to `version: 3`.
@@ -53,9 +54,9 @@ This document combines the historical V2 preservation matrix with the current V3
 - Migration evidence checks exact-byte preservation only; it does not verify or reissue the legacy signature.
 - V3 CLI support in this release is limited to single-file workflows and TSA request/attachment. V3 MJKSMAP/batch, SignRoom, revision-chain, signing-order, and chain-anchor APIs are SDK capabilities without matching dedicated CLI subcommands; the CLI routes its supported folder/MJKSMAP/SignRoom/signing-order commands through V2 and rejects unsupported combinations rather than silently falling back.
 
-## Release verification boundary
+### Release verification boundary
 
-This matrix documents protocol and API compatibility. It is not a substitute for checking the exact release commit, workflow results, package contents, npm publication state, or release provenance. Those facts are time-dependent and must be verified against the release being prepared. The repository's release workflow performs the configured CI and publication steps; publication additionally depends on the repository's protected `npm` environment and npm trusted-publisher configuration.
+This matrix records protocol and API compatibility. It is not a substitute for checking the exact release commit, CI results, package contents, npm publication state, or release provenance. Those facts must be verified for the release being prepared. Publication also depends on the protected GitHub `npm` environment and npm trusted-publisher configuration.
 
 
 
@@ -75,7 +76,7 @@ Browser smoke remains optional local/manual validation through `npm run test:bro
 No release should be tagged or published solely because the source branch is versioned 3.0.0.
 
 
-## V3 protocol additions
+### V3 protocol additions
 
 | Capability | V3 status | Compatibility boundary |
 |---|---|---|
@@ -86,7 +87,7 @@ No release should be tagged or published solely because the source branch is ver
 | Signing order | Separate V3 signature attestation commits envelope policy hash and ordered signer fingerprints | Array order alone is not treated as signed policy |
 | External chain anchor | Chain-neutral request commits exact V3 seal snapshot hash; caller verifies transaction inclusion/finality | No implicit chain RPC or transaction submission |
 
-## V3 revision, order, and anchor additions
+### V3 revision, order, and anchor additions
 
 | V3 revision chains | Domain-separated V3 revision descriptors and predecessor links committed by each revision's signed `versionChainHash` | Chain sequence, predecessor tamper, signer/content/time binding tests |
 | V3 signing order | Separate V3-signed order attestation bound to envelope policy hash and exact signer fingerprint sequence | Exact order match/mismatch and serialization tests |
@@ -95,13 +96,14 @@ No release should be tagged or published solely because the source branch is ver
 
 ---
 
-## Pre-2.0.0 Compatibility and V2 Capability Matrix
+## Historical protocol: V2
+
 
 This document tracks preservation of the pre-2.0.0 Majik Signature feature
 set as the package uses V3 by default and retains V2 as an explicit
 compatibility route.
 
-## Compatibility verdict
+### Compatibility verdict
 
 **Yes: the pre-2.0.0 capabilities remain available.** The original V1 reader,
 writer, and high-level helper surface is retained behind
@@ -122,7 +124,7 @@ callers that need V2 output or V2-only workflows must use `.v2` (or the
 V2-suffixed root convenience methods). This is an API-routing migration, not
 deleting of historical protocol implementations.
 
-## Capability matrix
+### Capability matrix
 
 | Previous capability | Explicit V2 handler support | Preserved compatibility route |
 | --- | --- | --- |
@@ -146,7 +148,7 @@ deleting of historical protocol implementations.
 | Digest/key convenience helpers | V2-native: record-level `expectedSignerFromKey()`, `verifyDigest()`, content- and file-level `verifyWithKey()`, `verifyFileWithKey()`, `verifyFileDetachedWithKey()`, and `normalizeExpectedOrder()`; digest-only results are explicitly marked commitment-only | V1 helpers remain available |
 | Image stamping | Remains experimental and outside the stable V2 protocol | Existing experimental stamp API and wire format remain available |
 
-## Intentional V2 API redesigns
+### Intentional V2 API redesigns
 
 - V1's `resolveAllowlistHashFor()` is replaced by
   `MajikSignatureEnvelopeV2.createPolicyHash()`. The V2 commitment binds the
@@ -161,7 +163,7 @@ deleting of historical protocol implementations.
   until a separately versioned V2 stamp format is designed. It is intentionally
   not represented as a completed stable V2 feature.
 
-## V2 batch API
+### V2 batch API
 
 The explicit `MajikSignature.v2` handler exposes:
 
@@ -177,7 +179,7 @@ revision-chain commitments, and the schema-v2 MJKSMAP manifest/root hash.
 Batch streaming consumes exact unsigned bytes once and does not strip embedded
 file envelopes from one-shot inputs.
 
-## How to access the preserved V1 surface
+### How to access the preserved V1 surface
 
 ```ts
 // Explicit V1 protocol behavior for an existing integration.
@@ -199,7 +201,7 @@ const v2Batch = await MajikSignature.v2.signBatchDetached(
 The explicit `/v1` package entry point is also retained for consumers that
 prefer versioned imports.
 
-## Regression checklist
+### Regression checklist
 
 - [x] Keep V1 record, envelope, map, embed, handler, and type exports.
 - [x] Keep `MajikSignature.v1` and the `/v1` entry point.
@@ -223,6 +225,6 @@ API parity**. A V1-only helper is not deleted; it remains callable through
 implemented, and regression-tested.
 
 
-## V3 and the 3.0.0 default transition
+### V3 and the 3.0.0 default transition
 
-V3 is the current root default for new raw records and single-file workflows. MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors remain V2-only and are available through `MajikSignature.v2`. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_GUIDE.md), and [V3_COMPATIBILITY_MATRIX.md](./COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.
+V3 is the current root default for new raw records and single-file workflows. MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors remain V2-only and are available through `MajikSignature.v2`. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.

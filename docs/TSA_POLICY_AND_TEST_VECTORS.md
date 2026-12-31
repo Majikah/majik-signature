@@ -2,7 +2,8 @@
 
 This document combines the public timestamp-authority operating policy with canonical-preimage test vectors. The protocol's wire format and verification requirements remain in [TSA_SPEC.md](./TSA_SPEC.md).
 
-## Majikah Timestamp Authority Policy
+## Timestamp authority policy
+
 
 **Policy status:** Public working policy  
 **Policy version:** 0.1  
@@ -12,7 +13,7 @@ This document combines the public timestamp-authority operating policy with cano
 
 > This document is a public policy baseline, not a certification, audit report, service-level agreement, or guarantee of quantified time accuracy. Items marked **Not yet specified** must not be represented externally as implemented assurances.
 
-## 1. Purpose
+### 1. Purpose
 
 This policy describes the trust and operational properties that a verifier should consider when accepting a timestamp issued by a Majikah Timestamp Authority.
 
@@ -23,7 +24,7 @@ The policy is separate from [TSA_SPEC.md](TSA_SPEC.md):
 
 A cryptographically valid timestamp is not automatically a trusted or accurate timestamp.
 
-## 2. Policy status and assurance boundary
+### 2. Policy status and assurance boundary
 
 MajikTimestamp currently carries a signed timestamp assertion, a digest descriptor, a nonce, and a TSA signer identity. The signature establishes that the corresponding signing key signed those values.
 
@@ -38,7 +39,7 @@ Verifiers MUST distinguish:
 
 A successful result in one category does not imply success in the others.
 
-## 3. Service identity
+### 3. Service identity
 
 Each timestamp includes a TSA identity object:
 
@@ -51,7 +52,7 @@ Applications that require trusted timestamps MUST obtain the expected TSA identi
 
 This public policy intentionally does not publish live signer fingerprints, key material, secret references, key-storage locations, or internal trust-distribution configuration.
 
-## 4. Signing-key protection and lifecycle
+### 4. Signing-key protection and lifecycle
 
 The TSA signing key is controlled by the service operator. The private key MUST NOT be included in a timestamp artifact, API response, public documentation, or trust bundle.
 
@@ -67,7 +68,7 @@ The operator SHOULD maintain documented controls for:
 
 **Current public assurance status:** The wire format exposes the signing identity and public verification material, but this repository does not publish an independently audited key-custody design, hardware-security-module claim, key-rotation interval, or compromise-response time. No such assurance should be inferred.
 
-## 5. Time source and timestamp accuracy
+### 5. Time source and timestamp accuracy
 
 The timestamp value is signed as part of the TSA payload. The current SDK issuance path defaults to a UTC ISO 8601 value generated from the runtime wall clock when no explicit timestamp is supplied.
 
@@ -88,7 +89,7 @@ Until these items are formally specified and supported by evidence, Majikah make
 
 A verifier that needs a bounded time error MUST apply a policy that has a published, evidence-backed accuracy limit. It MUST NOT derive such a limit from the number of decimal places in the timestamp string.
 
-## 6. Request and algorithm profile
+### 6. Request and algorithm profile
 
 The Majik Signature library has distinct V1 and V2 TSA data models.
 
@@ -108,7 +109,7 @@ The operator SHOULD publish an explicit service profile identifying:
 
 Unsupported algorithms MUST be rejected explicitly. A service MUST NOT silently substitute a different digest algorithm.
 
-## 7. Nonce, uniqueness, and replay
+### 7. Nonce, uniqueness, and replay
 
 Current library issuance generates a 32-byte nonce from a cryptographically secure random source and includes it in the signed payload.
 
@@ -121,7 +122,7 @@ The nonce is TSA-generated; it is not a client challenge echoed by the service. 
 
 The top-level timestamp record `id` is currently not included in the signed canonical TSA payload. It is correlation metadata, not an authenticated anti-replay control.
 
-## 8. Verification and trust policy
+### 8. Verification and trust policy
 
 Applications SHOULD pin TSA public keys or a trust bundle obtained from a separate trusted channel.
 
@@ -137,7 +138,7 @@ A verifier MUST reject a token when the digest descriptor, digest bytes, scope, 
 
 A verifier SHOULD retain enough context to explain whether an acceptance decision was based on embedded-key self-consistency or externally provisioned TSA trust.
 
-## 9. Key rollover, revocation, and historical verification
+### 9. Key rollover, revocation, and historical verification
 
 **Not yet specified:** The public service policy does not currently define a complete machine-readable key-status service, certificate revocation mechanism, or signed historical trust archive for MajikKey TSA identities.
 
@@ -147,7 +148,7 @@ A key's later retirement does not automatically invalidate every timestamp previ
 
 If a key is known to have been compromised, the verifier's policy SHOULD consider the earliest defensible compromise time and MUST NOT assume that an embedded timestamp proves issuance occurred before compromise.
 
-## 10. Audit, retention, and availability
+### 10. Audit, retention, and availability
 
 The timestamp artifact is self-contained for cryptographic verification when its included public key material is available. This does not imply that the service retains an independent immutable issuance log or that the artifact can be recovered from the service.
 
@@ -162,7 +163,7 @@ The following operational commitments are **Not yet specified** by this policy:
 
 No retention, availability, or recovery guarantee should be inferred unless it is separately published in an applicable service agreement.
 
-## 11. Privacy and data minimization
+### 11. Privacy and data minimization
 
 The timestamp request is intended to carry a digest descriptor rather than the underlying document content. Clients SHOULD submit only the digest and metadata required by the selected request profile.
 
@@ -170,7 +171,7 @@ A digest may still be linkable to known content, especially for predictable or l
 
 The protocol does not require the TSA to receive the original document. Applications SHOULD avoid sending document contents, private keys, credentials, or unrelated personal data as timestamp metadata.
 
-## 12. Service controls that are outside this public protocol policy
+### 12. Service controls that are outside this public protocol policy
 
 Authentication, authorization, rate limits, quotas, credit accounting, payment processing, response reuse, caching, internal routing, internal storage, deployment regions, network topology, secret-management products, and provider-specific infrastructure are service implementation details.
 
@@ -178,7 +179,7 @@ They are deliberately not specified here. They do not change the cryptographic m
 
 This public policy intentionally excludes operational secrets and security-sensitive implementation details. Security reports should use the repository's private vulnerability-reporting channel rather than public issues.
 
-## 13. Claims and prohibited inferences
+### 13. Claims and prohibited inferences
 
 Unless separately supported by a published, independently reviewable policy and evidence, a MajikTimestamp MUST NOT be described as:
 
@@ -194,7 +195,7 @@ Unless separately supported by a published, independently reviewable policy and 
 
 Permitted descriptions should state that it is a signed timestamp attestation binding a digest and timestamp assertion to a Majik TSA signing identity.
 
-## 14. Policy maintenance
+### 14. Policy maintenance
 
 This policy SHOULD be reviewed whenever any of the following changes:
 
@@ -208,7 +209,7 @@ This policy SHOULD be reviewed whenever any of the following changes:
 
 Every policy revision should identify its version and effective date. Historical timestamps retain the payload version they were issued under; policy changes do not rewrite signed historical payloads.
 
-## 15. Open operational work
+### 15. Open operational work
 
 Before making stronger trust or accuracy claims, the operator should publish evidence-backed answers for:
 
@@ -227,7 +228,8 @@ These are policy gaps, not reasons to misrepresent current cryptographic behavio
 
 ---
 
-## MajikTimestamp Test Vectors
+## Canonical test vectors
+
 
 **Status:** Initial canonical-preimage fixtures  
 **Vector set version:** 0.1  
@@ -235,7 +237,7 @@ These are policy gaps, not reasons to misrepresent current cryptographic behavio
 
 These fixtures test deterministic canonical payload construction. They are not complete timestamp records and do not contain cryptographic signatures. The TSA identity and byte values are synthetic test data; they are not production keys, trust anchors, or service identifiers.
 
-## 1. Vector conventions
+### 1. Vector conventions
 
 - All JSON examples are UTF-8 and compact, with no whitespace added by pretty printing.
 - Property order is significant.
@@ -244,7 +246,7 @@ These fixtures test deterministic canonical payload construction. They are not c
 - Base64 strings use canonical padded Base64.
 - These fixtures do not test signature validity, external trust, clock accuracy, key lifecycle, or service issuance behavior.
 
-## 2. Shared input values
+### 2. Shared input values
 
 | Field | Value | Meaning |
 |---|---|---|
@@ -259,9 +261,9 @@ These fixtures test deterministic canonical payload construction. They are not c
 | Timestamp | `2026-01-02T03:04:05.006Z` | Fixed UTC fixture time |
 | Scope | `content` | Content digest scope |
 
-## 3. V1 canonical preimage
+### 3. V1 canonical preimage
 
-### 3.1 Input payload
+#### 3.1 Input payload
 
 ```json
 {
@@ -279,13 +281,13 @@ These fixtures test deterministic canonical payload construction. They are not c
 }
 ```
 
-### 3.2 Exact compact body
+#### 3.2 Exact compact body
 
 ```text
 {"digest":{"algorithm":"SHA-256","value":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
 ```
 
-### 3.3 Exact signed preimage
+#### 3.3 Exact signed preimage
 
 ```text
 majikah-tsa-v-1:{"digest":{"algorithm":"SHA-256","value":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
@@ -293,9 +295,9 @@ majikah-tsa-v-1:{"digest":{"algorithm":"SHA-256","value":"AAAAAAAAAAAAAAAAAAAAAA
 
 The V1 domain separator is `majikah-tsa-v-1:`.
 
-## 4. V2 canonical preimage
+### 4. V2 canonical preimage
 
-### 4.1 Input payload
+#### 4.1 Input payload
 
 ```json
 {
@@ -313,13 +315,13 @@ The V1 domain separator is `majikah-tsa-v-1:`.
 }
 ```
 
-### 4.2 Exact compact body
+#### 4.2 Exact compact body
 
 ```text
 {"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000000000000000000000000000000000000000000","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
 ```
 
-### 4.3 Exact signed preimage
+#### 4.3 Exact signed preimage
 
 ```text
 majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000000000000000000000000000000000000000000","scope":"content"},"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","timestamp":"2026-01-02T03:04:05.006Z","tsa":{"id":"example.invalid","signerFingerprint":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="}}
@@ -327,7 +329,7 @@ majikah-tsa-v2:{"digest":{"alg":"hash:sha-256","hash":"0000000000000000000000000
 
 The V2 domain separator is `majikah-tsa-v2:`.
 
-## 5. Required native protocol vectors
+### 5. Required native protocol vectors
 
 The following deterministic fixtures are required to complete native MajikTimestamp verification coverage:
 

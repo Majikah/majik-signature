@@ -1,13 +1,14 @@
 # Security Assurance and Release Publishing
 
-This guide describes repeatable repository security checks and the operational controls required for package publication. It complements the vulnerability-reporting and security model in [SECURITY.md](.../SECURITY.md). Passing automated checks is not a cryptographic audit and does not prove that an implementation is vulnerability-free.
+This guide describes repeatable repository security checks and the operational controls required for package publication. It complements [SECURITY.md](../SECURITY.md). Passing automated checks is not a cryptographic audit and does not prove that an implementation is vulnerability-free.
 
-## Security assurance and release evidence
-
-This document describes the repository's repeatable security-assurance checks. It complements [SECURITY.md](../SECURITY.md); passing these automated checks is not a cryptographic audit or proof that the implementation is vulnerability-free.
+## Automated security assurance
 
 
-## Latest validated CI evidence
+This document describes the repository's repeatable security-assurance checks. It complements [SECURITY.md](./SECURITY.md); passing these automated checks is not a cryptographic audit or proof that the implementation is vulnerability-free.
+
+
+### Latest validated CI evidence
 
 Recorded for PR #37 final implementation head `3749dc58e8f24f534c50a1cae1591852d244aabb` on 2027-01-01:
 
@@ -28,7 +29,7 @@ Recorded baseline evidence for commit `5ea9e044f967230bc2990f860653eaa94155a5e9`
 
 These results validate this source commit. Subsequent documentation-only commits may trigger fresh CI; they do not retroactively change the recorded test result.
 
-## Deterministic parser fuzzing
+### Deterministic parser fuzzing
 
 The full Vitest suite includes `test/parser-fuzz.test.ts`. The separate command is:
 
@@ -40,7 +41,7 @@ The suite uses fixed, recorded seeds and bounded input sizes. It covers determin
 
 The fuzz suite is intentionally a bounded regression/property suite, not an unbounded coverage-guided fuzzer. Seeds and mutation counts are checked into source. It does not claim exhaustive parser exploration.
 
-## Coverage
+### Coverage
 
 Run:
 
@@ -54,7 +55,7 @@ The configured aggregate thresholds are 60% lines/statements, 55% functions, and
 
 CI uploads `coverage-summary.json` and `lcov.info` as the `parser-coverage-node-22` artifact.
 
-## Dependency audit and SBOM
+### Dependency audit and SBOM
 
 Run the dependency audit locally with:
 
@@ -67,7 +68,7 @@ The CI job captures the complete JSON audit report, generates a CycloneDX SBOM f
 
 The SBOM is a dependency inventory. It does not prove that a dependency is safe, that a particular binary was built from these sources, or that the published package has a specific provenance unless that provenance is independently verified.
 
-### Known moderate findings: TypeDoc / minimatch
+#### Known moderate findings: TypeDoc / minimatch
 
 The current dependency audit reports two moderate advisories through the development-only TypeDoc dependency tree:
 
@@ -78,7 +79,7 @@ The locked dependency is `typedoc@0.28.20` with `minimatch@10.2.6`. A trial over
 
 These are development-tooling findings in the TypeDoc dependency tree, not evidence of a vulnerability in the SDK's runtime signing path. That distinction does not remove the need to track and remediate them.
 
-## Full-source static analysis
+### Full-source static analysis
 
 GitHub's managed CodeQL **default setup is already enabled for this repository**. An attempted advanced workflow upload was rejected by GitHub with the configuration error that advanced CodeQL analyses cannot be processed while default setup is enabled. To avoid creating a conflicting duplicate scanner, this PR leaves the repository's managed default setup in place and does not add a second advanced CodeQL workflow.
 
@@ -86,14 +87,15 @@ Review CodeQL findings in the repository's **Security → Code scanning** view. 
 
 A completed CodeQL scan means the configured queries ran; it is not a formal proof of correctness or a substitute for manual review, dependency auditing, adversarial testing, or independent cryptographic assessment.
 
-## Browser smoke
+### Browser smoke
 
 `npm run test:browser` remains available for optional local/manual validation. The current Chrome `--dump-dom` smoke test is deliberately excluded from required GitHub-hosted CI because the runner's Chrome process timed out. Do not treat browser smoke as a passing release gate unless it is actually run successfully in the relevant environment.
 
 
 ---
 
-## Release publishing security setup
+## Publishing security configuration
+
 
 The publish workflow now requests GitHub OIDC tokens only from the `publish`
 job and targets a protected GitHub environment named `npm`. Workflow YAML
@@ -101,7 +103,7 @@ cannot create the environment or configure npm's trusted publisher. Repository
 and package administrators must complete these steps before creating the next
 release tag.
 
-## GitHub environment
+### GitHub environment
 
 1. Open the repository's **Settings → Environments**.
 2. Create an environment named exactly `npm`.
@@ -110,7 +112,7 @@ release tag.
    `v*` where the environment UI supports tag restrictions.
 4. Ensure only maintainers responsible for releases can approve deployments.
 
-## npm trusted publishing
+### npm trusted publishing
 
 1. Open the `@majikah/majik-signature` package settings on npm.
 2. Configure GitHub Actions trusted publishing with owner `Majikah`,
@@ -127,7 +129,7 @@ The workflow's publish job has `id-token: write` and `contents: read`.
 The Slack notification job has no GitHub token permissions and its action is
 pinned to an immutable commit SHA. CI is read-only.
 
-## Operational caveat
+### Operational caveat
 
 A workflow run can fail to publish until the GitHub environment and npm
 trusted-publisher settings agree. This is intentional fail-closed behavior.
