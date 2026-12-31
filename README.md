@@ -29,7 +29,7 @@ The package-root `MajikSignature` facade uses **V3 by default** for new raw reco
 | **Multi-party workflows** | V3 policy-bound co-signing, participant-authenticated seals, context-bound SignRoom, and signed signing-order attestations; V2 historical workflows remain available. |
 | **Batch workflows** | V3 authenticated MJKSMAP and batch SDK APIs; V2 folder/CLI workflows and historical manifests remain supported. |
 | **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V3 and V2 workflows. |
-| **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2 `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
+| **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2/V3 `.mjksmap` containers use CBOR transport while legacy V1 JSON containers remain readable. |
 
 
 ### Supported signature algorithms
