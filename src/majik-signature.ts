@@ -35,20 +35,10 @@ import {
   isDenseDataArray,
   isPlainDataRecord,
 } from "./core/security/untrusted-input.js";
-import { MajikSignatureV1 } from "./protocol/v1/handler.js";
-import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
-import { MajikSignatureV2 } from "./protocol/v2/handler.js";
-import { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
-import { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
-import { MajikSignatureV3 } from "./protocol/v3/handler.js";
-import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
-import { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
-import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
-import { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
-import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
-import { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
-import { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
-import { MajikSignatureSessionV3 } from "./protocol/v3/session.js";
+import type { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
+import type { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
+import type { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
+import type { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
 import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
@@ -166,9 +156,9 @@ export type SignatureInput =
   | MajikSignatureV3JSON;
 
 function declaredWireVersion(value: unknown): number | undefined {
-  if (MajikSignatureRecordV1.isRecordInstance(value)) return 1;
-  if (MajikSignatureRecordV2.isRecordInstance(value)) return 2;
-  if (MajikSignatureRecordV3.isRecordInstance(value)) return 3;
+  if (MajikSignatureProtocolImplementations.v1.Signature.isRecordInstance(value)) return 1;
+  if (MajikSignatureProtocolImplementations.v2.Signature.isRecordInstance(value)) return 2;
+  if (MajikSignatureProtocolImplementations.v3.Signature.isRecordInstance(value)) return 3;
   if (!isPlainDataRecord(value)) return undefined;
   const version = getOwnDataProperty(value, "version");
   return typeof version === "number" ? version : undefined;
@@ -325,7 +315,7 @@ export class MajikSignature {
 
   /** @deprecated Fixed Ed25519 + ML-DSA-87 projection for V1 compatibility only. */
   static publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys {
-    return MajikSignatureRecordV2.publicKeysFromMajikKey(key);
+    return MajikSignatureProtocolImplementations.v2.Signature.publicKeysFromMajikKey(key);
   }
 
   /** Verify all supplied historical revision bytes against an embedded V2 envelope. */
@@ -752,12 +742,12 @@ export class MajikSignature {
   ): Promise<MajikSignatureRecordV3> {
     const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
     const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
-    const policy = MajikSignatureEnvelopeV3.empty(
+    const policy = MajikSignatureProtocolImplementations.v3.Envelope.empty(
       { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
       key.fingerprint,
       algorithms,
     );
-    return MajikSignatureRecordV3.sign(content, key, {
+    return MajikSignatureProtocolImplementations.v3.Signature.sign(content, key, {
       ...options,
       algorithms,
       hashAlgorithm,
@@ -782,12 +772,12 @@ export class MajikSignature {
       algorithm: hashAlgorithm,
     });
     if (!hashed.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
-    const policy = MajikSignatureEnvelopeV3.empty(
+    const policy = MajikSignatureProtocolImplementations.v3.Envelope.empty(
       { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
       key.fingerprint,
       algorithms,
     );
-    return MajikSignatureRecordV3.signHash(hashed.hash, key, {
+    return MajikSignatureProtocolImplementations.v3.Signature.signHash(hashed.hash, key, {
       ...signOptions,
       algorithms,
       hashAlgorithm,
@@ -916,14 +906,14 @@ export class MajikSignature {
       if (!isExpectedSignerV3(signer)) {
         throw new TypeError("V3 stream verification requires an ExpectedSignerV3 key set");
       }
-      const record = MajikSignatureRecordV3.fromJSON(signature);
+      const record = MajikSignatureProtocolImplementations.v3.factories.Signature.fromJSON(signature);
       return (async (): Promise<VerificationResultV3> => {
         const result = await hashSource(source, {
           ...(options.streaming ? options.streaming : {}),
           algorithm: record.contentHash.alg,
         });
         if (!result.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
-        return MajikSignatureRecordV3.verifyHash(
+        return MajikSignatureProtocolImplementations.v3.Signature.verifyHash(
           result.hash,
           record,
           signer,
@@ -1008,7 +998,7 @@ export class MajikSignature {
   ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     const decoded = decodeCBOR(input);
     const version = assertSupportedWireVersion(decoded);
-    if (version === 3) return MajikSignatureRecordV3.fromCBOR(input);
+    if (version === 3) return MajikSignatureProtocolImplementations.v3.factories.Signature.fromCBOR(input);
     return version === 2
       ? parseV2SignatureFromCBORValue(decoded)
       : parseV1SignatureFromCBORValue(decoded);
@@ -1019,9 +1009,9 @@ export class MajikSignature {
     input: unknown,
   ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     if (
-      MajikSignatureRecordV1.isRecordInstance(input) ||
-      MajikSignatureRecordV2.isRecordInstance(input) ||
-      MajikSignatureRecordV3.isRecordInstance(input)
+      MajikSignatureProtocolImplementations.v1.Signature.isRecordInstance(input) ||
+      MajikSignatureProtocolImplementations.v2.Signature.isRecordInstance(input) ||
+      MajikSignatureProtocolImplementations.v3.Signature.isRecordInstance(input)
     ) {
       return input;
     }
@@ -1046,8 +1036,8 @@ export class MajikSignature {
   static migrateV1ToV2(
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
   ): MajikSignatureRecordV2 {
-    return MajikSignatureRecordV2.fromLegacyJSON(
-      signature instanceof MajikSignatureRecordV1
+    return MajikSignatureProtocolImplementations.v2.Signature.fromLegacyJSON(
+      signature instanceof MajikSignatureProtocolImplementations.v1.Signature
         ? signature.toJSON()
         : signature,
     );
@@ -1078,12 +1068,12 @@ export class MajikSignature {
           "V2 compact signatures require an ExpectedSignerV2 key set",
         );
       }
-      return MajikSignatureRecordV2.fromCompact(
+      return MajikSignatureProtocolImplementations.v2.Signature.fromCompact(
         compact,
         trustedKeys as ExpectedSignerV2,
       );
     }
-    return MajikSignatureRecordV1.fromCompact(
+    return MajikSignatureProtocolImplementations.v1.Signature.fromCompact(
       compact,
       trustedKeys as Pick<
         MajikSignerPublicKeys,
@@ -1117,7 +1107,7 @@ export class MajikSignature {
           "V2 compact verification requires an ExpectedSignerV2 key set",
         );
       }
-      return MajikSignatureRecordV2.verifyCompact(
+      return MajikSignatureProtocolImplementations.v2.Signature.verifyCompact(
         content,
         compact,
         trustedKeys,
@@ -1129,7 +1119,7 @@ export class MajikSignature {
         "V1 compact verification requires MajikSignerPublicKeys",
       );
     }
-    return MajikSignatureRecordV1.verifyCompact(content, compact, trustedKeys);
+    return MajikSignatureProtocolImplementations.v1.Signature.verifyCompact(content, compact, trustedKeys);
   }
 
   /** Build the current V3 expected-signer descriptor from a MajikKey. */
@@ -1224,7 +1214,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SignBatchMapV3Options = {},
   ): Promise<SignBatchMapV3Result> {
-    return MajikSignatureBatchV3.signMap(files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.sign({ files, signer: key, options });
   }
 
   /** Sign exact one-shot streams using V3 and a bounded-memory hash pass. */
@@ -1233,7 +1223,7 @@ export class MajikSignature {
     key: MajikKey,
     options: BatchStreamingOptionsV3 = {},
   ): Promise<SignBatchMapStreamV3Result> {
-    return MajikSignatureBatchV3.signMapStream(files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.signStream({ files, signer: key, options });
   }
 
   /** Verify buffered files against an authenticated V3 MJKSMAP manifest. */
@@ -1242,7 +1232,7 @@ export class MajikSignature {
     files: BatchVerifyFileInputV3[],
     options: BatchVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMap(map, files, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verify({ manifest: map, files, options });
   }
 
   /** Verify one-shot streams against an authenticated V3 MJKSMAP manifest. */
@@ -1251,7 +1241,7 @@ export class MajikSignature {
     files: StreamingBatchVerifyInputV3[],
     options: BatchStreamingVerifyOptionsV3 = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMapStream(map, files, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verifyStream({ manifest: map, files, options });
   }
 
   /** Verify V3 batch files while resolving one supplied MajikKey as trust evidence. */
@@ -1263,14 +1253,14 @@ export class MajikSignature {
       trustProvider?: import("./core/trust/types.js").TrustProvider;
     } = {},
   ): Promise<BatchMapVerificationV3> {
-    return MajikSignatureBatchV3.verifyMapWithKey(map, files, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.verifyWithKey({ manifest: map, files, key, options });
   }
 
   /** Aggregate V3 batch-file verification outcomes. */
   static summarizeBatchVerification(
     results: readonly BatchFileVerificationV3[],
   ): BatchVerifySummaryV3 {
-    return MajikSignatureBatchV3.summarizeBatchVerification(results);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Batch.summarize(results);
   }
 
   /** Explicit V2 buffered batch signing compatibility API. */
@@ -1390,7 +1380,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SignRoomSignFileV3Options,
   ): Promise<SignRoomSignFileDetachedV3Result> {
-    return MajikSignatureSessionV3.signFileDetached(file, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.signFile({ file, key, options });
   }
 
   /** Create and embed a V3 file signature bound to an authoritative SignRoom context. */
@@ -1399,7 +1389,7 @@ export class MajikSignature {
     key: MajikKey,
     options: SignRoomSignFileV3Options,
   ): Promise<SignRoomSignFileV3Result> {
-    return MajikSignatureSessionV3.signFile(file, key, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Embed.signFile({ file, key, options });
   }
 
   /** Verify a detached V3 SignRoom file against authoritative participant contexts. */
@@ -1408,7 +1398,7 @@ export class MajikSignature {
     envelope: EnvelopeInputV3,
     options: SignRoomVerifyFileV3Options,
   ): Promise<SessionFileVerificationResultV3> {
-    return MajikSignatureSessionV3.verifyFileDetached(file, envelope, options);
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.verifyFile({ file, envelope, options });
   }
 
   /** Explicit V2 detached SignRoom signing compatibility API. */
