@@ -190,6 +190,8 @@ export const MajikSignatureProtocolImplementationV2 = Object.freeze({
   Map: MajikSignatureMapV2,
   Embed: MajikSignatureEmbedV2,
   Handler: MajikSignatureV2,
+  Batch: MajikSignatureBatchV2,
+  Session: MajikSignatureSessionV2,
   factories,
   capabilities: Object.freeze({
     Embed: v2EmbedCapabilities,
@@ -210,5 +212,7 @@ export const MajikSignatureProtocolImplementationV2 = Object.freeze({
     readonly Batch: typeof v2BatchCapabilities;
     readonly Session: typeof v2SessionCapabilities;
     readonly SigningOrder: typeof v2SigningOrderCapabilities;
-  }
+  },
+  typeof MajikSignatureBatchV2,
+  typeof MajikSignatureSessionV2
 >;
