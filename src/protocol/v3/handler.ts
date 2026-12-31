@@ -36,7 +36,6 @@ import type {
   MajikTSARequestV3,
   MajikTimestampV3,
   SignTSAOptionsV3,
-  ExpectedSignerV3,
   TSAVerificationOptionsV3,
   TSAVerificationResultV3,
 } from "./types.js";
