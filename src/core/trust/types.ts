@@ -22,11 +22,24 @@ export interface TrustSubject {
   }[];
 }
 
-/** A key lifecycle assertion returned by the caller's trust source. */
+/**
+ * A key lifecycle assertion returned by the caller's trust source.
+ *
+ * All optional times are canonical ISO 8601 UTC timestamps. validFrom and
+ * validUntil bound the key's signing-validity interval. retiredAt and
+ * revokedAt are the effective instants at which historical signing use stops
+ * being acceptable. A retired/revoked key can remain acceptable for an older
+ * signature only when the provider supplies the corresponding effective time
+ * and the signature's asserted timestamp predates it.
+ */
 export interface TrustedKeyResolution {
   id: KeyId;
   publicKey: string;
   status: TrustedKeyStatus;
+  validFrom?: string;
+  validUntil?: string;
+  retiredAt?: string;
+  revokedAt?: string;
 }
 
 /** A trust-source resolution for a signer identity and its complete key set. */
@@ -35,6 +48,9 @@ export interface TrustedSignerResolution {
   identityStatus: IdentityTrustStatus;
   authorizedPurposes: readonly TrustPurpose[];
   keys: readonly TrustedKeyResolution[];
+  /** Optional validity bounds for this purpose-specific authorization result. */
+  authorizationValidFrom?: string;
+  authorizationValidUntil?: string;
   /** Stable caller-defined identifier for the trust source; not a trust proof by itself. */
   sourceId?: string;
 }
@@ -44,6 +60,10 @@ export interface TrustProviderRequest {
   signerId: MajikKeyFingerprint;
   purpose: TrustPurpose;
   algorithms: readonly KeyId[];
+  /** Timestamp asserted by the signed record; not itself proof of trusted time. */
+  signedAt?: string;
+  /** Time at which the caller is evaluating trust and resolving current status. */
+  verificationTime?: string;
 }
 
 /**
@@ -59,6 +79,14 @@ export interface TrustProvider {
   ): TrustedSignerResolution | null | undefined | Promise<TrustedSignerResolution | null | undefined>;
 }
 
+/** Time context used when evaluating a provider resolution for a signed record. */
+export interface TrustEvaluationContext {
+  /** Signed record/seal timestamp being evaluated against lifecycle boundaries. */
+  signedAt?: string;
+  /** Caller-selected verification time; useful to provider implementations for freshness checks. */
+  verificationTime?: string;
+}
+
 export type TrustEvaluationStatus = "trusted" | "untrusted" | "unknown";
 
 export type TrustReasonCode =
@@ -67,10 +95,16 @@ export type TrustReasonCode =
   | "identity-untrusted"
   | "identity-unknown"
   | "purpose-not-authorized"
+  | "authorization-not-yet-valid"
+  | "authorization-expired"
+  | "authorization-time-unknown"
   | "key-set-mismatch"
+  | "key-not-yet-valid"
+  | "key-expired"
   | "key-revoked"
   | "key-retired"
-  | "key-status-unknown";
+  | "key-status-unknown"
+  | "key-lifecycle-time-unknown";
 
 /** Structured trust result. It is independent from cryptographic verification. */
 export interface TrustEvaluation {
@@ -80,8 +114,13 @@ export interface TrustEvaluation {
   keySetMatched: boolean;
   keyStatuses: readonly {
     id: KeyId;
+    /** Current state reported by the provider. */
     status: TrustedKeyStatus;
+    /** Whether the key was within its permitted signing lifecycle at signedAt. */
+    validAtSigning: "valid" | "invalid" | "unknown";
   }[];
   reasonCodes: readonly TrustReasonCode[];
+  signedAt?: string;
+  evaluatedAt?: string;
   sourceId?: string;
 }
