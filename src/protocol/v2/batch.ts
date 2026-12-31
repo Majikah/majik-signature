@@ -669,6 +669,8 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          trusted: false,
+          cryptographicallyValid: false,
         });
         continue;
       }
@@ -687,6 +689,8 @@ async function verifyEnvelope(
           ),
           keySource: "embedded",
           handler: "mjksmap",
+          trusted: false,
+          cryptographicallyValid: false,
           ...(versionIndex >= 0 ? { revisionVersion: versions[versionIndex].version } : {}),
         });
         fileContentValid = false;
