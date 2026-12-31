@@ -250,8 +250,9 @@ export class MajikSignatureV3 {
   verifySeal(
     envelope: MajikSignatureEnvelopeV3,
     expectedSealer?: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
   ) {
-    return envelope.verifySeal(expectedSealer);
+    return envelope.verifySeal(expectedSealer, options);
   }
 
   signFile(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileV3Result> {
@@ -270,7 +271,13 @@ export class MajikSignatureV3 {
     return MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
   }
 
-  sealFile(file: FileLike, sealer: MajikKey, options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId; mimeType?: string; forceFallback?: boolean } = {}) {
+  sealFile(file: FileLike, sealer: MajikKey, options: {
+    timestamp?: string;
+    hashAlgorithm?: HashAlgorithmId;
+    mimeType?: string;
+    forceFallback?: boolean;
+    algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+  } = {}) {
     return MajikSignatureEmbedV3.sealFile(file, sealer, options);
   }
 
