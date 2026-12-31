@@ -7,4 +7,5 @@ test/debug-mp4.ts
 test/issue
 
 typedoc.json
-docs
+/docs/api/
+/api.json
