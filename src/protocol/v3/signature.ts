@@ -290,7 +290,9 @@ function parseTimestampV3(input: unknown): MajikTimestampV3 {
     throw new TypeError("V3 timestamp TSA policyId is malformed");
   }
   if (input.payload.accuracyMs !== undefined &&
-      (!Number.isSafeInteger(input.payload.accuracyMs) || input.payload.accuracyMs < 0 ||
+      (typeof input.payload.accuracyMs !== "number" ||
+       !Number.isSafeInteger(input.payload.accuracyMs) ||
+       input.payload.accuracyMs < 0 ||
        input.payload.accuracyMs > 86_400_000)) {
     throw new TypeError("V3 timestamp accuracyMs must be an integer between 0 and 86400000");
   }
@@ -330,9 +332,10 @@ function parseTimestampV3(input: unknown): MajikTimestampV3 {
   }
   const tsaSignature = MajikSignatureRecordV3.fromJSON(input.signature);
   if (tsaSignature.signerId !== tsaFingerprint ||
+      tsaSignature.timestamp !== input.payload.timestamp ||
       tsaSignature.algorithms.length !== algorithms.length ||
       tsaSignature.algorithms.some((entry, index) => entry !== algorithms[index])) {
-    throw new TypeError("V3 timestamp signature identity or algorithm set does not match its policy");
+    throw new TypeError("V3 timestamp signature identity, timestamp, or algorithm set does not match its policy");
   }
   if (!tsaSignature.policyHash.equals(
     MajikHash.digest(
@@ -372,6 +375,51 @@ function parseTimestampV3(input: unknown): MajikTimestampV3 {
     },
     signature: tsaSignature.toJSON() as Omit<MajikSignatureV3JSON, "tsa">,
   };
+}
+
+function cloneTimestampV3(value: MajikTimestampV3): MajikTimestampV3 {
+  return {
+    version: 3,
+    payloadVersion: 3,
+    id: value.id,
+    payload: {
+      requestId: value.payload.requestId,
+      digest: { ...value.payload.digest },
+      nonce: value.payload.nonce,
+      timestamp: value.payload.timestamp,
+      ...(value.payload.accuracyMs !== undefined ? { accuracyMs: value.payload.accuracyMs } : {}),
+      tsa: { ...value.payload.tsa },
+    },
+    policy: { ...value.policy, algorithms: [...value.policy.algorithms] },
+    signature: {
+      ...value.signature,
+      keys: value.signature.keys.map((entry) => ({ ...entry })),
+      signatures: value.signature.signatures.map((entry) => ({ ...entry })),
+      contentHash: { ...value.signature.contentHash },
+      policyHash: { ...value.signature.policyHash },
+      ...(value.signature.versionChainHash ? { versionChainHash: { ...value.signature.versionChainHash } } : {}),
+      ...(value.signature.sessionContextHash ? { sessionContextHash: { ...value.signature.sessionContextHash } } : {}),
+    },
+  };
+}
+
+function freezeTimestampV3(value: MajikTimestampV3): MajikTimestampV3 {
+  const clone = cloneTimestampV3(value);
+  Object.freeze(clone.payload.digest);
+  Object.freeze(clone.payload.tsa);
+  Object.freeze(clone.payload);
+  Object.freeze(clone.policy.algorithms);
+  Object.freeze(clone.policy);
+  clone.signature.keys.forEach((entry) => Object.freeze(entry));
+  clone.signature.signatures.forEach((entry) => Object.freeze(entry));
+  Object.freeze(clone.signature.keys);
+  Object.freeze(clone.signature.signatures);
+  Object.freeze(clone.signature.contentHash);
+  Object.freeze(clone.signature.policyHash);
+  if (clone.signature.versionChainHash) Object.freeze(clone.signature.versionChainHash);
+  if (clone.signature.sessionContextHash) Object.freeze(clone.signature.sessionContextHash);
+  Object.freeze(clone.signature);
+  return Object.freeze(clone);
 }
 
 export class MajikSignatureRecordV3 {
@@ -517,7 +565,7 @@ export class MajikSignatureRecordV3 {
       digest: { ...timestamp.payload.digest },
       ...(timestamp.payload.accuracyMs !== undefined ? { accuracyMs: timestamp.payload.accuracyMs } : {}),
     };
-    const expectedDigest = timestamp.payload.digest.scope === "content" ? this.#contentHash :
+    const expectedDigest = timestamp.payload.digest.scope === "content" ? this.contentHash :
       MajikHash.digest(buildSignatureAttestationBytesV3(this.toJSON()), timestamp.payload.digest.alg);
     if (!expectedDigest.equals(MajikHash.fromJSON(timestamp.payload.digest))) return {
       ...base, valid: false, cryptographicallyValid: false, trusted: false,
