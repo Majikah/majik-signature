@@ -167,7 +167,6 @@ describe("Majik Signature V3 timestamp authority", () => {
   it("does not treat content-scope timestamps as proof of signature creation time", async () => {
     const { record, token } = await createStampedRecord("content");
     const attached = await record.withTSA(token, {
-      expectedRequest: undefined,
       expectedTsa: trustedTsa,
       now: new Date(TSA_AT),
     });
