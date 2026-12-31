@@ -11,7 +11,23 @@ export {
   MajikSignatureProtocolImplementationV3,
 } from "./core/implementations/index.js";
 
-export type * from "./protocol/protocol-handler.js";
+export type {
+  ProtocolHandler,
+  ProtocolSignInput,
+  ProtocolSignStreamInput,
+  ProtocolVerifyInput,
+  ProtocolVerifyStreamInput,
+  ProtocolExpectedSignerInput,
+  ProtocolPublicKeysInput,
+  ProtocolVerifyWithKeyInput,
+  ProtocolFileSignInput,
+  ProtocolFileDetachedSignInput,
+  ProtocolSealFileInput,
+  ProtocolSignTSAInput,
+  ProtocolSignSessionFileInput,
+  ProtocolVerifySessionFileInput,
+  ProtocolFileInput,
+} from "./protocol/protocol-handler.js";
 export type * from "./protocol/envelope-handler.js";
 
 // ── Main class ────────────────────────────────────────────────────────────────
