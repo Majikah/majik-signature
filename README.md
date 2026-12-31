@@ -20,7 +20,7 @@ Sign raw content or streams, embed signatures into supported file formats, or ke
 
 ## Overview
 
-The package-root `MajikSignature` facade uses **V3 by default** for new raw records and single-file signing, verification, authenticated seals, native timestamp tokens, and exposes V3 `MapV3`, `BatchV3`, and `SessionV3` APIs. The explicit `MajikSignature.v2` handler retains the original V2 MJKSMAP, batch, SignRoom, TSA-token, archive revision/order, and chain-anchor formats; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
+The package-root `MajikSignature` facade uses **V3 by default** for new raw records, single-file signing and verification, authenticated seals, TSA issuance, SignRoom file workflows, and MJKSMAP/batch signing and verification. The root `Map`, `Batch`, and `Session` models are V3; explicit `MapV2`, `SessionV2`, `MajikSignature.v2`, and `...V2` root methods retain historical V2 APIs. The V2 handler preserves V2 MJKSMAP, batch, SignRoom, TSA-token, archive revision/order, and chain-anchor formats; V1/V2 timestamp tokens remain available through their matching legacy protocol handlers. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
 
 | Capability | What it provides |
 | --- | --- |
@@ -202,7 +202,53 @@ const detachedVerification = await MajikSignature.verifyFileDetached(
 console.log("Valid:", detachedVerification.valid);
 ```
 
-For stream handling, multi-signer policies, session-bound signing, batch operations, timestamps, serialization, and legacy V1 methods, see the [full API reference](./API_REFERENCE.md).
+### V3 TSA, SignRoom, and batch workflows
+
+The root facade uses V3 for these operations. A V2 artifact should be handled through `MajikSignature.v2` or its explicit root `...V2` compatibility method.
+
+```typescript
+// Issue a V3 timestamp for an existing V3 signature record.
+const request = signature.buildTSARequestPayload("signature");
+const timestamp = await MajikSignature.signTSA(request, tsaKey, {
+  id: "tsa.example",
+  signerFingerprint: tsaKey.fingerprint,
+});
+
+// Sign a file with participant-specific SignRoom context (detached).
+const sessionResult = await MajikSignature.signSessionFile(file, key, {
+  context: {
+    version: 3,
+    sessionId: "session-123",
+    challengeId: "participant-challenge-456",
+    policyHash: sessionPolicyHash.toJSON(),
+  },
+});
+const sessionVerification = await MajikSignature.verifySessionFile(
+  file,
+  sessionResult.envelope,
+  {
+    expectedSessionContexts: { [key.fingerprint]: sessionContext },
+    expectedSigners: [expectedSigner],
+    requireTrustedSigners: true,
+  },
+);
+
+// Buffered V3 batch: each file gets a detached envelope and the set gets
+// an issuer-authenticated MJKSMAP manifest.
+const batch = await MajikSignature.signBatchDetached(
+  [{ path: "contracts/contract.pdf", file }],
+  key,
+);
+const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+  batch.manifest,
+  [{ path: "contracts/contract.pdf", file }],
+  { expectedSigners: [expectedSigner], requireTrustedSigners: true },
+);
+```
+
+For streamed batches, `signBatchDetachedStream()` and `verifyFilesFromMjksMapStream()` consume one-shot sources. Supply exact unsigned bytes; stream workflows do not perform format-aware embedded-metadata stripping.
+
+For session-bound file signing, request-bound V3 timestamp issuance, authenticated buffered/streaming batch workflows, serialization, and explicit V1/V2 compatibility methods, see the [full API reference](./API_REFERENCE.md).
 
 ## Command-Line Interface
 
