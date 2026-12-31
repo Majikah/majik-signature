@@ -724,7 +724,7 @@ V2 validates any such envelope and strips it before hashing, matching V1's
 detached-file behavior. The detached envelope remains the source of signature
 evidence. At most 10,000 revisions are accepted.
 
-### V1-parity file verification and inspection helpers
+### V2 file verification and legacy inspection helpers
 
 The standard V2 file-verification methods are revision-aware. When an envelope
 contains `fileVersions`, the verifier checks the latest revision against the
@@ -736,21 +736,21 @@ stronger guarantee.
 
 ```ts
 // Tier-1: embedded or detached revision-chain integrity.
-const embeddedChain = await MajikSignature.verifyFileChain(signedFile, {
+const embeddedChain = await MajikSignature.v2.verifyFileChain(signedFile, {
   expectedSigners: trustedSigners,
 });
-const detachedChain = await MajikSignature.verifyDetachedChain(
+const detachedChain = await MajikSignature.v2.verifyDetachedChain(
   cleanFile,
   detachedEnvelope,
   { expectedSigners: trustedSigners },
 );
 
-// V1-compatible file inspection and signing-state helpers.
-const info = await MajikSignature.getEnvelopeInfo(signedFile);
-const signatories = await MajikSignature.getSignatories(signedFile);
-const allowlist = await MajikSignature.getAllowlist(signedFile);
-const canAppend = await MajikSignature.canSign(signedFile, nextSigner);
-const handlerNames = MajikSignature.listHandlers();
+// V2 file inspection and signing-state helpers.
+const info = await MajikSignature.v2.getEnvelopeInfo(signedFile);
+const signatories = await MajikSignature.v2.getSignatories(signedFile);
+const allowlist = await MajikSignature.v2.getAllowlist(signedFile);
+const canAppend = await MajikSignature.v2.canSign(signedFile, nextSigner);
+const handlerNames = MajikSignature.v2.listHandlers();
 ```
 
 The file helper surface includes `extractFrom()`, `stripFrom()`,

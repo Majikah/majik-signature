@@ -4,7 +4,8 @@ This guide is for developers adding signing and verification to a Node.js or
 TypeScript application. It uses plain language and examples you can adapt
 directly. The package-root API creates V3 signatures for new raw-record and
 single-file workflows. V1 and V2 remain available for historical artifacts;
-MJKSMAP, TSA, signing order, and revision workflows remain explicitly on V2.
+MJKSMAP/batch, SignRoom sessions, TSA, signing-order checks, archive-assisted
+revisions, and chain-anchor helpers remain explicitly on V2.
 
 - Package: **@majikah/majik-signature**
 - Documented release: **3.0.0**
@@ -674,7 +675,6 @@ trusted source after loading an artifact.
 - [Complete API contracts and method details](./API_REFERENCE.md)
 - [CLI install and command examples](./CLI_README.md)
 - [V1-to-V2 migration notes](./MIGRATION_V2.md)
-- [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
 - [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
 - [MJKSIG container format](./MJKSIG_SPEC.md)
 - [MJKSMAP manifest format](./MJKSMAP_SPEC.md)

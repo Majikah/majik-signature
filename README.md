@@ -8,7 +8,7 @@
 
 **Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its current V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and V2-only workflows such as MJKSMAP, batch signing, SignRoom, and TSA.
 
-Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. The SDK also provides multi-party signing, signer policies, envelope sealing, revision chains, batch manifests, and optional trusted-timestamp integration.
+Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. V3 provides issuer-bound co-signing, policy commitments, and participant-authenticated seals. V2 retains MJKSMAP batches, SignRoom sessions, TSA tokens, archive revision/order verification, and chain-anchor helpers.
 
 [![Click here for the full API reference](https://img.shields.io/badge/Click_here_for_the_full_API_reference-EA7F05?style=for-the-badge)](./API_REFERENCE.md)
 
@@ -26,8 +26,8 @@ The package-root `MajikSignature` facade uses **V3 by default** for new raw reco
 | --- | --- |
 | **Content signing** | Sign UTF-8 text, binary data, or supported streams. |
 | **File signing** | Embed envelopes into supported formats or produce detached signatures. |
-| **Multi-party workflows** | Signer policies, allowlists, sealing, signing-order checks, and file revisions. |
-| **Batch workflows** | Sign and verify folders with portable `.mjksmap` manifests, including content-hash lookup after relocation. |
+| **Multi-party workflows** | V3 policy-bound co-signing and participant-authenticated seals; V2 allowlists, hash-based seals, strict signing-order checks, and revision verification. |
+| **Batch workflows** | V2-only folder signing and verification with portable `.mjksmap` manifests, including content-hash lookup after relocation. |
 | **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V3 and V2 workflows. |
 | **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2 `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
 

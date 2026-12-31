@@ -1,8 +1,12 @@
-# Migrating to Majik Signature 2.0
+# Historical migration to Majik Signature 2.0
 
-Majik Signature 2.0 makes the algorithm-agile v2 protocol the default for new
-signatures. The root API has one unsuffixed method surface. Existing v1
-operations remain available under the explicit `MajikSignature.v1` handler.
+> **Historical guide for the 2.0.0 release.** This document describes the transition from the V1-default API to the V2-default API as it existed in Majik Signature 2.0. It is retained for applications migrating older V1 integrations. In 3.0.0, the package root and CLI default to V3 for new raw records and supported single-file workflows. Use [MIGRATION_V3.md](./MIGRATION_V3.md) for current migration guidance, and select `MajikSignature.v2` / `--v2` explicitly for V2-only capabilities and legacy V2 operations.
+
+The examples and CLI defaults below describe the 2.0.0 release; they are not instructions for the 3.0.0 default protocol route.
+
+Majik Signature 2.0 made the algorithm-agile V2 protocol the default for new
+signatures at that release. The root API then had one unsuffixed method surface;
+V1 operations were available under the explicit `MajikSignature.v1` handler.
 
 ## Default API changes
 

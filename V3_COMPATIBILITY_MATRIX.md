@@ -51,12 +51,14 @@
 Package version 3.0.0 is a release candidate target, not evidence of publication. Before publishing or tagging:
 
 - [ ] CI passes on the exact release commit for supported Node.js versions.
-- [ ] Typecheck, security lint, full Vitest, build, package smoke, and browser smoke checks pass.
+- [ ] Typecheck, security lint, full Vitest, build, and installed-package smoke checks pass on supported Node.js versions.
 - [ ] V3 root and CLI sign/verify/seal workflows pass with caller-trusted signer descriptors.
 - [ ] V1/V2 regression fixtures pass without changing their canonical payloads or seal meanings.
 - [ ] Installed-tarball exports and the `mjksig` executable are verified from the packed package.
 - [ ] Documentation, local links, IETF workspace pointers, and version metadata are consistent.
 - [ ] npm trusted publishing and the protected `npm` GitHub environment are configured.
 - [ ] Maintainer performs a final review of release notes, provenance, and package contents.
+
+Browser smoke remains optional local/manual validation through `npm run test:browser`; it is not a required CI or release gate because the GitHub-hosted Chrome process timed out. Reconsider browser automation only after it has a bounded, repeatable execution strategy.
 
 No release should be tagged or published solely because the source branch is versioned 3.0.0.
