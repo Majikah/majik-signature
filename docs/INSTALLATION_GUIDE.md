@@ -169,15 +169,21 @@ import { readFile, writeFile } from "node:fs/promises";
 
 // Reuse the unlocked key and expectedSigner created in the previous example.
 const originalBytes = new Uint8Array(await readFile("./report.pdf"));
-const { blob, envelope } = await MajikSignature.signFileDetached(
+const { blob, mjksig } = await MajikSignature.signFileDetached(
   originalBytes,
   key,
 );
 
-await writeFile("./report.pdf", new Uint8Array(await blob.arrayBuffer()));
+// `blob` contains the canonical unsigned file bytes.
 await writeFile(
-  "./report.mjksig.json",
-  JSON.stringify(envelope.toJSON(), null, 2),
+  "./report.pdf",
+  new Uint8Array(await blob.arrayBuffer()),
+);
+
+// `mjksig` is the ready-to-store detached MJKSIG sidecar.
+await writeFile(
+  "./report.mjksig",
+  new Uint8Array(await mjksig.arrayBuffer()),
 );
 ```
 
@@ -187,13 +193,11 @@ Verify the detached envelope:
 import { readFile } from "node:fs/promises";
 
 const originalBytes = new Uint8Array(await readFile("./report.pdf"));
-const envelopeJson = JSON.parse(
-  await readFile("./report.mjksig.json", "utf8"),
-);
+const sidecar = new Uint8Array(await readFile("./report.mjksig"));
 
 const verification = await MajikSignature.verifyFileDetached(
   originalBytes,
-  envelopeJson,
+  sidecar,
   { expectedSigners: [expectedSigner] },
 );
 
