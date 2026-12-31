@@ -17,7 +17,12 @@ import type {
 import { MajikHash } from "../../core/hash/index.js";
 import { MajikSignatureEnvelopeV2, type SealVerificationV2 } from "./envelope.js";
 import { MajikSignatureRecordV2 } from "./signature.js";
-import type { ExpectedSignerV2 } from "./types.js";
+import type { MajikKeyFingerprint } from "@majikah/majik-key";
+import type {
+  ExpectedSignerV2,
+  EnvelopeQuorumV2,
+  PolicyEvaluationV2,
+} from "./types.js";
 import type { VerifyOptionsV2 } from "./signature.js";
 
 const MAX_EXPECTED_SIGNERS_V2 = 10_000;
@@ -32,6 +37,10 @@ export interface VerifySignatureOrderV2Options extends VerifyOptionsV2 {
   allowEmbeddedSigners?: boolean;
   /** TSA public-key sets trusted by the caller, indexed by signer fingerprint. */
   trustedTsaSigners?: readonly ExpectedSignerV2[];
+  /** Additional caller-required signer identities; these cannot relax issuer policy. */
+  requiredSigners?: readonly MajikKeyFingerprint[];
+  /** Additional minimum of distinct verified signers. */
+  quorum?: EnvelopeQuorumV2;
 }
 
 /**
@@ -41,6 +50,8 @@ export interface VerifySignatureOrderV2Options extends VerifyOptionsV2 {
 export interface SignatureOrderResultV2 extends SignatureOrderResult {
   /** Policy, revision-chain, and optional seal integrity all passed. */
   integrityValid: boolean;
+  /** Committed and caller-supplied required signer/quorum outcomes. */
+  policyEvaluation: PolicyEvaluationV2;
   /** The supplied latest file bytes match and verify against the latest revision. */
   fileContentValid: boolean;
   /** Trust source used to verify the latest revision signature. */
@@ -280,6 +291,8 @@ export async function verifySignatureOrderV2(
     envelope.signatures.map((signature) => [signature.signerId, signature]),
   );
   const invalidEnvelopeSigners: string[] = [];
+  const verifiedEnvelopeSignerIds: string[] = [];
+  const trustedEnvelopeSignerIds: string[] = [];
   for (const signature of envelope.signatures) {
     const trustedSigner =
       expectedById.get(signature.signerId) ??
@@ -311,11 +324,23 @@ export async function verifySignatureOrderV2(
             trustedSigner ?? embeddedSigner(signature),
             verifyOptions,
           );
+    if (verification.valid) {
+      verifiedEnvelopeSignerIds.push(signature.signerId);
+      if (trustedSigner) trustedEnvelopeSignerIds.push(signature.signerId);
+    }
     if (!verification.valid || requiresCallerTrust) {
       invalidEnvelopeSigners.push(signature.signerId);
     }
   }
   const envelopeSignaturesValid = invalidEnvelopeSigners.length === 0;
+  const policyEvaluation = envelope.evaluatePolicyRequirements(
+    verifiedEnvelopeSignerIds,
+    trustedEnvelopeSignerIds,
+    {
+      ...(options.requiredSigners !== undefined ? { requiredSigners: options.requiredSigners } : {}),
+      ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+    },
+  );
 
   let fileContentValid = true;
   let latestKeySource: "caller" | "embedded" = "embedded";
@@ -508,6 +533,7 @@ export async function verifySignatureOrderV2(
     orderRespected &&
     strictSatisfied &&
     integrityValid &&
+    policyEvaluation.satisfied &&
     envelopeSignaturesValid &&
     fileContentValid;
 
@@ -530,6 +556,8 @@ export async function verifySignatureOrderV2(
       versionChainIntegrity.reason ??
       sealIntegrity.reason ??
       "V2 envelope integrity verification failed";
+  } else if (!policyEvaluation.satisfied) {
+    reason = policyEvaluation.reason ?? "V2 signer/quorum requirements were not met";
   } else if (!envelopeSignaturesValid) {
     reason = `Invalid envelope signature commitment(s): ${invalidEnvelopeSigners.join(", ")}`;
   } else if (!fileContentValid) {
@@ -552,6 +580,7 @@ export async function verifySignatureOrderV2(
     softTieWarnings,
     signers,
     integrityValid,
+    policyEvaluation,
     fileContentValid,
     latestKeySource,
     envelopeSignaturesValid,

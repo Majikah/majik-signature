@@ -7,6 +7,9 @@
 - Report V2 file verification's `cryptographicallyValid` and `trusted` outcomes separately, with per-signature trust metadata and an opt-in `requireTrustedSigners` requirement that overrides embedded-key fallback.
 - Add repeatable CLI `--trusted-signer` public-key-only descriptor inputs and `--require-trusted`; retain the existing Majik Key `--key` input and default embedded-key compatibility behavior.
 - Preserve V1/V2 wire payloads, historical signature records, and legacy hash-seal interpretation; this work does not introduce a new seal or alter existing signature bytes.
+- Add trust-aware policy evaluation across file, detached, batch/MJKSMAP, SignRoom session, signing-order, and archive-assisted revision verification; report issuer policy integrity, requirement satisfaction, and caller-trusted requirement satisfaction separately.
+- Add envelope policy schema v2 with issuer-authenticated required signer fingerprints and distinct-signer quorum; use a separate v2 policy-hash domain while retaining schema-v0/v1 policy hashes and historical signature payloads unchanged.
+- Add additive runtime `requiredSigners` and `quorum` verification constraints and repeatable CLI `--required-signer` / `--quorum` options for V2 policy creation and verification; document trusted-key requirements and policy evaluation semantics.
 
 - Upgrade `@majikah/majik-key` to `^1.6.0` and register Ed448, ECDSA P-256/P-384/P-521, secp256k1, Brainpool P-256/P-384/P-512, and RSA-2048/3072/4096 signature handlers.
 - Add raw-byte `MajikSignature.signBytes()`, `verifyBytes()`, and `publicKeyFromMajikKey()` APIs for dependent standards packages; keep X.509 and PAdES workflows out of this package.

@@ -70,6 +70,41 @@ describe("V2 detached batch compatibility", () => {
     });
   });
 
+  it("applies issuer-committed required-signer and quorum rules to MJKSMAP verification", async () => {
+    const file = new Blob(["batch policy quorum"], { type: "text/plain" });
+    const allowedSigners = [
+      MajikSignature.expectedSignerFromKey(key),
+      MajikSignature.expectedSignerFromKey(secondKey),
+    ];
+    const signed = await MajikSignature.signBatchDetached(
+      [{ path: "policy/required.txt", blob: file }],
+      key,
+      {
+        policy: {
+          signers: { mode: "allowlist", allowedSigners },
+          algorithms: { mode: "issuer" },
+          requiredSigners: [secondKey.fingerprint],
+          quorum: { minimumSigners: 2 },
+        },
+      },
+    );
+    if (signed.mode !== "map") throw new Error("Expected MJKSMAP mode");
+
+    const verification = await MajikSignature.verifyFilesFromMjksMap(
+      signed.map,
+      [{ path: "policy/required.txt", blob: file }],
+      { expectedSigners: allowedSigners, allowEmbeddedSigners: false },
+    );
+
+    expect(verification[0]?.status).toBe("invalid");
+    expect(verification[0]?.verification?.cryptographicallyValid).toBe(true);
+    expect(verification[0]?.verification?.policyIntegrity.valid).toBe(true);
+    expect(verification[0]?.verification?.policyEvaluation.satisfied).toBe(false);
+    expect(verification[0]?.verification?.policyEvaluation.missingRequiredSigners)
+      .toEqual([secondKey.fingerprint]);
+    expect(verification[0]?.verification?.policyEvaluation.quorumSatisfied).toBe(false);
+  });
+
   it("keeps buffered and streaming ODT batch hashes compatible with raw-byte detached signing", async () => {
     const mimeType = "application/vnd.oasis.opendocument.text";
     const odtBytes = zipSync(

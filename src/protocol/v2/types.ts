@@ -30,14 +30,27 @@ export type EnvelopeAlgorithmRuleV2 =
  * this policy schema independently from the enclosing signature protocol.
  */
 export interface EnvelopePolicyV2 {
-  version: 1;
+  /** Version 1 retains the original policy commitment; version 2 adds signer requirements. */
+  version: 1 | 2;
   issuerSignerId: MajikKeyFingerprint;
   signers: EnvelopeSignerRuleV2;
   algorithms: EnvelopeAlgorithmRuleV2;
+  /** Required signer fingerprints; v2 requires these to be bound by a signer allowlist. */
+  requiredSigners?: readonly MajikKeyFingerprint[];
+  /** Minimum number of distinct signers whose records must verify. */
+  quorum?: EnvelopeQuorumV2;
+}
+
+/** Minimum distinct verified signers required by an envelope policy. */
+export interface EnvelopeQuorumV2 {
+  minimumSigners: number;
 }
 
 /** Policy settings supplied by the issuer before the first signature. */
-export type EnvelopePolicyOptionsV2 = Pick<EnvelopePolicyV2, "signers" | "algorithms">;
+export type EnvelopePolicyOptionsV2 = Pick<EnvelopePolicyV2, "signers" | "algorithms"> & {
+  requiredSigners?: readonly MajikKeyFingerprint[];
+  quorum?: EnvelopeQuorumV2;
+};
 
 /** Read-only compatibility representation for V2 envelopes with legacy allowlists. */
 export interface LegacyEnvelopePolicyV2 {
@@ -57,6 +70,34 @@ export interface PolicyIntegrityV2 {
   issuerSignerId?: MajikKeyFingerprint;
   issuerAlgorithms?: readonly KeyId[];
   reason?: string;
+}
+
+/** Result of applying committed and caller-supplied signer/quorum requirements. */
+export interface PolicyEvaluationV2 {
+  /** Required signer and minimum-count conditions are met by verified signatures. */
+  satisfied: boolean;
+  /** The same conditions are met using independently caller-trusted signer keys. */
+  trustedSatisfied: boolean;
+  requiredSigners: readonly MajikKeyFingerprint[];
+  missingRequiredSigners: readonly MajikKeyFingerprint[];
+  missingTrustedRequiredSigners: readonly MajikKeyFingerprint[];
+  minimumSigners?: number;
+  verifiedSignerCount: number;
+  trustedSignerCount: number;
+  quorumSatisfied: boolean;
+  trustedQuorumSatisfied: boolean;
+  reason?: string;
+  trustedReason?: string;
+}
+
+/** Presence-only policy requirement snapshot; this is not a verification result. */
+export interface PolicyRequirementsInfoV2 {
+  requiredSigners: readonly MajikKeyFingerprint[];
+  quorum: EnvelopeQuorumV2 | null;
+  presentRequiredSigners: readonly MajikKeyFingerprint[];
+  missingRequiredSigners: readonly MajikKeyFingerprint[];
+  observedSignerCount: number;
+  quorumCurrentlyMet: boolean;
 }
 
 /** Public key material associated with one registered signature algorithm. */
@@ -110,6 +151,10 @@ export interface SessionFileVerifyOptionsV2 {
   trustedTsaPublicKeys?: ExpectedSignerV2;
   requireTSA?: boolean;
   requireTrustedTSA?: boolean;
+  /** Additional caller-required signer identities; these cannot relax issuer policy. */
+  requiredSigners?: readonly MajikKeyFingerprint[];
+  /** Additional caller-required minimum of distinct valid signers. */
+  quorum?: EnvelopeQuorumV2;
 }
 
 /** TSA result associated with a v2 SignRoom participant. */
@@ -127,6 +172,7 @@ export interface SessionFileVerificationResultV2 {
   results: VerificationResultV2[];
   tsaResults: SessionFileTsaVerificationResultV2[];
   policyIntegrity: PolicyIntegrityV2;
+  policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: { valid: boolean; reason?: string };
   reason?: string;
@@ -309,6 +355,7 @@ export interface EnvelopeInfoV2 {
   allowlist: ExpectedSignerV2[] | null;
   signatureCount: number;
   policyIntegrity: PolicyIntegrityV2;
+  policyRequirements: PolicyRequirementsInfoV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: { valid: boolean; reason?: string };
 }
@@ -325,6 +372,7 @@ export interface FileChainVerificationV2 {
   history: RevisionCommitmentResultV2[];
   chainValid: boolean;
   policyIntegrity: PolicyIntegrityV2;
+  policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
   sealIntegrity: { valid: boolean; reason?: string };
 }

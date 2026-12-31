@@ -56,6 +56,61 @@ describe("MajikSignature v2 file workflows", () => {
     expect(verified.versionChainIntegrity.valid).toBe(true);
   });
 
+  it("enforces issuer-committed required signers and quorum separately from cryptographic validity", async () => {
+    const content = new Blob(["required signer and quorum verification"], { type: "text/plain" });
+    const allowedSigners = [expectedSigner(), expectedSigner(secondKey)];
+    const signedByIssuer = await MajikSignature.signFile(content, key, {
+      policy: {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: { mode: "issuer" },
+        requiredSigners: [key.fingerprint, secondKey.fingerprint],
+        quorum: { minimumSigners: 2 },
+      },
+      contentType: "text/plain",
+    });
+
+    expect(signedByIssuer.envelope.policy?.version).toBe(2);
+    const partial = await MajikSignature.verifyFile(signedByIssuer.blob, {
+      expectedSigners: allowedSigners,
+    });
+    expect(partial.cryptographicallyValid).toBe(true);
+    expect(partial.valid).toBe(false);
+    expect(partial.policyIntegrity.valid).toBe(true);
+    expect(partial.policyEvaluation.satisfied).toBe(false);
+    expect(partial.policyEvaluation.missingRequiredSigners).toEqual([secondKey.fingerprint]);
+    expect(partial.policyEvaluation.quorumSatisfied).toBe(false);
+
+    const completed = await MajikSignature.signFile(signedByIssuer.blob, secondKey, {
+      contentType: "text/plain",
+    });
+    const trusted = await MajikSignature.verifyFile(completed.blob, {
+      expectedSigners: allowedSigners,
+      allowEmbeddedSigners: false,
+    });
+    expect(trusted.valid).toBe(true);
+    expect(trusted.cryptographicallyValid).toBe(true);
+    expect(trusted.trusted).toBe(true);
+    expect(trusted.policyEvaluation.satisfied).toBe(true);
+    expect(trusted.policyEvaluation.trustedSatisfied).toBe(true);
+    expect(trusted.policyEvaluation.verifiedSignerCount).toBe(2);
+    expect(trusted.policyEvaluation.trustedSignerCount).toBe(2);
+
+    const embeddedOnly = await MajikSignature.verifyFile(completed.blob);
+    expect(embeddedOnly.cryptographicallyValid).toBe(true);
+    expect(embeddedOnly.valid).toBe(true);
+    expect(embeddedOnly.policyEvaluation.satisfied).toBe(true);
+    expect(embeddedOnly.policyEvaluation.trustedSatisfied).toBe(false);
+
+    const stricterCallerQuorum = await MajikSignature.verifyFile(completed.blob, {
+      expectedSigners: allowedSigners,
+      quorum: { minimumSigners: 3 },
+    });
+    expect(stricterCallerQuorum.cryptographicallyValid).toBe(true);
+    expect(stricterCallerQuorum.valid).toBe(false);
+    expect(stricterCallerQuorum.policyEvaluation.satisfied).toBe(false);
+    expect(stricterCallerQuorum.policyEvaluation.reason).toMatch(/quorum/i);
+  });
+
   it("supports multiple signers with different algorithms under an explicit open algorithm rule", async () => {
     const content = new Blob(
       ["Majik Signature v2 multi-signer revision workflow"],

@@ -74,6 +74,32 @@ as untrusted until the issuer's signature and the relevant signer keys have
 been verified. An open policy intentionally permits a broader set of signers
 or algorithms and must not be mistaken for an access-control boundary.
 
+Policy schema v1 preserves the original signer-admission and algorithm-rule
+commitment. Policy schema v2 adds issuer-committed `requiredSigners` and/or a
+minimum `quorum`; the policy-v2 hash uses a separate domain from the v1 hash.
+A required identity must also be present in the policy signer allowlist so its
+fingerprint is bound to its public keys. A quorum-only policy may use an open
+signer rule. Existing schema-v0/v1 policies and historical signature records
+remain readable and retain their original signed-payload interpretation.
+
+The SDK reports `policyIntegrity` separately from `policyEvaluation`.
+Integrity confirms that the issuer policy commitment matches the policy data;
+evaluation determines whether the verified signer identities meet the
+required set and distinct-signer threshold. Runtime `requiredSigners` and
+`quorum` constraints are additive: identities are unioned and the greater
+quorum applies, so a verifier cannot relax issuer requirements. `satisfied`
+uses cryptographically verified identities, while `trustedSatisfied` uses
+only identities matched to caller-supplied trusted public keys. These values
+must not be interpreted as a trust certificate for the issuer; applications
+must independently authenticate the issuer and every signer whose identity
+matters.
+
+A missing required signer or quorum makes the overall verification `valid`
+result false without turning an otherwise valid signature proof into a
+cryptographic failure. Consequently `cryptographicallyValid` may be true
+while the participant policy is incomplete. `getEnvelopeInfo().policyRequirements`
+is descriptive metadata only and must never be used in place of verification.
+
 ### Timestamps and external attestations
 
 A timestamp written by a signer is a signed claim, not proof of trusted wall
