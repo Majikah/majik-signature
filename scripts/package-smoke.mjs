@@ -30,10 +30,14 @@ import * as Stamp from "@majikah/majik-signature/experimental/stamp";
 import * as ProtocolHandler from "@majikah/majik-signature/protocol-handler";
 import * as EnvelopeHandler from "@majikah/majik-signature/envelope-handler";
 import * as Utils from "@majikah/majik-signature/utils";
+import * as Implementations from "@majikah/majik-signature/implementations";
+import type { MajikSignatureRecordContract } from "@majikah/majik-signature/implementations/contracts";
 const value: SignatureInput | undefined = undefined;
+type Contract = MajikSignatureRecordContract<3, string, unknown, unknown>;
+const contractValue: Contract | undefined = undefined;
 const explicitV3 = new V3.MajikSignatureV3();
 const deterministicEncoder = V3.encodeDeterministicCBOR;
-void [MajikSignature, MajikSignature.v3, explicitV3, deterministicEncoder, V1, V2, V3, Profiles, Experimental, Cbor, Stamp, ProtocolHandler, EnvelopeHandler, Utils, value];
+void [MajikSignature, MajikSignature.v3, explicitV3, deterministicEncoder, V1, V2, V3, Profiles, Experimental, Cbor, Stamp, ProtocolHandler, EnvelopeHandler, Utils, Implementations, value, contractValue];
 `);
   run(process.execPath, [
     resolve(root, "node_modules/typescript/bin/tsc"),
