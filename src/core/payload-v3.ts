@@ -288,11 +288,11 @@ export function buildSignRoomContextPayloadV3(input: {
   challengeId: string;
   policyHash: MajikHashJSON;
 }): Uint8Array {
-  const validateIdentifier = (value: unknown, field: string): asserts value is string => {
+  function validateIdentifier(value: unknown, field: string): asserts value is string {
     if (typeof value !== "string" || value.length === 0 || value.length > 256 || value.trim() !== value) {
       throw new TypeError(field + " must be a non-empty identifier of at most 256 characters without surrounding whitespace");
     }
-  };
+  }
   if (!input || input.version !== 3) throw new TypeError("V3 SignRoom context version is invalid");
   validateIdentifier(input.sessionId, "sessionId");
   validateIdentifier(input.challengeId, "challengeId");
