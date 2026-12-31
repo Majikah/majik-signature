@@ -82,6 +82,41 @@ describe("Majik Signature V3 batch", () => {
     expect(result.files[1]?.status).toBe("not_found");
   });
 
+  it("reports a changed file as tampered without also calling its manifest path missing", async () => {
+    const original = new Blob(["original content"], { type: "text/plain" });
+    const signed = await MajikSignature.signBatchDetached([
+      { path: "tamper/original.txt", file: original },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    });
+    const changed = new Blob(["modified content"], { type: "text/plain" });
+
+    const buffered = await MajikSignature.verifyFilesFromMjksMap(
+      signed.manifest,
+      [{ path: "tamper/original.txt", file: changed }],
+      { expectedSigners: [expected], now: new Date(STAMP) },
+    );
+    expect(buffered.valid).toBe(false);
+    expect(buffered.failedCount).toBe(1);
+    expect(buffered.missing).toEqual([]);
+    expect(buffered.files[0]?.status).toBe("path_tampered");
+
+    const changedBytes = new TextEncoder().encode("modified content");
+    const stream = async function* () {
+      yield changedBytes;
+    };
+    const streamed = await MajikSignature.verifyFilesFromMjksMapStream(
+      signed.manifest,
+      [{ path: "tamper/original.txt", source: stream(), totalBytes: changedBytes.byteLength }],
+      { expectedSigners: [expected], now: new Date(STAMP) },
+    );
+    expect(streamed.valid).toBe(false);
+    expect(streamed.failedCount).toBe(1);
+    expect(streamed.missing).toEqual([]);
+    expect(streamed.files[0]?.status).toBe("path_tampered");
+  });
+
   it("routes root buffered and streaming batch methods through V3", async () => {
     const first = new Blob(["root facade buffered one"], { type: "text/plain" });
     const second = new Blob(["root facade buffered two"], { type: "text/plain" });
