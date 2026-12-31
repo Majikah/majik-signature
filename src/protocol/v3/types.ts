@@ -248,6 +248,7 @@ export interface VerifyEnvelopeOptionsV3 {
   content?: Uint8Array | string;
   expectedSigners?: readonly ExpectedSignerV3[];
   expectedSealer?: ExpectedSignerV3;
+  expectedTsa?: ExpectedSignerV3;
   /** Explicit caller-owned resolver used when a direct expected signer is not supplied. */
   trustProvider?: TrustProvider;
   /** Require attached V3 timestamp tokens to be trusted by the caller's timestamp-authority source. */
@@ -266,6 +267,10 @@ export interface VerifyEnvelopeOptionsV3 {
 export interface EnvelopeVerificationV3 {
   valid: boolean;
   cryptographicallyValid: boolean;
+  /** Whether all present V3 timestamp tokens are trusted; false when no token is attached. */
+  timestampTrustSatisfied: boolean;
+  timestampCount: number;
+  trustedTimestampCount: number;
   /** Whether original content bytes were supplied and checked against every signed digest. */
   contentVerified: boolean;
   /** Commitment-only verification checks signatures over the signed digests but not original bytes. */
