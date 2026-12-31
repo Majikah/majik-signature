@@ -1,15 +1,20 @@
 import { isDenseDataArray, isPlainDataRecord } from "../security/untrusted-input.js";
 import type {
   TrustEvaluation,
+  TrustEvaluationContext,
   TrustPurpose,
   TrustReasonCode,
   TrustSubject,
+  TrustedKeyResolution,
   TrustedKeyStatus,
   TrustedSignerResolution,
 } from "./types.js";
 
 const MAX_TRUST_KEYS = 32;
 const MAX_SOURCE_ID_CHARS = 128;
+const MAX_TIMESTAMP_CHARS = 64;
+
+type TimeDecision = "valid" | "invalid" | "unknown";
 
 function isIdentityTrustStatus(value: unknown): value is "trusted" | "untrusted" | "unknown" {
   return value === "trusted" || value === "untrusted" || value === "unknown";
@@ -19,6 +24,26 @@ function isKeyStatus(value: unknown): value is TrustedKeyStatus {
   return value === "active" || value === "retired" || value === "revoked" || value === "unknown";
 }
 
+function isCanonicalTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_TIMESTAMP_CHARS) {
+    return false;
+  }
+  const milliseconds = Date.parse(value);
+  return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString() === value;
+}
+
+function validOptionalTimestamp(value: unknown): boolean {
+  return value === undefined || isCanonicalTimestamp(value);
+}
+
+function validateTimeRange(start: unknown, end: unknown): boolean {
+  if (!validOptionalTimestamp(start) || !validOptionalTimestamp(end)) return false;
+  if (typeof start === "string" && typeof end === "string") {
+    return Date.parse(start) <= Date.parse(end);
+  }
+  return true;
+}
+
 function result(
   status: TrustEvaluation["status"],
   identityTrusted: boolean,
@@ -26,6 +51,7 @@ function result(
   keySetMatched: boolean,
   keyStatuses: TrustEvaluation["keyStatuses"],
   reasonCodes: readonly TrustReasonCode[],
+  context: TrustEvaluationContext,
   sourceId?: string,
 ): TrustEvaluation {
   return Object.freeze({
@@ -35,26 +61,103 @@ function result(
     keySetMatched,
     keyStatuses: Object.freeze(keyStatuses.map((entry) => Object.freeze({ ...entry }))),
     reasonCodes: Object.freeze([...new Set(reasonCodes)]),
+    ...(context.signedAt !== undefined ? { signedAt: context.signedAt } : {}),
+    ...(context.verificationTime !== undefined ? { evaluatedAt: context.verificationTime } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),
   });
 }
 
+function evaluateAuthorizationTime(
+  resolution: TrustedSignerResolution,
+  signedAt: string | undefined,
+): { decision: TimeDecision; reason?: TrustReasonCode } {
+  const { authorizationValidFrom: validFrom, authorizationValidUntil: validUntil } = resolution;
+  if (validFrom === undefined && validUntil === undefined) return { decision: "valid" };
+  if (signedAt === undefined) return { decision: "unknown", reason: "authorization-time-unknown" };
+  const signedAtMs = Date.parse(signedAt);
+  if (validFrom !== undefined && signedAtMs < Date.parse(validFrom)) {
+    return { decision: "invalid", reason: "authorization-not-yet-valid" };
+  }
+  if (validUntil !== undefined && signedAtMs > Date.parse(validUntil)) {
+    return { decision: "invalid", reason: "authorization-expired" };
+  }
+  return { decision: "valid" };
+}
+
+function evaluateKeyAtSigningTime(
+  key: TrustedKeyResolution,
+  signedAt: string | undefined,
+): { validAtSigning: TimeDecision; reason?: TrustReasonCode } {
+  if (key.status === "unknown") {
+    return { validAtSigning: "unknown", reason: "key-status-unknown" };
+  }
+  if (signedAt === undefined && (
+    key.validFrom !== undefined ||
+    key.validUntil !== undefined ||
+    key.retiredAt !== undefined ||
+    key.revokedAt !== undefined
+  )) {
+    return { validAtSigning: "unknown", reason: "key-lifecycle-time-unknown" };
+  }
+
+  if (signedAt !== undefined) {
+    const signedAtMs = Date.parse(signedAt);
+    if (key.validFrom !== undefined && signedAtMs < Date.parse(key.validFrom)) {
+      return { validAtSigning: "invalid", reason: "key-not-yet-valid" };
+    }
+    if (key.validUntil !== undefined && signedAtMs > Date.parse(key.validUntil)) {
+      return { validAtSigning: "invalid", reason: "key-expired" };
+    }
+    if (key.revokedAt !== undefined && signedAtMs >= Date.parse(key.revokedAt)) {
+      return { validAtSigning: "invalid", reason: "key-revoked" };
+    }
+    if (key.retiredAt !== undefined && signedAtMs >= Date.parse(key.retiredAt)) {
+      return { validAtSigning: "invalid", reason: "key-retired" };
+    }
+    // A currently retired or revoked key is still historically acceptable
+    // only when its explicit effective date proves the signature predates it.
+    if (key.status === "revoked" && key.revokedAt === undefined) {
+      return { validAtSigning: "invalid", reason: "key-revoked" };
+    }
+    if (key.status === "retired" && key.retiredAt === undefined) {
+      return { validAtSigning: "invalid", reason: "key-retired" };
+    }
+    return { validAtSigning: "valid" };
+  }
+
+  if (key.status === "revoked") {
+    return { validAtSigning: "invalid", reason: "key-revoked" };
+  }
+  if (key.status === "retired") {
+    return { validAtSigning: "invalid", reason: "key-retired" };
+  }
+  return { validAtSigning: "valid" };
+}
+
 /**
- * Evaluate a record's identity, authorization purpose, and exact public-key
+ * Evaluate a record's identity, purpose authorization, and exact public-key
  * set against one caller-supplied trust resolution.
  *
- * Active keys may be trusted for the requested purpose. Retired and unknown
- * key states remain indeterminate until a separately verified historical-time
- * policy is available. Revoked keys are untrusted. This function never treats
- * an embedded key or a signed timestamp string as an external trust source.
+ * Lifecycle windows are evaluated against the record's asserted signing time.
+ * Historical acceptance of a retired/revoked key requires an explicit
+ * retiredAt/revokedAt effective time. This does not prove that signedAt is
+ * trustworthy: trusted-time evidence is a separate protocol result.
  */
 export function evaluateSignerTrust(
   subject: TrustSubject,
   resolution: TrustedSignerResolution | null | undefined,
   purpose: TrustPurpose,
+  context: TrustEvaluationContext = {},
 ): TrustEvaluation {
+  if (
+    (context.signedAt !== undefined && !isCanonicalTimestamp(context.signedAt)) ||
+    (context.verificationTime !== undefined && !isCanonicalTimestamp(context.verificationTime))
+  ) {
+    throw new TypeError("Trust evaluation times must be canonical ISO 8601 UTC timestamps");
+  }
+
   if (resolution === null || resolution === undefined) {
-    return result("unknown", false, false, false, [], ["provider-not-found"]);
+    return result("unknown", false, false, false, [], ["provider-not-found"], context);
   }
 
   if (
@@ -64,11 +167,12 @@ export function evaluateSignerTrust(
     !Array.isArray(resolution.authorizedPurposes) ||
     !isDenseDataArray(resolution.authorizedPurposes, 8) ||
     !isDenseDataArray(resolution.keys, MAX_TRUST_KEYS) ||
+    !validateTimeRange(resolution.authorizationValidFrom, resolution.authorizationValidUntil) ||
     (resolution.sourceId !== undefined &&
       (typeof resolution.sourceId !== "string" || resolution.sourceId.length === 0 ||
         resolution.sourceId.length > MAX_SOURCE_ID_CHARS))
   ) {
-    return result("unknown", false, false, false, [], ["provider-response-invalid"]);
+    return result("unknown", false, false, false, [], ["provider-response-invalid"], context);
   }
 
   const sourceId = resolution.sourceId;
@@ -78,14 +182,19 @@ export function evaluateSignerTrust(
     reasons.push(resolution.identityStatus === "untrusted" ? "identity-untrusted" : "identity-unknown");
   }
 
-  const authorized = resolution.authorizedPurposes.includes(purpose);
-  if (!authorized) reasons.push("purpose-not-authorized");
+  const purposeAuthorized = resolution.authorizedPurposes.includes(purpose);
+  const authorizationTime = purposeAuthorized
+    ? evaluateAuthorizationTime(resolution, context.signedAt)
+    : { decision: "invalid" as const, reason: "purpose-not-authorized" as const };
+  const authorized = purposeAuthorized && authorizationTime.decision === "valid";
+  if (!purposeAuthorized) reasons.push("purpose-not-authorized");
+  else if (authorizationTime.reason) reasons.push(authorizationTime.reason);
 
   if (resolution.signerId !== subject.signerId) {
     reasons.push("key-set-mismatch");
   }
 
-  const resolvedKeys = new Map<string, { publicKey: string; status: TrustedKeyStatus }>();
+  const resolvedKeys = new Map<string, TrustedKeyResolution>();
   let malformedKeys = false;
   for (const entry of resolution.keys) {
     if (
@@ -93,19 +202,22 @@ export function evaluateSignerTrust(
       typeof entry.id !== "string" ||
       typeof entry.publicKey !== "string" ||
       !isKeyStatus(entry.status) ||
-      resolvedKeys.has(entry.id)
+      resolvedKeys.has(entry.id) ||
+      !validateTimeRange(entry.validFrom, entry.validUntil) ||
+      !validOptionalTimestamp(entry.retiredAt) ||
+      !validOptionalTimestamp(entry.revokedAt)
     ) {
       malformedKeys = true;
       break;
     }
-    resolvedKeys.set(entry.id, { publicKey: entry.publicKey, status: entry.status });
+    resolvedKeys.set(entry.id, entry);
   }
 
   if (malformedKeys) {
     return result("unknown", identityTrusted, authorized, false, [], [
       ...reasons,
       "provider-response-invalid",
-    ], sourceId);
+    ], context, sourceId);
   }
 
   const keyStatuses: Array<TrustEvaluation["keyStatuses"][number]> = [];
@@ -116,13 +228,16 @@ export function evaluateSignerTrust(
     const resolved = resolvedKeys.get(key.id);
     if (!resolved || resolved.publicKey !== key.publicKey) {
       keySetMatched = false;
-      keyStatuses.push({ id: key.id, status: "unknown" });
+      keyStatuses.push({ id: key.id, status: "unknown", validAtSigning: "unknown" });
       continue;
     }
-    keyStatuses.push({ id: key.id, status: resolved.status });
-    if (resolved.status === "revoked") reasons.push("key-revoked");
-    else if (resolved.status === "retired") reasons.push("key-retired");
-    else if (resolved.status === "unknown") reasons.push("key-status-unknown");
+    const temporal = evaluateKeyAtSigningTime(resolved, context.signedAt);
+    keyStatuses.push({
+      id: key.id,
+      status: resolved.status,
+      validAtSigning: temporal.validAtSigning,
+    });
+    if (temporal.reason) reasons.push(temporal.reason);
   }
 
   if (!keySetMatched && !reasons.includes("key-set-mismatch")) {
@@ -132,8 +247,13 @@ export function evaluateSignerTrust(
   const explicitlyUntrusted = reasons.some((code) =>
     code === "identity-untrusted" ||
     code === "purpose-not-authorized" ||
+    code === "authorization-not-yet-valid" ||
+    code === "authorization-expired" ||
     code === "key-set-mismatch" ||
-    code === "key-revoked",
+    code === "key-not-yet-valid" ||
+    code === "key-expired" ||
+    code === "key-revoked" ||
+    code === "key-retired",
   );
   const indeterminate = reasons.length > 0;
   const status = explicitlyUntrusted ? "untrusted" : indeterminate ? "unknown" : "trusted";
@@ -145,6 +265,7 @@ export function evaluateSignerTrust(
     keySetMatched,
     keyStatuses,
     reasons,
+    context,
     sourceId,
   );
 }
