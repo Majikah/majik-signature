@@ -475,6 +475,11 @@ export class MajikSignatureBatchV3 {
       });
       const bytes = prepared.content;
       const resolved = await manifest.resolveEntry(path, bytes);
+      // A supplied file at a committed path counts as present even when its
+      // content is tampered. Do not also classify that entry as missing.
+      if (resolved.entry && resolved.status === "path_tampered") {
+        usedEntries.add(resolved.entry.path);
+      }
       if (!resolved.entry || (resolved.status !== "path_match" && resolved.status !== "relocated")) {
         results.push({
           path,
@@ -599,6 +604,11 @@ export class MajikSignatureBatchV3 {
         }),
       });
       const resolved = resolveFromHashes(manifest, path, hashed.hashes);
+      // A supplied file at a committed path counts as present even when its
+      // digest is tampered. Do not report the same entry as both tampered and missing.
+      if (resolved.entry && resolved.status === "path_tampered") {
+        usedEntries.add(resolved.entry.path);
+      }
       if (!resolved.entry || (resolved.status !== "path_match" && resolved.status !== "relocated")) {
         results.push({
           path,
