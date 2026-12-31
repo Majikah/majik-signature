@@ -177,6 +177,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
         ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     } else {
@@ -191,6 +192,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
         ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     }
@@ -234,6 +236,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
         ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     } else {
@@ -250,6 +253,7 @@ export class MajikSignatureEmbedV3 {
         ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
         contentType: options.contentType ?? prepared.mimeType,
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
         ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
     }
