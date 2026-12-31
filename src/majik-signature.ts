@@ -386,6 +386,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     now?: Date,
   ): RevisionCommitmentResult;
+  /** Dispatches commitment-only verification to the handler matching the record's declared protocol version. */
   static verifyCommitment(
     signature: SignatureInput,
     signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
@@ -446,6 +447,7 @@ export class MajikSignature {
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
+  /** Dispatches digest-based verification to the handler matching the record's declared protocol version. */
   static verifyDigest(
     expectedContentHash:
       | string
@@ -521,6 +523,7 @@ export class MajikSignature {
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     key: MajikKey,
   ): VerificationResult;
+  /** Dispatches verification using a Majik Key's public keys to the handler matching the record's declared protocol version. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: SignatureInput,
@@ -832,6 +835,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     now?: Date,
   ): VerificationResult;
+  /** Dispatches content verification to the handler matching the record's declared protocol version; it never retries under another version. */
   static verify(
     content: Uint8Array | string,
     signature: SignatureInput,
@@ -895,6 +899,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     options?: { now?: Date; streaming?: StreamingHashOptions },
   ): Promise<VerificationResult>;
+  /** Dispatches streaming verification to the handler matching the record's declared protocol version. */
   static verifyStream(
     source: StreamingByteSource,
     signature: SignatureInput,
@@ -1056,6 +1061,7 @@ export class MajikSignature {
     compact: MajikSignatureCompactJSON,
     publicKeys: Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
   ): MajikSignatureRecordV1;
+  /** Dispatches compact-record rehydration to the explicitly declared legacy protocol version. */
   static fromCompact(
     compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
     trustedKeys:
@@ -1095,6 +1101,7 @@ export class MajikSignature {
     compact: MajikSignatureCompactJSON,
     publicKeys: MajikSignerPublicKeys,
   ): VerificationResult;
+  /** Dispatches compact-record verification to the matching legacy protocol handler. */
   static verifyCompact(
     content: Uint8Array | string,
     compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
