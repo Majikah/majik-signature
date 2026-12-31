@@ -1,25 +1,41 @@
-# MajikTimestamp RFC Authoring Workspace
+# Standards and RFC Workspace
 
-This directory contains preparation materials for a possible RFC Editor Independent Submission.
+This directory holds the repository's standards-facing implementation notes and preparation material for possible IETF/RFC publication. It is a documentation workspace, not a standards claim.
 
-**Status: Not submitted.** The XML source is a working scaffold. It is not ready for the IETF Datatracker and must not be described as an IETF-endorsed document, Internet Standard, or approved RFC.
+**Preparation only — not submitted.**
 
-## Files
+No Internet-Draft has been submitted, the IETF has not adopted this work, and no RFC has been published. The XML file is an authoring scaffold and is not submission-ready. Do not describe MajikTimestamp as an IETF-endorsed protocol or RFC 3161-conformant format.
 
-- [draft-fabian-majiktimestamp-00.xml](draft-fabian-majiktimestamp-00.xml) — RFCXML Version 3 authoring scaffold.
-- [ISE-SUBMISSION-COVER-LETTER.md](ISE-SUBMISSION-COVER-LETTER.md) — cover-letter template for the Independent Submissions Editor.
+## Documents
+
+| File | Purpose |
+| --- | --- |
+| [TSA_IETF_SUBMISSION.md](TSA_IETF_SUBMISSION.md) | Preparation checklist for a possible RFC Editor Independent Submission, including editorial, security, IPR, and IANA gates. |
+| [TSA_INTEROPERABILITY.md](TSA_INTEROPERABILITY.md) | Standards boundary between MajikTimestamp and RFC 3161 / RFC 5035 / RFC 5816. |
+| [composite-ml-dsa-65-ed25519.md](composite-ml-dsa-65-ed25519.md) | RFC 10073 composite signature profile, application contexts, encoding details, and independent reference vectors. |
+| [draft-fabian-majiktimestamp-00.xml](draft-fabian-majiktimestamp-00.xml) | RFCXML Version 3 authoring scaffold; not submission-ready. |
+| [ISE-SUBMISSION-COVER-LETTER.md](ISE-SUBMISSION-COVER-LETTER.md) | Cover-letter template for the Independent Submissions Editor; do not send before a real draft is posted. |
+
+## Related native protocol documents
+
+The normative implementation-specific MajikTimestamp references remain outside this workspace:
+
+- [TSA_SPEC.md](../TSA_SPEC.md) — native MajikTimestamp data model, canonicalization, and verification.
+- [TSA_POLICY.md](../TSA_POLICY.md) — public operational trust-policy baseline and assurance boundaries.
+- [TSA_TEST_VECTORS.md](../TSA_TEST_VECTORS.md) — deterministic test-vector inventory and gaps.
+- [schemas/](../schemas/) — JSON structural schemas for the timestamp payloads.
 
 ## Authoring workflow
 
-1. Stabilize [TSA_SPEC.md](../TSA_SPEC.md) and complete the outstanding protocol work.
+1. Stabilize the native specification and complete the outstanding protocol work.
 2. Complete canonicalization, verification, negative, and cross-implementation test vectors.
 3. Obtain independent technical and security review.
-4. Finalize the public operational claims and limitations in [TSA_POLICY.md](../TSA_POLICY.md).
-5. Rewrite this XML scaffold into a self-contained Internet-Draft. The submitted draft must not depend on GitHub source files to define normative protocol behavior.
+4. Finalize public operational claims and limitations.
+5. Rewrite the XML scaffold into a self-contained Internet-Draft. The submitted draft must not depend on repository files to define normative protocol behavior.
 6. Render with current xml2rfc Version 3 tooling, inspect all rendered outputs, and run the current IETF idnits checker.
 7. Review IPR, copyright, authorship, IANA considerations, and the intended Independent Stream category.
 8. Submit the Internet-Draft through the Datatracker.
-9. After it is posted, prepare the ISE email using the cover-letter template and the current ISE checklist.
+9. Only after it is posted, prepare the ISE email using the cover-letter template and current ISE checklist.
 
 ## Security and disclosure boundary
 

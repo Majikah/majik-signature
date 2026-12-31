@@ -592,6 +592,13 @@ export class MajikSignatureEnvelopeV3 {
     );
     const sealIntegrity = this.#seal
       ? await this.verifySeal(options.expectedSealer)
+      : options.requireTrustedSealer
+      ? {
+          valid: false as const,
+          cryptographicallyValid: false as const,
+          trusted: false as const,
+          reason: "V3 envelope is not sealed",
+        }
       : { valid: true as const, cryptographicallyValid: true as const, trusted: true as const };
     const cryptographicallyValid = this.#signatures.length > 0 &&
       policyIntegrity.valid &&

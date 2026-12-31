@@ -21,7 +21,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   }, 120000);
 
   function expectedSigner(signerKey: MajikKey = key): ExpectedSignerV2 {
-    return MajikSignature.expectedSignerFromKey(signerKey, [
+    return MajikSignature.v2.expectedSignerFromKey(signerKey, [
       KeyId.ED25519,
       KeyId.ML_DSA_87,
     ]);
@@ -38,13 +38,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       { level: 0 },
     );
     const document = new Blob([odtBytes], { type: mimeType });
-    const signed = await MajikSignature.signFileDetached(document, key, {
+    const signed = await MajikSignature.v2.signFileDetached(document, key, {
       contentType: mimeType,
     });
 
     expect(signed.signature.contentHash.equals(MajikHash.digest(odtBytes))).toBe(true);
 
-    const verification = await MajikSignature.verifyFileDetached(
+    const verification = await MajikSignature.v2.verifyFileDetached(
       document,
       signed.mjksig,
       { expectedSigners: [expectedSigner()] },
@@ -67,7 +67,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     );
     const document = new Blob([documentBytes], { type: mimeType });
 
-    const verification = await MajikSignature.verifyFileDetached(
+    const verification = await MajikSignature.v2.verifyFileDetached(
       document,
       sidecarBytes,
     );
@@ -119,7 +119,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       legacySignature,
     );
 
-    const verification = await MajikSignature.verifyFileDetached(
+    const verification = await MajikSignature.v2.verifyFileDetached(
       document,
       legacyEnvelope.toMJKSIGBytes(),
       { expectedSigners: [expectedSigner()] },
@@ -197,7 +197,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       JSON.stringify({ activeContentHash: activeContentHash.toJSON() }, null, 2),
     ).toBe(true);
 
-    const verification = await MajikSignature.verifyFileDetached(
+    const verification = await MajikSignature.v2.verifyFileDetached(
       document,
       sidecarBytes,
     );
@@ -274,7 +274,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   });
 
   it("verifies historical signers as commitments through the ordinary embedded-file API", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["V2 parity revision one"], { type: "text/plain" }),
       key,
       {
@@ -283,7 +283,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
         contentType: "text/plain",
       },
     );
-    const second = await MajikSignature.signFile(
+    const second = await MajikSignature.v2.signFile(
       new Blob(["V2 parity revision two"], { type: "text/plain" }),
       secondKey,
       {
@@ -293,7 +293,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       },
     );
 
-    const verification = await MajikSignature.verifyFile(second.blob, {
+    const verification = await MajikSignature.v2.verifyFile(second.blob, {
       expectedSigners: [expectedSigner(), expectedSigner(secondKey)],
     });
 
@@ -335,12 +335,12 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   });
 
   it("applies the same revision-aware semantics to detached V2 verification", async () => {
-    const first = await MajikSignature.signFileDetached(
+    const first = await MajikSignature.v2.signFileDetached(
       new Blob(["detached V2 revision one"], { type: "text/plain" }),
       key,
       { timestamp: "2026-08-02T11:00:00.000Z", contentType: "text/plain" },
     );
-    const second = await MajikSignature.signFileDetached(
+    const second = await MajikSignature.v2.signFileDetached(
       new Blob(["detached V2 revision two"], { type: "text/plain" }),
       secondKey,
       {
@@ -353,7 +353,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       expectedSigners: [expectedSigner(), expectedSigner(secondKey)],
     };
 
-    const verification = await MajikSignature.verifyFileDetached(
+    const verification = await MajikSignature.v2.verifyFileDetached(
       second.blob,
       second.mjksig,
       trusted,
@@ -379,7 +379,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(tierOne.history).toHaveLength(1);
     expect(tierOne.latest.valid).toBe(true);
 
-    const tampered = await MajikSignature.verifyFileDetached(
+    const tampered = await MajikSignature.v2.verifyFileDetached(
       new Blob(["tampered detached V2 revision"], { type: "text/plain" }),
       second.mjksig,
       trusted,
@@ -389,12 +389,12 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
 
     // V1 accepts an accidentally embedded envelope on detached verification:
     // it validates/strips that envelope before hashing the detached content.
-    const embedded = await MajikSignature.signFile(
+    const embedded = await MajikSignature.v2.signFile(
       new Blob(["detached V2 revision two"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },
     );
-    const embeddedInput = await MajikSignature.verifyFileDetached(
+    const embeddedInput = await MajikSignature.v2.verifyFileDetached(
       embedded.blob,
       second.mjksig,
       trusted,
@@ -420,7 +420,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
 
   it("provides V1-parity signer inspection, preflight, sealing, and anchor helpers", async () => {
     const signer = expectedSigner();
-    const signed = await MajikSignature.signFile(
+    const signed = await MajikSignature.v2.signFile(
       new Blob(["V2 envelope inspection"], { type: "text/plain" }),
       key,
       {
@@ -450,11 +450,11 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       permitted: true,
     });
 
-    const sealed = await MajikSignature.seal(signed.blob, key, {
+    const sealed = await MajikSignature.v2.seal(signed.blob, key, {
       timestamp: "2026-08-02T12:00:00.000Z",
     });
     expect(sealed.sealInfo.sealedBy).toBe(key.fingerprint);
-    expect(await MajikSignature.verifySeal(sealed.blob)).toMatchObject({ valid: true });
+    expect(await MajikSignature.v2.verifySeal(sealed.blob)).toMatchObject({ valid: true });
     expect(await MajikSignature.getSealInfo(sealed.blob)).toEqual(sealed.sealInfo);
     expect(await MajikSignature.isSealed(sealed.blob)).toBe(true);
     expect((await MajikSignature.getEnvelopeInfo(sealed.blob))?.isSealed).toBe(true);
@@ -484,7 +484,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   });
 
   it("verifies revision-aware envelopes in buffered and streaming MJKSMAP workflows", async () => {
-    const first = await MajikSignature.signFile(
+    const first = await MajikSignature.v2.signFile(
       new Blob(["batch historical revision one"], { type: "text/plain" }),
       key,
       {
@@ -496,7 +496,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     const latestContent = new Blob(["batch historical revision two"], {
       type: "text/plain",
     });
-    const second = await MajikSignature.signFile(latestContent, secondKey, {
+    const second = await MajikSignature.v2.signFile(latestContent, secondKey, {
       existingEnvelope: first.envelope,
       timestamp: "2026-08-02T16:05:00.000Z",
       contentType: "text/plain",
@@ -560,7 +560,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   });
 
   it("preserves V1 envelope predicates and allowlist-only checks with strict V2 issuer policy", async () => {
-    const empty = MajikSignature.Envelope.empty();
+    const empty = MajikSignature.v2.Envelope.empty();
     expect(empty.isFirstSigner()).toBe(true);
     expect(empty.hasAllowlist()).toBe(false);
     expect(empty.isMultiSig()).toBe(false);
@@ -622,7 +622,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     // The algorithm policy applies to the issuer as well as every other signer.
     expect(algorithmRestricted.canSign(expectedSigner(key)).permitted).toBe(false);
 
-    const issuerSigned = await MajikSignature.signFile(
+    const issuerSigned = await MajikSignature.v2.signFile(
       new Blob(["issuer is allowlisted"], { type: "text/plain" }),
       key,
       {
@@ -634,7 +634,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(issuerSigned.envelope.hasMultipleSignatories()).toBe(false);
     expect(issuerSigned.envelope.isValid()).toBe(true);
 
-    const secondSigned = await MajikSignature.signFile(
+    const secondSigned = await MajikSignature.v2.signFile(
       issuerSigned.blob,
       secondKey,
       { contentType: "text/plain" },
@@ -644,7 +644,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
   });
 
   it("supports V1-style MajikKey file verification and fixed-key compatibility projection", async () => {
-    const signed = await MajikSignature.signFile(
+    const signed = await MajikSignature.v2.signFile(
       new Blob(["verify V2 file using MajikKey"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },
@@ -654,7 +654,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(embedded.results).toHaveLength(1);
     expect(embedded.results[0].keySource).toBe("caller");
 
-    const detached = await MajikSignature.signFileDetached(
+    const detached = await MajikSignature.v2.signFileDetached(
       new Blob(["verify detached V2 file using MajikKey"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },

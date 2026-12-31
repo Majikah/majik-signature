@@ -10,7 +10,7 @@ const TSA_ID = "tsa.majikah.solutions";
 const TIMESTAMP = "2026-12-07T16:00:00.000Z";
 
 function expectedSigner(key: MajikKey) {
-  return MajikSignature.expectedSignerFromKey(key, [
+  return MajikSignature.v2.expectedSignerFromKey(key, [
     KeyId.ED25519,
     KeyId.ML_DSA_87,
   ]);

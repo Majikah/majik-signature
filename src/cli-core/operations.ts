@@ -70,6 +70,13 @@ import {
 } from "./io.js";
 
 import { loadMajikKey, loadSigningKey, lockKey } from "./key.js";
+import {
+  canSignV3IfPresent,
+  inspectV3IfPresent,
+  runSealV3,
+  runSignV3,
+  runVerifyV3,
+} from "./v3.js";
 
 import type {
   CanSignCliOptions,
@@ -1425,6 +1432,7 @@ async function cosignFolderMapV2(
 
 
 export async function runSign(options: SignCliOptions): Promise<CliResult> {
+  if (options.schemaVersion === 3) return runSignV3(options);
   if (options.schemaVersion === 1 && (options.requiredSignerIds?.length || options.quorumSize !== undefined)) {
     throw new Error("--required-signer and --quorum require V2 signing.");
   }
@@ -2246,6 +2254,7 @@ async function verifyV2File(
 }
 
 export async function runVerify(options: VerifyCliOptions): Promise<CliResult> {
+  if (options.schemaVersion === 3) return runVerifyV3(options);
   const inputPath = resolveCliPath(options.input);
 
   if (options.schemaVersion === 2) {
@@ -2394,6 +2403,7 @@ export async function runSeal(options: SealCliOptions): Promise<CliResult> {
   const inputPath = resolveCliPath(options.input);
   const kind = await getPathKind(inputPath);
   assertFolder(kind, "file");
+  if (options.schemaVersion === 3) return runSealV3(options);
   const key = await loadSigningKey(options.keyPath);
   try {
     if (options.schemaVersion === 1) {
@@ -2439,6 +2449,8 @@ export async function runCanSign(
   assertFolder(await getPathKind(inputPath), "file");
   const key = await loadSigningKey(options.keyPath);
   try {
+    const v3Result = await canSignV3IfPresent(inputPath, key);
+    if (v3Result) return v3Result;
     const blob = await readBlob(inputPath);
     const extracted = await MajikSignatureEmbedV2.extractEnvelope(blob, {
       mimeType: mimeTypeForPath(inputPath),
@@ -2511,6 +2523,8 @@ export async function runInspect(
   const inputPath = resolveCliPath(options.input);
   assertFolder(await getPathKind(inputPath), "file");
   const blob = await readBlob(inputPath);
+  const v3Result = await inspectV3IfPresent(options, inputPath);
+  if (v3Result) return v3Result;
   const isDetached = extname(inputPath).toLowerCase() === ".mjksig";
   const envelope = isDetached
     ? await MajikSignatureEnvelopeV2.fromMJKSIG(blob)

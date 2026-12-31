@@ -1,24 +1,91 @@
-# Migrating from V1/V2 to Majik Signature V3
+# Migrating to Majik Signature V3
 
-V3 is the planned protocol for the **3.0.0** major release. During the implementation period, the published package version and package-root signing default remain on V2. Use the explicit V3 handler and package subpath to evaluate the new protocol without changing current V1/V2 production behavior.
+Majik Signature 3.0.0 makes V3 the default for new raw signature records and single-file embedded/detached workflows. V1 and V2 artifacts remain versioned and verifiable; the SDK does not rewrite historical records or retry a failed verification under another protocol.
 
-## Explicit V3 entry point
+## What changes in 3.0.0
+
+| Area | 3.0.0 default | Existing V1/V2 route |
+| --- | --- | --- |
+| Raw content signing | V3 via `MajikSignature.sign()` | `MajikSignature.v1` or `MajikSignature.v2` |
+| Streaming signing | V3 via `MajikSignature.signStream()` | `MajikSignature.v2.signStream()` |
+| Embedded and detached files | V3 via root file methods | `MajikSignature.v2` or the V2-suffixed root methods |
+| Authenticated file seal | V3 participant-authenticated seal | `MajikSignature.sealV2()` / `MajikSignature.v2.seal()` |
+| Parsing and verification | Dispatch by declared V1/V2/V3 version | Explicit handlers remain available |
+| MJKSMAP and batch workflows | V2 | `MajikSignature.v2` |
+| SignRoom sessions, TSA, revisions, order and anchors | V2 | `MajikSignature.v2` |
+| CLI single-file workflows | V3 by default | `--v2` or `--v1` |
+
+## Raw content signing
+
+New root calls create V3 records and V3 expected-signer descriptors:
 
 ~~~ts
+import { MajikKey } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 
-const expectedSigner = MajikSignature.v3.expectedSignerFromKey(key);
-const envelope = await MajikSignature.v3.createEnvelope(content, key, {
-  signers: { mode: "open" },
-  algorithms: { mode: "issuer" },
-});
+const key = await MajikKey.create(mnemonic, passphrase, "Signing key");
+const content = "The exact content to sign";
 
-const verified = await MajikSignature.verify(content, envelope.signatures[0], expectedSigner);
+const signature = await MajikSignature.sign(content, key);
+const expectedSigner = MajikSignature.expectedSignerFromKey(key);
+const result = await MajikSignature.verify(content, signature, expectedSigner);
+
+if (!result.valid) {
+  throw new Error(result.reason ?? "Signature verification failed");
+}
 ~~~
 
-The V3 package entry point is `@majikah/majik-signature/v3`. The `MajikSignature.v3` handler and `V3` namespace expose the same protocol-specific models and operations.
+V3 records require a policy commitment. The root raw-record helper creates an open-signer policy using the selected issuer algorithm set. Use `MajikSignature.v3.createEnvelope()` when the workflow needs an allowlist, required signer set, or quorum.
 
-## Create an issuer policy and co-sign
+To continue producing V2 raw records, select the V2 handler explicitly:
+
+~~~ts
+const v2Record = await MajikSignature.v2.sign({
+  content,
+  key,
+  options: { algorithms: [KeyId.ED25519, KeyId.ML_DSA_87] },
+});
+const v2Signer = MajikSignature.v2.expectedSignerFromKey({ key });
+const v2Result = await MajikSignature.verify(content, v2Record, v2Signer);
+~~~
+
+The root verification methods dispatch from the record's declared version, so the same `verify()`, `verifyCommitment()`, `verifyDigest()`, and `verifyWithKey()` methods can verify V1, V2, and V3 records using their version-specific trust inputs.
+
+## Embedded and detached files
+
+The unsuffixed single-file methods now create and process V3 files:
+
+~~~ts
+const signed = await MajikSignature.signFile(file, key);
+const signer = MajikSignature.expectedSignerFromKey(key);
+
+const verified = await MajikSignature.verifyFile(signed.blob, {
+  expectedSigners: [signer],
+  requireTrustedSigners: true,
+});
+
+const detached = await MajikSignature.signFileDetached(file, key);
+const detachedVerified = await MajikSignature.verifyFileDetached(
+  detached.blob,
+  detached.envelope,
+  { expectedSigners: [signer], requireTrustedSigners: true },
+);
+~~~
+
+Use the explicit V2 handler or the V2-suffixed root helpers when working with V2 file artifacts or when a workflow needs V2-only revision/compatibility behavior:
+
+~~~ts
+const signedV2 = await MajikSignature.signFileV2(file, key);
+const verifiedV2 = await MajikSignature.verifyFileV2(signedV2.blob, {
+  expectedSigners: [MajikSignature.expectedSignerFromKeyV2(key)],
+});
+~~~
+
+V3 file APIs intentionally reject V1/V2 envelope payloads rather than rewriting them. Select the matching historical handler for those artifacts.
+
+## Issuer policy and co-signing
+
+A V3 issuer commits the signer-admission and algorithm rules before the first signature. Every participant signs the same policy hash:
 
 ~~~ts
 const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
@@ -34,45 +101,39 @@ const envelope = await MajikSignature.v3.createEnvelope(fileBytes, issuerKey, {
   quorum: { minimumSigners: 2 },
 });
 
-const completed = await MajikSignature.v3.coSign(
-  fileBytes,
-  envelope,
-  coSignerKey,
-);
+const completed = await MajikSignature.v3.coSign(fileBytes, envelope, coSignerKey);
 ~~~
 
-Each V3 signature includes the same mandatory `policyHash`. The envelope rejects co-signatures that do not authenticate the issuer's exact policy commitment.
+An envelope rejects a participant that is not authorized by the issuer policy, a participant using a different committed algorithm set, duplicate signer identities, or signatures that do not authenticate the same policy hash.
 
-## Embedded and detached file workflows
+## Authenticated seals
+
+V3 seals are signatures from an envelope participant over a domain-separated envelope snapshot. A sealing key must satisfy the V3 participant policy:
 
 ~~~ts
-const signed = await MajikSignature.v3.signFile(file, issuerKey, {
-  policy: {
-    signers: { mode: "open" },
-    algorithms: { mode: "issuer" },
-  },
-});
-
-const result = await MajikSignature.v3.verifyFile(signed.blob, {
-  expectedSigners: [issuerDescriptor],
-  requireTrustedSigners: true,
+const sealed = await MajikSignature.sealFile(signed.blob, key);
+const sealResult = await MajikSignature.verifySeal(sealed.blob, {
+  expectedSealer: signer,
 });
 ~~~
 
-For a detached sidecar, use `signFileDetached()` and `verifyFileDetached()`. V3 verification hashes the actual file bytes after the format adapter strips its embedded metadata.
+A valid cryptographic seal does not independently establish the sealer's real-world identity. Supply an independently trusted `ExpectedSignerV3` descriptor when sealer trust is required.
 
-## Authenticated seal
+V2 hash-based integrity seals remain available through `MajikSignature.sealFileV2()`, `MajikSignature.sealV2()`, and `MajikSignature.v2`.
 
-~~~ts
-const sealed = await MajikSignature.v3.sealFile(signed.blob, issuerKey);
-const sealResult = await MajikSignature.v3.verifySealFile(sealed.blob, {
-  expectedSealer: issuerDescriptor,
-});
+## CLI migration
+
+The CLI defaults to V3 for single-file signing, verification, detached signatures, and authenticated sealing:
+
+~~~sh
+mjksig sign ./report.pdf --key ./signer.json
+mjksig verify ./report.pdf --trusted-signer ./trusted-signer.json --require-trusted
+mjksig seal ./report.pdf --key ./participant.json
 ~~~
 
-The V3 seal contains a V3 signature over a domain-separated seal payload. An embedded key may prove cryptographic consistency, but the application must supply an independently trusted sealer descriptor to establish signer trust.
+Select `--v2` for V2 MJKSMAP/folder/batch workflows, TSA input, signing-order checks, and historical V2 operations. Select `--v1` only when a workflow explicitly requires V1 output or V1-only verification. The selectors are mutually exclusive. See [CLI_README.md](./CLI_README.md) for the complete command reference.
 
-## Preserve V1/V2 artifacts
+## Preserve historical artifacts
 
 Do not change a legacy record's version field or reconstruct an old signature using V3 canonical bytes. Preserve its exact bytes:
 
@@ -80,7 +141,7 @@ Do not change a legacy record's version field or reconstruct an old signature us
 import {
   preserveLegacyArtifactForV3,
   verifyLegacyArtifactEvidenceV3,
-} from "@majikah/majik-signature/v3";
+} from "@majikah/majik-signature";
 
 const evidence = preserveLegacyArtifactForV3(originalMjksigBytes, {
   sourceVersion: 2,
@@ -93,8 +154,26 @@ const bytePreservation = verifyLegacyArtifactEvidenceV3(evidence);
 
 Call the V1 or V2 verifier for the preserved artifact. The preservation helper does not reissue, migrate, or verify the old signature.
 
-## Compatibility and scope
+## Capabilities retained on V2
 
-The V3 implementation leaves historical V1/V2 signature payloads, hash domains, seals, and default verification behavior untouched. Root record verification dispatches by the explicit record version. V3 parsing does not fall back to a different protocol after failure.
+The following workflows remain explicitly available through `MajikSignature.v2` because this release does not define replacement V3 schemas for them:
 
-V3 support in this implementation covers records, envelopes, policy-bound co-signatures, quorum evaluation, authenticated seals, deterministic CBOR/MJKSIG, supported-format embedded/detached files, and legacy byte-preservation evidence. V3 MJKSMAP batch, SignRoom, TSA, archive-revision, anchor, and CLI workflows are not yet switched to V3. The package root and CLI remain V2-default until the 3.0.0 release gate is complete.
+- MJKSMAP manifests and detached batch operations.
+- SignRoom session-bound signatures and session verification.
+- MajikTimestamp TSA tokens and TSA verification.
+- Archive-assisted revision verification and chronological signing-order checks.
+- Chain-anchor helper workflows.
+- V2 hash-based envelope seals and legacy V2 single-file artifacts.
+
+These capabilities are not removed by the root-default migration. Call the corresponding `MajikSignature.v2` method or use a V2-specific package export.
+
+## Protocol and security invariants
+
+- V1, V2, and V3 artifacts remain distinct wire formats.
+- V1/V2 canonical payloads, signature bytes, timestamps, and seal semantics are unchanged.
+- Parsing and verification dispatch from the declared version; no downgrade retry is permitted.
+- Embedded keys prove cryptographic consistency, not signer identity.
+- Caller-trusted signer and sealer keys are required when an application needs identity assurance.
+- V3 migration evidence confirms exact-byte preservation only; it does not verify historical signatures.
+
+See [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md), [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md), and [SECURITY.md](./SECURITY.md) for the complete compatibility and security contract.

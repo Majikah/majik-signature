@@ -85,11 +85,11 @@ describe("SignRoom v2 session-bound file workflows", () => {
     );
     const issuerProfile = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
     const participantProfile = [KeyId.ML_DSA_87] as const;
-    const issuerSigner = MajikSignature.expectedSignerFromKey(
+    const issuerSigner = MajikSignature.v2.expectedSignerFromKey(
       issuerKey,
       issuerProfile,
     );
-    const participantSigner = MajikSignature.expectedSignerFromKey(
+    const participantSigner = MajikSignature.v2.expectedSignerFromKey(
       participantKey,
       participantProfile,
     );
@@ -221,7 +221,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
         },
         expectedSignerPublicKeys: {
           [issuerKey.fingerprint]:
-            MajikSignature.expectedSignerFromKey(issuerKey),
+            MajikSignature.v2.expectedSignerFromKey(issuerKey),
         },
       },
     );
@@ -299,9 +299,9 @@ describe("SignRoom v2 session-bound file workflows", () => {
         },
         expectedSignerPublicKeys: {
           [issuerKey.fingerprint]:
-            MajikSignature.expectedSignerFromKey(issuerKey),
+            MajikSignature.v2.expectedSignerFromKey(issuerKey),
           [participantKey.fingerprint]:
-            MajikSignature.expectedSignerFromKey(participantKey),
+            MajikSignature.v2.expectedSignerFromKey(participantKey),
         },
       },
     );
@@ -323,9 +323,9 @@ describe("SignRoom v2 session-bound file workflows", () => {
       "challenge-reused",
       "policy-v2",
     );
-    const issuerSigner = MajikSignature.expectedSignerFromKey(issuerKey);
+    const issuerSigner = MajikSignature.v2.expectedSignerFromKey(issuerKey);
     const participantSigner =
-      MajikSignature.expectedSignerFromKey(participantKey);
+      MajikSignature.v2.expectedSignerFromKey(participantKey);
 
     const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
       sessionContext: firstContext,
@@ -391,7 +391,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       sessionContext,
       contentType: "text/plain",
     });
-    const tsaSigner = MajikSignature.expectedSignerFromKey(tsaKey);
+    const tsaSigner = MajikSignature.v2.expectedSignerFromKey(tsaKey);
     const timestamp = await MajikSignature.signTSA(
       signed.signature.buildTSARequestPayload("signature"),
       tsaKey,
@@ -421,7 +421,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
         },
         expectedSignerPublicKeys: {
           [issuerKey.fingerprint]:
-            MajikSignature.expectedSignerFromKey(issuerKey),
+            MajikSignature.v2.expectedSignerFromKey(issuerKey),
         },
         trustedTsaPublicKeys: tsaSigner,
         requireTSA: true,

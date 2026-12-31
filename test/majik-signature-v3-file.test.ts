@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { KeyId } from "@majikah/majik-key";
 import type { MajikKey } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
 import { MajikSignature } from "../src/majik-signature.js";
@@ -73,6 +74,89 @@ describe("Majik Signature V3 file workflows", () => {
     expect(afterSeal.contentVerified).toBe(true);
     expect(afterSeal.verificationMode).toBe("content");
     expect(afterSeal.sealIntegrity.valid).toBe(true);
+  });
+
+  it("uses the V3 root facade for embedded, detached, verification, and authenticated sealing", async () => {
+    const source = new Blob(["V3 root facade single-file workflow"], { type: "text/plain" });
+    const trustedSigner = MajikSignature.expectedSignerFromKey(issuer);
+    const signed = await MajikSignature.signFile(source, issuer, { timestamp: STAMP });
+    expect(signed.envelope.version).toBe(3);
+
+    const embedded = await MajikSignature.verifyFile(signed.blob, {
+      expectedSigners: [trustedSigner],
+      requireTrustedSigners: true,
+      now: new Date(STAMP),
+    });
+    expect(embedded.valid).toBe(true);
+    expect(embedded.envelope.version).toBe(3);
+
+    const unsealedSealRequired = await MajikSignature.verifyFile(signed.blob, {
+      expectedSigners: [trustedSigner],
+      expectedSealer: trustedSigner,
+      requireTrustedSigners: true,
+      requireTrustedSealer: true,
+      now: new Date(STAMP),
+    });
+    expect(unsealedSealRequired.valid).toBe(false);
+    expect(unsealedSealRequired.sealIntegrity.valid).toBe(false);
+    expect(unsealedSealRequired.sealIntegrity).toMatchObject({
+      valid: false,
+      reason: "V3 envelope is not sealed",
+    });
+
+    const detached = await MajikSignature.signFileDetached(source, issuer, { timestamp: STAMP });
+    const detachedVerified = await MajikSignature.verifyFileDetached(
+      detached.blob,
+      detached.envelope,
+      {
+        expectedSigners: [trustedSigner],
+        requireTrustedSigners: true,
+        now: new Date(STAMP),
+      },
+    );
+    expect(detachedVerified.valid).toBe(true);
+    expect(detachedVerified.envelope.version).toBe(3);
+
+    const sealed = await MajikSignature.sealFile(signed.blob, issuer, { timestamp: STAMP });
+    const sealVerified = await MajikSignature.verifySeal(sealed.blob, {
+      expectedSealer: trustedSigner,
+    });
+    expect(sealVerified.valid).toBe(true);
+    expect(sealVerified.cryptographicallyValid).toBe(true);
+  });
+
+  it("honors per-signer algorithm selection when co-signing detached V3 envelopes", async () => {
+    const source = new Blob(["detached V3 per-signer algorithm selection"], { type: "text/plain" });
+    const allowedSigners = [
+      expectedSigner(issuer),
+      MajikSignatureRecordV3.expectedSignerFromKey(coSigner, [KeyId.ED25519]),
+    ];
+    const issuerAlgorithms = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
+    const initial = await MajikSignature.v3.signFileDetached(source, issuer, {
+      algorithms: issuerAlgorithms,
+      policy: {
+        signers: { mode: "allowlist", allowedSigners },
+        algorithms: {
+          mode: "allowlist",
+          allowedAlgorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
+        },
+      },
+      timestamp: STAMP,
+    });
+    const coSigned = await MajikSignature.v3.signFileDetached(source, coSigner, {
+      existingEnvelope: initial.envelope,
+      algorithms: [KeyId.ED25519],
+      timestamp: STAMP,
+    });
+    expect(coSigned.signature.algorithms).toEqual([KeyId.ED25519]);
+
+    const verified = await MajikSignature.v3.verifyFileDetached(source, coSigned.envelope, {
+      expectedSigners: allowedSigners,
+      requireTrustedSigners: true,
+      now: new Date(STAMP),
+    });
+    expect(verified.valid).toBe(true);
+    expect(verified.results).toHaveLength(2);
   });
 
   it("supports detached V3 sidecars and the shared CBOR MJKSIG container", async () => {

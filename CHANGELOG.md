@@ -2,16 +2,27 @@
 
 ## Unreleased
 
-### Planned V3 / 3.0.0 work in this branch
+### 3.0.0 release preparation
 
-- Add the explicit V3 protocol namespace and `@majikah/majik-signature/v3` package export while retaining V2 as the 2.x root default.
+- Make V3 the default for root raw-record signing, streaming signing, embedded/detached single-file workflows, and authenticated file seals.
+- Preserve V1/V2 parsing and verification by declared version; retain explicit V1/V2 handlers and V2-suffixed root single-file helpers.
+- Make the CLI V3-default for single-file signing, verification, detached signatures, and authenticated sealing, with mutually exclusive `--v1`, `--v2`, and `--v3` selectors.
+- Keep MJKSMAP, folder/batch processing, TSA, SignRoom, archive revisions/order, and chain-anchor workflows on V2 until corresponding V3 schemas are specified and tested.
+- Add caller-trusted V3 signer and sealer descriptor support, independent signer/sealer trust requirements, policy-required signer and quorum options, authenticated seal verification, and V3-aware inspect/can-sign dispatch.
+- Add root-facade and CLI regression coverage for V3 defaults, explicit V2 compatibility, version dispatch, and embedded/detached V3 workflows.
+- Consolidate migration and compatibility documentation; move IETF/RFC preparation and interoperability notes into the `ietf/` workspace.
+- Set package metadata to 3.0.0 for release-candidate validation. Publishing and tag creation remain separate, gated actions.
+
+### Earlier V3 protocol implementation work
+
+- Add the explicit V3 protocol namespace and `@majikah/majik-signature/v3` package export .
 - Add deterministic-CBOR encoding/decoding for the defined V3 value profile and use it for V3 signing payloads, envelope policy commitments, snapshot hashes, V3 CBOR records/envelopes, and MJKSIG V3 envelopes.
 - Add V3 record signing/verification with a mandatory `policyHash`; issuer policy schema v3; co-signer commitments that require every participant to sign the same issuer policy hash; required-signer and distinct-identity quorum evaluation.
 - Replace hash-only sealing in the V3 path with a signer-authenticated V3 seal over a domain-separated envelope snapshot; expose cryptographic and trusted-sealer results separately.
 - Add V3 embedded/detached file workflows for the existing format-handler registry and fail closed on V1/V2 embedded artifacts rather than rewriting them.
 - Add non-destructive V1/V2 artifact byte-preservation evidence; this helper checks source-byte integrity only and does not verify or reissue legacy signatures.
-- Keep V3 MJKSMAP, SignRoom, TSA, archive-revision, anchoring, and CLI workflows explicitly on their existing V1/V2 implementations until separately specified and tested.
-- Target package major release 3.0.0 after the full compatibility and release gates pass; package metadata is not bumped as part of protocol implementation.
+- Keep V3 MJKSMAP, SignRoom, TSA, archive-revision, and anchoring workflows on their existing V1/V2 implementations until separately specified and tested.
+- Target package major release 3.0.0 after the full compatibility and release gates pass.
 
 - Restrict GitHub OIDC `id-token: write` to the npm publish job, pin workflow actions to immutable commit SHAs, and isolate Slack notifications from publishing permissions. The `npm` GitHub environment and matching npm trusted-publisher environment binding must be configured by repository/package administrators before release.
 - Reject duplicate Majik-owned metadata blocks in JPEG, PNG, FLAC, MP3, MP4 and WAV during extraction and stripping; add format-specific duplicate-container regression tests.

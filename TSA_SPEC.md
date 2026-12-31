@@ -401,13 +401,11 @@ This working specification requests no IANA actions. It defines no IANA registry
 
 Any future IANA request will be documented in a separate revision with a precise registry, requested value, registration policy, and expert-review requirements. A vendor-specific media type may be considered if a standalone timestamp artifact and its media-type semantics are finalized.
 
-## 19. Interoperability with existing standards
+## 19. Standards interoperability boundary
 
-MajikTimestamp is a native Majikah format. It is not wire-compatible with RFC 3161 and does not implement RFC 5816's CMS certificate-identification structures.
+MajikTimestamp is a native Majikah format. It is not wire-compatible with RFC 3161 and does not claim RFC 5816 CMS certificate-identification support.
 
-RFC 3161 and RFC 5816 are useful interoperability references. An adapter may translate a Majik subject digest into an RFC 3161 request and carry the returned CMS TimeStampToken as separate evidence. Such an adapter does not make the native MajikTimestamp object an RFC 3161 token.
-
-See [TSA_INTEROPERABILITY.md](TSA_INTEROPERABILITY.md).
+The detailed standards comparison and optional adapter boundary are maintained in the canonical [IETF interoperability notes](./ietf/TSA_INTEROPERABILITY.md).
 
 ## 20. Implementation status
 
@@ -442,17 +440,13 @@ This table describes library capabilities, not a claim that every deployed servi
 - [Majik Signature specification](MJKSIG_SPEC.md)
 - [Crypto agility V2 design](CRYPTO_AGILITY_V2.md)
 
-### Informative standards references
+### Standards references
 
-- [RFC 3161 — Internet X.509 Public Key Infrastructure Time-Stamp Protocol](https://www.rfc-editor.org/rfc/rfc3161)
-- [RFC 5816 — ESSCertIDv2 Update for RFC 3161](https://www.rfc-editor.org/rfc/rfc5816)
-- [RFC 5035 — Enhanced Security Services (ESS) Update](https://www.rfc-editor.org/rfc/rfc5035)
-- [RFC 2119 — Key words for use in RFCs](https://www.rfc-editor.org/rfc/rfc2119)
-- [RFC 8174 — Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words](https://www.rfc-editor.org/rfc/rfc8174)
+See [ietf/README.md](./ietf/README.md) for the canonical index of related standards references and interoperability material.
 
 ## Appendix A. Open specification work
 
-The following items must be resolved before this document is treated as a stable public protocol specification or submitted as an Internet-Draft:
+The following native protocol items must be resolved before this document is treated as a stable public protocol specification:
 
 - Publish deterministic test vectors for both canonical payload versions.
 - Define formal limits for all TSA metadata and accepted timestamp ranges.

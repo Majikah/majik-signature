@@ -6,7 +6,7 @@
 
 [![IANA MJKSIG](https://img.shields.io/badge/IANA-vnd.majikah.mjksig-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksig) [![IANA MJKSMAP](https://img.shields.io/badge/IANA-vnd.majikah.mjksmap-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjksmap)
 
-**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its V2 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms.
+**Majik Signature** is an algorithm-agile TypeScript SDK for signing and verifying content. Its current V3 protocol combines classical **Ed25519** with post-quantum **ML-DSA-87 (FIPS 204)** by default, while allowing applications to select other registered signature algorithms. V1 and V2 remain available for historical artifacts and V2-only workflows such as MJKSMAP, batch signing, SignRoom, and TSA.
 
 Sign raw content or streams, embed signatures into supported file formats, or keep them in portable detached envelopes. The SDK also provides multi-party signing, signer policies, envelope sealing, revision chains, batch manifests, and optional trusted-timestamp integration.
 
@@ -20,7 +20,7 @@ Sign raw content or streams, embed signatures into supported file formats, or ke
 
 ## Overview
 
-The package-root `MajikSignature` facade remains **V2-default during the 2.x line**. V3 is available explicitly through `MajikSignature.v3` and the `/v3` package entry point while the planned 3.0.0 release is prepared. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
+The package-root `MajikSignature` facade uses **V3 by default** for new raw records and single-file signing, verification, and authenticated seals. V2-only capabilities (MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and chain anchors) remain available through `MajikSignature.v2`. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
 
 | Capability | What it provides |
 | --- | --- |
@@ -28,15 +28,15 @@ The package-root `MajikSignature` facade remains **V2-default during the 2.x lin
 | **File signing** | Embed envelopes into supported formats or produce detached signatures. |
 | **Multi-party workflows** | Signer policies, allowlists, sealing, signing-order checks, and file revisions. |
 | **Batch workflows** | Sign and verify folders with portable `.mjksmap` manifests, including content-hash lookup after relocation. |
-| **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V2 workflows. |
-| **Portable formats** | JSON, Base64, and CBOR representations; V2 `.mjksig` and `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
+| **Crypto agility** | Ed25519 + ML-DSA-87 by default, with registered signature and hash algorithms available to V3 and V2 workflows. |
+| **Portable formats** | JSON, Base64, and CBOR representations; V2/V3 `.mjksig` and V2 `.mjksmap` containers use CBOR while legacy V1 JSON containers remain readable. |
 
 
 ### Supported signature algorithms
 
-V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
+V3 and V2 let an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 29 standalone signing algorithms. The expanded set includes the classical algorithms introduced by Majik Key 1.6.0. Majik Signature also exposes raw-byte primitives for dependent standards packages without taking a dependency on X.509 or PAdES. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented separately below; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
+The registry in this release has 29 standalone signing algorithms. The expanded set includes the classical algorithms introduced by Majik Key 1.6.0. Majik Signature also exposes raw-byte primitives for dependent standards packages without taking a dependency on X.509 or PAdES. You can combine these standalone algorithms in one signer profile when the supplied Majik Key contains every corresponding private key. The three RFC 10073 algorithm-level composites are documented in the canonical IETF workspace; each is selected as one composite algorithm, not as two standalone component algorithms. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
 
 | Majik Key ID | Algorithm | Standard / lineage | Status |
 | --- | --- | --- | --- |
@@ -81,21 +81,13 @@ The namespaced `classic:x448` KeyId is a key-agreement key, not a signature algo
 
 Certificate/CSR and PDF/PAdES workflows remain in their respective dependent packages. See [Format integration architecture](./docs/format-integration.md) for the dependency graph and practical examples.
 
-### RFC 10073 algorithm-level composite signatures
+### Algorithm-level composite signatures
 
-These are single cryptographic algorithms backed by dedicated composite key IDs in Majik Key 1.6.0. They are not the same as selecting two standalone algorithms in a V2 multi-signature profile.
-
-| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |
-| --- | --- | --- | ---: | ---: |
-| `pq:composite-ml-dsa-44-ed25519` | ML-DSA-44 + Ed25519 | `1.3.6.1.5.5.7.6.39` | 1,344 bytes | 2,484 bytes |
-| `pq:composite-ml-dsa-65-ecdsa-p256` | ML-DSA-65 + ECDSA P-256 | `1.3.6.1.5.5.7.6.45` | 2,017 bytes | 3,317–3,381 bytes |
-| `pq:composite-ml-dsa-65-ed25519` | ML-DSA-65 + Ed25519 | `1.3.6.1.5.5.7.6.48` | 1,984 bytes | 3,373 bytes |
-
-The handlers implement RFC 10073 application contexts (0–255 bytes). See the [composite-handler guide](./docs/composite-ml-dsa-65-ed25519.md) for message-representative construction, PAdES integration, and independent reference-vector coverage.
+Majik Signature includes RFC 10073 composite handlers as distinct algorithm IDs. The canonical standards guide contains the registered profiles, message construction, key/signature layouts, MajikPAdES integration, and independent reference vectors: [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
 
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
-The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
+The default signature profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
 
 ~~~ts
 import { MajikKey, KeyId } from "@majikah/majik-key";
@@ -144,7 +136,7 @@ if (!verification.valid) {
 `algorithms` selects signature primitives. `hashAlgorithm` is a separate option that selects the digest used for content and commitment hashes.
 
 
-Verification is public-key-only; it does not require a private key. For V2 verification, supply the expected signer's public-key set from a source your application trusts. Public keys embedded in an envelope are not, by themselves, proof of signer identity.
+Verification is public-key-only; it does not require a private key. For V2 and V3 verification, supply the expected signer's public-key set from a source your application trusts. Public keys embedded in an envelope are not, by themselves, proof of signer identity.
 
 ## Installation
 
@@ -159,7 +151,7 @@ The SDK uses standard JavaScript binary and Web APIs for its core workflows. The
 
 ## Quick Start
 
-The root facade uses V2. This example creates a key, signs content, and verifies it against an expected signer key set.
+The root facade uses V3. This example creates a key, signs content, and verifies it against an expected signer key set.
 
 ```typescript
 import { MajikKey } from "@majikah/majik-key";
@@ -227,7 +219,7 @@ npm install --global @majikah/majik-signature
 mjksig --help
 ```
 
-The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy V1 workflow. For full command syntax, options, passphrase handling, JSON output, exit codes, TSA inputs, and CI recipes, see [CLI_README.md](./CLI_README.md).
+The CLI uses V3 by default for single-file signing, verification, and authenticated sealing. Use `--v2` for folder/MJKSMAP/batch, TSA, signing-order, and other V2 workflows; use `--v1` only for legacy V1 workflows. For full command syntax, options, passphrase handling, JSON output, exit codes, and CI recipes, see [CLI_README.md](./CLI_README.md).
 
 [![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
 
@@ -236,22 +228,21 @@ The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy
 | Document | Covers |
 | --- | --- |
 | [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
-| [API_REFERENCE.md](./API_REFERENCE.md) | Complete V2 and legacy V1 API contracts, options, types, serialization, formats, and error semantics. |
-| [docs/composite-ml-dsa-65-ed25519.md](./docs/composite-ml-dsa-65-ed25519.md) | RFC 10073 composite algorithms, application contexts, independent reference vectors, and MajikPAdES key-custody integration. |
+| [API_REFERENCE.md](./API_REFERENCE.md) | Complete V3, V2, and V1 API contracts, options, types, serialization, formats, and error semantics. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
 | [AGENTS.md](./AGENTS.md) | Repository-specific instructions for coding agents and automated contributors. |
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
-| [MIGRATION_V2.md](./MIGRATION_V2.md) | Moving from the legacy V1 API to the V2-default facade. |
+| [MIGRATION_V2.md](./MIGRATION_V2.md) | Historical migration from the V1-default API to the V2 protocol. |
 | [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
 | [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) | V3 deterministic-CBOR signing payloads, policy commitments, authenticated seals, and wire-version separation. |
-| [MIGRATION_V3.md](./MIGRATION_V3.md) | Opt-in V3 use and non-destructive V1/V2 evidence preservation. |
+| [MIGRATION_V3.md](./MIGRATION_V3.md) | V3-default 3.0.0 migration and non-destructive V1/V2 evidence preservation. |
 | [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) | V3 milestone coverage, compatibility invariants, and 3.0.0 release gates. |
 | [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Detached signature envelope and `.mjksig` container specification. |
 | [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |
 | [TSA_SPEC.md](./TSA_SPEC.md) | MajikTimestamp protocol, canonical payloads, and verification model. |
 | [TSA_POLICY.md](./TSA_POLICY.md) | Timestamp service trust-policy baseline and assurance boundaries. |
-| [TSA_INTEROPERABILITY.md](./TSA_INTEROPERABILITY.md) | Relationship to RFC 3161, RFC 5035, and RFC 5816. |
+| [ietf/README.md](./ietf/README.md) | Canonical index for RFC 10073, timestamp interoperability, standards references, and RFC preparation material. |
 | [CHANGELOG.md](./CHANGELOG.md) | Release history and notable changes. |
 
 ---

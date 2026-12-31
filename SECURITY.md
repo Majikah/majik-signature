@@ -24,12 +24,12 @@ registered signature algorithms. Its security boundary is the relationship
 between the exact bytes being verified, the signature record, the declared
 algorithm set, and the public keys the calling application has chosen to trust.
 
-The current root-default signing profile is V2 hybrid Ed25519 + ML-DSA-87. V2
-supports algorithm agility through an explicit signature-handler registry; it
-does not silently substitute an algorithm when a requested ID is unsupported
-or ineligible for signatures. V1 remains available for compatibility and is
-handled through explicit version dispatch. V3 is an explicit opt-in protocol
-under development for the planned 3.0.0 release.
+The current root-default signing profile is V3 hybrid Ed25519 + ML-DSA-87. V3
+supports algorithm agility through the Majik Key-backed signature-handler
+registry and commits the selected signer/algorithm policy in each record. V2
+remains an explicit compatibility protocol for existing files and workflows
+that do not yet have V3 schemas; V1 remains available for legacy compatibility.
+All three protocols are routed by their declared version.
 
 ### What successful verification means
 
@@ -51,18 +51,18 @@ source and apply their own authorization, revocation, key-rotation, and
 business-policy decisions. A public key embedded in a signature record is
 evidence to verify against, not an independent trust anchor.
 
-For V2 file verification, the SDK exposes `cryptographicallyValid` and
+For V2 and V3 file verification, the SDK exposes `cryptographicallyValid` and
 `trusted` separately. Embedded-key verification remains available for
 backward compatibility, but it reports `trusted: false`. Applications that
 require signer identity assurance should provide a complete trusted
-`ExpectedSignerV2` descriptor for every signer and set
+`ExpectedSignerV2` or `ExpectedSignerV3` descriptor for every signer and set
 `requireTrustedSigners: true`. This option overrides
 `allowEmbeddedSigners`; a signature may remain cryptographically valid while
 the overall operation is rejected because one or more signer identities were
 not independently trusted. The CLI provides the equivalent
 `--trusted-signer` and `--require-trusted` options.
 
-### Envelope policies
+### V2 envelope policies
 
 V2 envelope policies are integrity commitments, not identity certificates.
 The issuer authenticates the selected policy and issuer algorithm profile by
@@ -82,6 +82,23 @@ A required identity must also be present in the policy signer allowlist so its
 fingerprint is bound to its public keys. A quorum-only policy may use an open
 signer rule. Existing schema-v0/v1 policies and historical signature records
 remain readable and retain their original signed-payload interpretation.
+
+
+### V3 envelope policies
+
+V3 signature records require a mandatory policy hash. The issuer creates the
+initial envelope policy before signing, and each participant signs the same
+policy commitment. The policy can express an open or allowlist signer rule,
+an issuer-algorithm rule, required signer fingerprints, and a distinct-signer
+quorum. A V3 seal is a dedicated signature from an eligible envelope
+participant over a domain-separated envelope snapshot.
+
+Policy integrity, cryptographic validity, and signer trust are distinct
+signals. A valid V3 signature with an embedded public key proves only that the
+signature is consistent with those key bytes; it does not establish the
+identity of the signer. Applications should verify against independently
+trusted `ExpectedSignerV3` descriptors, and provide a trusted sealer
+descriptor when seal identity matters.
 
 The SDK reports `policyIntegrity` separately from `policyEvaluation`.
 Integrity confirms that the issuer policy commitment matches the policy data;
@@ -117,21 +134,21 @@ configuration.
 
 ## Untrusted-input handling
 
-Signature JSON, V1/V2 records, envelopes, detached sidecars, CBOR values,
+Signature JSON, V1/V2/V3 records, envelopes, detached sidecars, CBOR values,
 signer metadata, and algorithm identifiers must be treated as untrusted input.
 
 The implementation applies structural checks before cryptographic work,
 including:
 
-- Explicit supported-version dispatch; a failed V2 parse or verification is
-  not retried as V1.
+- Explicit supported-version dispatch; a failed V1, V2, or V3 parse or
+  verification is not retried as another protocol.
 - Embedded verification rejects multiple Majik-owned signature blocks in
   JPEG, PNG, FLAC, MP3, MP4 and WAV rather than extracting one while stripping
   every duplicate.
 - Canonical Base64 and digest encodings, strict algorithm identifiers, and
   algorithm-specific public-key/signature lengths.
 - Duplicate and mismatched key/signature rejection, canonical algorithm order,
-  and rejection of undeclared V2 record/envelope fields.
+  and rejection of undeclared fields in each versioned record/envelope schema.
 - Plain-data-object checks that reject accessor-backed protocol objects,
   inherited schema fields, sparse arrays, and array entries implemented as
   getters.
@@ -166,7 +183,7 @@ concurrency, memory use, decompression, and downstream processors.
 
 A MJKSMAP v2 root hash is an unkeyed SHA3-512 commitment to the canonical manifest payload. It can detect a change when compared with a previously trusted or retained hash, but it does not authenticate a manifest if an attacker can replace both the manifest and its hash. It is not a signature, identity proof, or authorization decision. Applications must verify each nested signature envelope against independently trusted signer keys and apply their own policy to manifest paths and file resolution. A matching content digest does not by itself establish that a path or filename is authoritative.
 
-The migration helpers convert supported V1 records, envelopes, and containers into the current V2 representation. They preserve historical signed-payload semantics where required; they do not re-sign old content or establish signer trust. The artifact-inspection helper can report header support or structural validity, but neither mode performs signer authorization or establishes cryptographic authenticity. Applications must perform normal verification after migration or inspection.
+The explicit `migrate*V1ToV2()` helpers convert supported V1 records, envelopes, and containers into V2 representations. They preserve historical signed-payload semantics where required; they do not re-sign old content or establish signer trust. The separate V3 legacy-preservation helper retains exact source bytes and a digest without reissuing them. Artifact inspection can report header support or structural validity, but neither inspection nor migration establishes signer authorization or cryptographic authenticity. Applications must perform normal version-specific verification after migration or inspection.
 
 ## Cryptographic implementation and agility
 

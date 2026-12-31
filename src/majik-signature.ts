@@ -1,10 +1,11 @@
 /**
  * Stable Majik Signature facade.
  *
- * The latest protocol (v2) is used for new operations. Use
- * `MajikSignature.v1` when a workflow explicitly requires legacy v1.
- * Verification dispatches only from the declared signature version and never
- * retries a failed v2 verification as v1.
+ * The latest protocol (v3) is used for new records and single-file workflows.
+ * Use `MajikSignature.v2` for V2 maps, TSA, sessions, revisions, and legacy
+ * single-file artifacts; use `MajikSignature.v1` only for V1 compatibility.
+ * Verification dispatches from the declared record version and never retries
+ * a failed verification under another protocol.
  */
 import type { MajikKey, KeyId as MajikKeyId } from "@majikah/majik-key";
 import {
@@ -24,7 +25,8 @@ import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
 import { decodeCBOR } from "./core/cbor/index.js";
 import { parseV1SignatureFromCBORValue } from "./protocol/v1/signature.js";
 import { parseV2SignatureFromCBORValue } from "./protocol/v2/signature.js";
-import { base64ToBytes, bytesToBase64 } from "./core/hash/index.js";
+import { base64ToBytes, bytesToBase64, HASH_ALGORITHM_ID } from "./core/hash/index.js";
+import { DEFAULT_SIGNATURE_ALGORITHMS } from "./core/signature/index.js";
 import {
   exceedsUtf8ByteLimit,
   getOwnDataProperty,
@@ -36,8 +38,9 @@ import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 import { MajikSignatureV2 } from "./protocol/v2/handler.js";
 import { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
 import { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
-import { MajikSignatureV3 as MajikSignatureV3Handler } from "./protocol/v3/handler.js";
+import { MajikSignatureV3 } from "./protocol/v3/handler.js";
 import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
+import { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
 import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
 import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 import type {
@@ -101,12 +104,24 @@ import type {
   MajikSignatureV3JSON,
   VerificationResultV3,
   VerifyOptionsV3,
+  SignOptionsV3,
 } from "./protocol/v3/types.js";
+import type {
+  SignFileV3Options,
+  SignFileV3Result,
+  SignFileDetachedV3Result,
+  VerifyFileV3Options,
+  FileVerificationV3,
+  EnvelopeInputV3,
+} from "./protocol/v3/embed.js";
 import { hashSource } from "./core/streaming/sha256-stream.js";
 import type {
   StreamingByteSource,
   StreamingHashOptions,
 } from "./core/hash/streaming/types.js";
+
+/** Options for default V3 raw-record signing; the facade constructs an open issuer policy. */
+export type MajikSignatureSignOptionsV3 = Omit<SignOptionsV3, "policyHash">;
 
 /** Accepted signature representations for the version-dispatching root facade. */
 export type SignatureInput =
@@ -158,26 +173,29 @@ function isExpectedSignerV3(value: unknown): value is ExpectedSignerV3 {
 }
 
 /**
- * Stable, version-neutral API. Unsuffixed signing and file operations use V2;
- * verification dispatches only from an explicitly declared record version.
- * The explicit `v1` and `v2` handlers remain available for version-specific work.
+ * Stable facade for Majik Signature's current protocol and explicit legacy APIs.
+ * Unsuffixed record and single-file signing operations use V3. Operations
+ * without a V3 schema (MJKSMAP, SignRoom sessions, TSA, and archive revisions)
+ * remain available through the explicit V2 handler.
  */
 export class MajikSignature {
-  /** Current default protocol used by unsuffixed signing operations. */
-  static readonly currentProtocolVersion = 2 as const;
-  /** Explicit legacy v1 handler; use for compatibility workflows only. */
+  /** Current default protocol used by unsuffixed signing and file operations. */
+  static readonly currentProtocolVersion = 3 as const;
+  /** Explicit legacy V1 handler; use for compatibility workflows only. */
   static readonly v1 = Object.freeze(new MajikSignatureV1());
-  /** Explicit current v2 handler. */
+  /** Explicit V2 handler for existing artifacts and V2-only capabilities. */
   static readonly v2 = Object.freeze(new MajikSignatureV2());
-  /** Explicit V3 handler; V2 remains the default until the 3.0.0 release. */
-  static readonly v3 = Object.freeze(new MajikSignatureV3Handler());
+  /** Current V3 handler for policy-bound signatures and authenticated seals. */
+  static readonly v3 = Object.freeze(new MajikSignatureV3());
 
-  /** Latest V2 signature-record model; use v1.Signature for legacy V1 records. */
-  static readonly Signature = MajikSignatureRecordV2;
+  /** Current V3 signature-record model. */
+  static readonly Signature = MajikSignatureRecordV3;
 
-  /** The latest envelope and map models. */
-  static readonly Envelope = MajikSignatureEnvelopeV2;
+  /** Current V3 envelope model. V2-only MJKSMAP and SignRoom models remain explicit below. */
+  static readonly Envelope = MajikSignatureEnvelopeV3;
+  /** V2-only map model; V3 does not define an MJKSMAP schema. */
   static readonly Map = MajikSignatureMapV2;
+  /** V2-only session model; V3 does not define a SignRoom session schema. */
   static readonly Session = MajikSignatureSessionV2;
 
   /** Verify chronological signer order in an embedded V2 file. */
@@ -553,11 +571,37 @@ export class MajikSignature {
     return MajikSignature.v2.canSign(file, signer, options);
   }
 
-  static seal(file: FileLike, key: MajikKey, options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: SignOptionsV2["hashAlgorithm"] } = {}) {
+  /** Apply the current V3 authenticated seal to an embedded file. */
+  static seal(
+    file: FileLike,
+    key: MajikKey,
+    options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: import("./core/hash/index.js").HashAlgorithmId } = {},
+  ) {
+    return MajikSignature.v3.sealFile(file, key, options);
+  }
+
+  /** Verify the current V3 authenticated seal; trust remains caller-controlled. */
+  static verifySeal(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean; expectedSealer?: ExpectedSignerV3 } = {},
+  ) {
+    return MajikSignature.v3.verifySealFile(file, options);
+  }
+
+  /** Explicit V2 hash-based seal for existing V2 artifacts. */
+  static sealV2(
+    file: FileLike,
+    key: MajikKey,
+    options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: SignOptionsV2["hashAlgorithm"] } = {},
+  ) {
     return MajikSignature.v2.seal(file, key, options);
   }
 
-  static verifySeal(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+  /** Explicit V2 seal verification for existing V2 artifacts. */
+  static verifySealV2(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ) {
     return MajikSignature.v2.verifySeal(file, options);
   }
 
@@ -635,10 +679,62 @@ export class MajikSignature {
   }
 
   /**
-   * Create a v2 signature record for content bytes or UTF-8 encoded text.
-   * The supplied MajikKey must be unlocked and contain the selected signing keys.
+   * Create a V3 signature record for bytes or UTF-8 text. The facade commits
+   * the record to a default open-signer, issuer-algorithm policy; use
+   * MajikSignature.v3.createEnvelope() when a custom envelope policy is needed.
    */
-  static sign(
+  static async sign(
+    content: Uint8Array | string,
+    key: MajikKey,
+    options: MajikSignatureSignOptionsV3 = {},
+  ): Promise<MajikSignatureRecordV3> {
+    const algorithms = options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+    const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    const policy = MajikSignatureEnvelopeV3.empty(
+      { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
+      key.fingerprint,
+      algorithms,
+    );
+    return MajikSignatureRecordV3.sign(content, key, {
+      ...options,
+      algorithms,
+      hashAlgorithm,
+      policyHash: policy.createPolicyHash(hashAlgorithm),
+    });
+  }
+
+  /**
+   * Sign a streaming byte source using bounded-memory hashing and a V3 policy
+   * commitment. The stream is consumed once and is never buffered in full.
+   */
+  static async signStream(
+    source: StreamingByteSource,
+    key: MajikKey,
+    options: MajikSignatureSignOptionsV3 & { streaming?: StreamingHashOptions } = {},
+  ): Promise<MajikSignatureRecordV3> {
+    const { streaming, ...signOptions } = options;
+    const algorithms = signOptions.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS;
+    const hashAlgorithm = signOptions.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    const hashed = await hashSource(source, {
+      ...(streaming ?? {}),
+      algorithm: hashAlgorithm,
+    });
+    if (!hashed.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
+    const policy = MajikSignatureEnvelopeV3.empty(
+      { signers: { mode: "open" }, algorithms: { mode: "issuer" } },
+      key.fingerprint,
+      algorithms,
+    );
+    return MajikSignatureRecordV3.signHash(hashed.hash, key, {
+      ...signOptions,
+      algorithms,
+      hashAlgorithm,
+      policyHash: policy.createPolicyHash(hashAlgorithm),
+    });
+  }
+
+  /** Explicit V2 raw-record signing for existing V2 integrations. */
+  static signV2(
     content: Uint8Array | string,
     key: MajikKey,
     options: SignOptionsV2 = {},
@@ -646,11 +742,8 @@ export class MajikSignature {
     return MajikSignature.v2.sign(content, key, options);
   }
 
-  /**
-   * Sign a streaming byte source using bounded-memory hashing.
-   * The source must be fully consumed and, when supplied, match totalBytes.
-   */
-  static signStream(
+  /** Explicit V2 streaming signing for existing V2 integrations. */
+  static signStreamV2(
     source: StreamingByteSource,
     key: MajikKey,
     options: SignOptionsV2 & { streaming?: StreamingHashOptions } = {},
@@ -977,16 +1070,59 @@ export class MajikSignature {
     return MajikSignatureRecordV1.verifyCompact(content, compact, trustedKeys);
   }
 
-  /** Build a v2 expected-signer descriptor from a MajikKey's public keys. */
+  /** Build the current V3 expected-signer descriptor from a MajikKey. */
   static expectedSignerFromKey(
     key: MajikKey,
-    algorithms?: readonly string[],
+    algorithms: readonly MajikKeyId[] = DEFAULT_SIGNATURE_ALGORITHMS,
+  ): ExpectedSignerV3 {
+    return MajikSignature.v3.expectedSignerFromKey(key, algorithms);
+  }
+
+  /** Build a V2 expected-signer descriptor for V2-only workflows. */
+  static expectedSignerFromKeyV2(
+    key: MajikKey,
+    algorithms?: readonly MajikKeyId[],
   ): ExpectedSignerV2 {
     return MajikSignature.v2.expectedSignerFromKey(key, algorithms);
   }
 
-  /** Sign a file and embed the resulting v2 envelope in its supported format. */
+  /** Sign and embed one file using the current V3 protocol. */
   static signFile(
+    file: FileLike,
+    key: MajikKey,
+    options: SignFileV3Options = {},
+  ): Promise<SignFileV3Result> {
+    return MajikSignature.v3.signFile(file, key, options);
+  }
+
+  /** Sign one file without embedding and return a V3 MJKSIG sidecar. */
+  static signFileDetached(
+    file: FileLike,
+    key: MajikKey,
+    options: SignFileV3Options = {},
+  ): Promise<SignFileDetachedV3Result> {
+    return MajikSignature.v3.signFileDetached(file, key, options);
+  }
+
+  /** Verify one embedded V3 file using caller-supplied signer trust inputs. */
+  static verifyFile(
+    file: FileLike,
+    options: VerifyFileV3Options = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignature.v3.verifyFile(file, options);
+  }
+
+  /** Verify one file against a V3 envelope or detached MJKSIG sidecar. */
+  static verifyFileDetached(
+    file: FileLike,
+    envelope: EnvelopeInputV3,
+    options: VerifyFileV3Options = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignature.v3.verifyFileDetached(file, envelope, options);
+  }
+
+  /** Explicit V2 single-file APIs for existing V2 artifacts. */
+  static signFileV2(
     file: FileLike,
     key: MajikKey,
     options: SignFileV2Options = {},
@@ -994,8 +1130,7 @@ export class MajikSignature {
     return MajikSignature.v2.signFile(file, key, options);
   }
 
-  /** Sign a file without embedding; return the clean file and detached v2 evidence. */
-  static signFileDetached(
+  static signFileDetachedV2(
     file: FileLike,
     key: MajikKey,
     options: SignFileV2Options = {},
@@ -1003,16 +1138,14 @@ export class MajikSignature {
     return MajikSignature.v2.signFileDetached(file, key, options);
   }
 
-  /** Extract and verify an embedded v2 envelope using the configured expected signers. */
-  static verifyFile(
+  static verifyFileV2(
     file: FileLike,
     options: VerifyFileV2Options = {},
   ): Promise<FileVerificationV2> {
     return MajikSignature.v2.verifyFile(file, options);
   }
 
-  /** Verify file content against a supplied detached v2 envelope. */
-  static verifyFileDetached(
+  static verifyFileDetachedV2(
     file: FileLike,
     envelope: EnvelopeInputV2,
     options: VerifyFileV2Options = {},
@@ -1077,16 +1210,33 @@ export class MajikSignature {
     return MajikSignature.v2.summarizeBatchVerification(results);
   }
 
-  /** Extract and parse the v2 envelope from a supported file without verifying signer trust. */
+  /** Extract a V3 envelope from a supported file without verifying signer trust. */
   static extractEnvelope(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ) {
+    return MajikSignature.v3.extractEnvelope(file, options);
+  }
+
+  /** Apply a V3 signer-authenticated seal; the sealer must be an envelope participant. */
+  static sealFile(
+    file: FileLike,
+    sealer: MajikKey,
+    options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: import("./core/hash/index.js").HashAlgorithmId } = {},
+  ) {
+    return MajikSignature.v3.sealFile(file, sealer, options);
+  }
+
+  /** Explicit V2 envelope extraction for existing V2 artifacts. */
+  static extractEnvelopeV2(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ) {
     return MajikSignature.v2.extractEnvelope(file, options);
   }
 
-  /** Add an integrity seal to the file's v2 envelope; signer verification remains separate. */
-  static sealFile(
+  /** Explicit V2 hash seal for existing V2 artifacts. */
+  static sealFileV2(
     file: FileLike,
     sealedBy: string,
     options: {
