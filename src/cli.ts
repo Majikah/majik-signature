@@ -399,7 +399,12 @@ export function createProgram(version = "test"): Command {
     .description("Create a requester-bound V3 timestamp request for one signer in an embedded or detached envelope.")
     .option("--detached <path>", "Detached V3 .mjksig sidecar containing the envelope.")
     .option("--signer <fingerprint>", "Signer fingerprint; required when the envelope has multiple signers.")
-    .addOption(new (Command as any).Option("--scope <scope>").choices(["signature", "content"]).default("signature"))
+    .option("--scope <scope>", "Digest scope to timestamp: signature or content.", (value: string) => {
+      if (value !== "signature" && value !== "content") {
+        throw new Error("V3 timestamp scope must be signature or content.");
+      }
+      return value;
+    }, "signature")
     .requiredOption("-o, --output <path>", "Path for the timestamp request JSON.")
     .option("--overwrite", "Allow replacing an existing request file.")
     .option("--json", "Print the structured request result as JSON.")
