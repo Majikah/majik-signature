@@ -867,6 +867,7 @@ export class MajikSignatureV2 implements V2Contract, MajikSignatureProtocolFacad
   static verifyFileDetachedChain(file: FileLike, envelope: EnvelopeInputV2, options: VerifyFileV2Options = {}) {
     return MajikSignatureEmbedV2.verifyFileDetachedChain(file, envelope, options);
   }
+  /** Normalizes the requested signing sequence into trusted V2 signer descriptors. */
   static normalizeExpectedOrder(expectedOrder: readonly (MajikKey | ExpectedSignerV2)[]) {
     return MajikSignatureEmbedV2.normalizeExpectedOrder(expectedOrder);
   }

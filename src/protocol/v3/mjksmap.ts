@@ -220,12 +220,17 @@ export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMap
 
   /** Returns the protocol version implemented by this facade. */
   get version(): 3 { return 3; }
+  /** Returns the canonical creation timestamp committed by this manifest. */
   get createdAt(): string { return this.#createdAt; }
+  /** Returns the number of file entries in this manifest. */
   get size(): number { return this.#entries.length; }
+  /** Returns the normalized, path-sorted V3 manifest entries. */
   get entries(): readonly MjksMapEntryV3[] {
     return Object.freeze(this.#entries.map(copyEntry));
   }
+  /** Returns the algorithm-tagged digest committed by the V3 manifest root. */
   get rootHash(): ReturnType<MajikHash["toJSON"]> { return { ...this.#rootHash }; }
+  /** Returns the issuer-authenticated envelope that signs the V3 manifest root. */
   get rootEnvelope(): MajikSignatureEnvelopeV3 {
     return MajikSignatureEnvelopeV3.fromJSON(this.#rootEnvelope.toJSON());
   }
