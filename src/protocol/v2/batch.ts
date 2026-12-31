@@ -653,6 +653,8 @@ async function verifyEnvelope(
         : "Envelope contains no signatures",
       keySource: "embedded",
       handler: "mjksmap",
+      trusted: false,
+      cryptographicallyValid: false,
     });
   } else {
     for (const record of records) {
@@ -708,25 +710,6 @@ async function verifyEnvelope(
       }
 
       const callerSigner = trusted.get(record.signerId);
-      if (
-        !callerSigner &&
-        (options.expectedSigners !== undefined || options.expectedSignerId !== undefined) &&
-        !options.allowEmbeddedSigners
-      ) {
-        results.push({
-          ...invalidRecordResult(
-            record,
-            `No trusted public-key set was supplied for signer ${record.signerId}`,
-          ),
-          keySource: "embedded",
-          handler: "mjksmap",
-          ...(revisionAware && versionIndex < versions.length - 1
-            ? { commitmentOnly: true as const, revisionVersion: versions[versionIndex].version }
-            : {}),
-        });
-        continue;
-      }
-
       const signer: ExpectedSignerV2 = callerSigner ?? {
         signerId: record.signerId,
         keys: record.keys.map((key) => ({ ...key })),
@@ -741,8 +724,21 @@ async function verifyEnvelope(
             : {}),
         },
       );
+      const trustedPolicyFailure =
+        !callerSigner &&
+        (options.requireTrustedSigners === true ||
+          ((options.expectedSigners !== undefined || options.expectedSignerId !== undefined) &&
+            !options.allowEmbeddedSigners));
+      const trustReason = trustedPolicyFailure
+        ? `No trusted public-key set was supplied for signer ${record.signerId}`
+        : undefined;
       results.push({
         ...verification,
+        cryptographicallyValid: verification.valid,
+        trusted: Boolean(callerSigner),
+        ...(trustedPolicyFailure
+          ? { valid: false, reason: trustReason, trustReason }
+          : {}),
         keySource: callerSigner ? "caller" : "embedded",
         handler: "mjksmap",
         ...(revisionAware && versionIndex < versions.length - 1
@@ -770,6 +766,14 @@ async function verifyEnvelope(
     ? envelope.verifySeal()
     : { valid: true };
   const signaturesValid = results.length > 0 && results.every((result) => result.valid);
+  const trusted = results.length > 0 && results.every((result) => result.trusted);
+  const cryptographicallyValid =
+    results.every((result) => result.cryptographicallyValid) &&
+    policyIntegrity.valid &&
+    versionChainIntegrity.valid &&
+    sealIntegrity.valid &&
+    fileContentValid &&
+    latestRevisionSignatureFound;
   const valid =
     signaturesValid &&
     policyIntegrity.valid &&
@@ -779,6 +783,8 @@ async function verifyEnvelope(
     latestRevisionSignatureFound;
   return {
     valid,
+    cryptographicallyValid,
+    trusted,
     results,
     envelope,
     handler: "mjksmap",
