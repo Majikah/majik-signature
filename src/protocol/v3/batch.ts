@@ -6,6 +6,7 @@
  */
 import type { MajikKey } from "@majikah/majik-key";
 import { normalizeToBytes } from "../../core/embed/utils.js";
+import { MajikHash } from "../../core/hash/index.js";
 import type { FileLike } from "../v1/types.js";
 import { MajikSignatureEmbedV3, type SignFileV3Options, type SignFileDetachedV3Result } from "./embed.js";
 import { MajikSignatureMapV3, type CreateMjksMapV3Options } from "./mjksmap.js";
@@ -94,7 +95,7 @@ export class MajikSignatureBatchV3 {
     }
     const manifest = await MajikSignatureMapV3.create(
       entries,
-      options.manifestOptions?.issuerAlgorithms ? signer : signer,
+      signer,
       options.manifestOptions,
     );
     return { manifest, files: Object.freeze(signed) };
@@ -109,13 +110,37 @@ export class MajikSignatureBatchV3 {
     const manifestVerification = await manifest.verifyRoot(options);
     const results: BatchFileVerificationV3[] = [];
     for (const input of files) {
-      const result = await manifest.verifyEntry(input.path, input.file as Blob, options);
+      const entry = manifest.getByPath(input.path);
+      if (!entry) {
+        results.push({
+          path: input.path,
+          valid: false,
+          status: "not_found",
+          reason: "V3 batch path does not exist in the authenticated manifest",
+        });
+        continue;
+      }
+      const result = await MajikSignatureEmbedV3.verifyFileDetached(
+        input.file,
+        entry.envelope,
+        options,
+      );
+      const matchingDigests = result.results.every((item) =>
+        item.verification.contentHash !== undefined &&
+        MajikHash.fromJSON(item.verification.contentHash)
+          .equals(MajikHash.fromJSON(entry.contentHash)),
+      );
+      const valid = manifestVerification.valid && result.valid && matchingDigests;
       results.push({
         path: input.path,
-        valid: manifestVerification.valid && result.valid,
-        status: result.status,
-        ...(result.entryVerification ? { entryVerification: result.entryVerification } : {}),
-        ...(result.reason ? { reason: result.reason } : {}),
+        valid,
+        status: matchingDigests ? "path_match" : "path_tampered",
+        entryVerification: result,
+        ...(!valid ? {
+          reason: !matchingDigests
+            ? "V3 batch file content digest does not match the path committed by the manifest"
+            : (result.reason ?? "V3 batch file signature verification failed"),
+        } : {}),
       });
     }
     const verifiedCount = results.filter((entry) => entry.valid).length;
