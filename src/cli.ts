@@ -16,6 +16,7 @@ import {
   runSign,
   runVerify,
 } from "./cli-core/operations.js";
+import { runTsaRequestV3, runTsaAttachV3 } from "./cli-core/v3.js";
 
 import { printFailure, printJsonResult, printResult } from "./cli-core/output.js";
 
@@ -27,6 +28,8 @@ import type {
   SealCliOptions,
   SignCliOptions,
   VerifyCliOptions,
+  TsaRequestCliOptions,
+  TsaAttachCliOptions,
 } from "./cli-core/types.js";
 
 function parseCsv(value: string): string[] {
@@ -44,6 +47,14 @@ function parsePositiveInteger(value: string): number {
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
     throw new Error("Expected a positive safe integer.");
+  }
+  return parsed;
+}
+
+function parseNonNegativeInteger(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error("Expected a non-negative safe integer.");
   }
   return parsed;
 }
@@ -204,7 +215,7 @@ export function createProgram(version = "test"): Command {
       [],
     )
     .option("--quorum <minimumSigners>", "Minimum distinct signer count required by the V2/V3 policy.", parsePositiveInteger)
-    .option("--tsa-token <path>", "Pre-issued Majik Timestamp token JSON; select --v2 (one detached file).")
+    .option("--tsa-token <path>", "Pre-issued V2 Majik Timestamp token JSON; select --v2 (one detached file).")
     .option("--continue-on-error", "Continue batch processing after individual file failures.")
     .option("--overwrite", "Allow replacing an existing separate output.")
     .option("--json", "Print the structured operation result as JSON.")
@@ -249,6 +260,10 @@ export function createProgram(version = "test"): Command {
       "--require-trusted-sealer",
       "Fail unless an envelope seal matches the caller-trusted sealer descriptor.",
     )
+    .option("--trusted-tsa <path>", "Public-key-only ExpectedSignerV3 descriptor for the timestamp authority.")
+    .option("--require-trusted-tsa", "Fail unless every signer has a trusted signature-scope V3 timestamp.")
+    .option("--max-timestamp-age-ms <milliseconds>", "Reject V3 timestamp tokens older than this age.", parseNonNegativeInteger)
+    .option("--max-timestamp-future-skew-ms <milliseconds>", "Maximum accepted V3 timestamp future skew; defaults to zero.", parseNonNegativeInteger)
     .option(
       "--required-signer <fingerprint>",
       "Additional signer identity that must be present; repeat for multiple identities.",
@@ -279,6 +294,13 @@ export function createProgram(version = "test"): Command {
       if ((options.trustedSealer || options.requireTrustedSealer) && schemaVersion !== 3) {
         failUsage("--trusted-sealer and --require-trusted-sealer require V3 verification.");
       }
+      if ((options.trustedTsa || options.requireTrustedTsa || options.maxTimestampAgeMs !== undefined ||
+          options.maxTimestampFutureSkewMs !== undefined) && schemaVersion !== 3) {
+        failUsage("--trusted-tsa, --require-trusted-tsa, and V3 timestamp age options require V3 verification.");
+      }
+      if (options.requireTrustedTsa && !options.trustedTsa) {
+        failUsage("--require-trusted-tsa requires --trusted-tsa.");
+      }
       if (options.requireTrustedSealer && !options.trustedSealer) {
         failUsage("--require-trusted-sealer requires --trusted-sealer.");
       }
@@ -294,8 +316,14 @@ export function createProgram(version = "test"): Command {
         keyPath: options.key,
         trustedSignerPaths: options.trustedSigner ?? [],
         ...(options.trustedSealer ? { trustedSealerPath: options.trustedSealer } : {}),
+        ...(options.trustedTsa ? { trustedTsaPath: options.trustedTsa } : {}),
         requireTrusted: Boolean(options.requireTrusted),
         requireTrustedSealer: Boolean(options.requireTrustedSealer),
+        requireTrustedTimestamps: Boolean(options.requireTrustedTsa),
+        ...(options.maxTimestampAgeMs !== undefined ? { maxTimestampAgeMs: options.maxTimestampAgeMs } : {}),
+        ...(options.maxTimestampFutureSkewMs !== undefined
+          ? { maxTimestampFutureSkewMs: options.maxTimestampFutureSkewMs }
+          : {}),
         ...(options.requiredSigner?.length ? { requiredSignerIds: options.requiredSigner } : {}),
         ...(options.quorum !== undefined ? { quorumSize: options.quorum } : {}),
         detachedPath: options.detached,
@@ -359,6 +387,73 @@ export function createProgram(version = "test"): Command {
           printResult(response);
         }
 
+        process.exitCode = response.ok ? 0 : 1;
+      } catch (error) {
+        printFailure(error);
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command("tsa-request <input>")
+    .description("Create a requester-bound V3 timestamp request for one signer in an embedded or detached envelope.")
+    .option("--detached <path>", "Detached V3 .mjksig sidecar containing the envelope.")
+    .option("--signer <fingerprint>", "Signer fingerprint; required when the envelope has multiple signers.")
+    .option("--scope <scope>", "Digest scope to timestamp: signature or content.", (value: string) => {
+      if (value !== "signature" && value !== "content") {
+        throw new Error("V3 timestamp scope must be signature or content.");
+      }
+      return value;
+    }, "signature")
+    .requiredOption("-o, --output <path>", "Path for the timestamp request JSON.")
+    .option("--overwrite", "Allow replacing an existing request file.")
+    .option("--json", "Print the structured request result as JSON.")
+    .action(async (input: string, options: Record<string, any>) => {
+      const normalized: TsaRequestCliOptions = {
+        input,
+        ...(options.detached ? { detachedPath: options.detached } : {}),
+        ...(options.signer ? { signerId: options.signer } : {}),
+        scope: options.scope,
+        output: options.output,
+        overwrite: Boolean(options.overwrite),
+        json: Boolean(options.json),
+      };
+      try {
+        const response = await runTsaRequestV3(normalized);
+        if (normalized.json) printJsonResult(response);
+        else printResult(response);
+        process.exitCode = response.ok ? 0 : 1;
+      } catch (error) {
+        printFailure(error);
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command("tsa-attach <input>")
+    .description("Attach a V3 TSA token after matching it to the exact saved request.")
+    .requiredOption("--token <path>", "V3 timestamp token JSON returned by the TSA.")
+    .requiredOption("--request <path>", "Exact request JSON previously created by tsa-request.")
+    .requiredOption("--signer <fingerprint>", "Fingerprint of the envelope signer being timestamped.")
+    .option("--detached <path>", "Detached V3 .mjksig sidecar to update; otherwise update the embedded file.")
+    .option("-o, --output <path>", "Output path; defaults to updating the selected artifact in place.")
+    .option("--overwrite", "Allow replacing an existing separate output.")
+    .option("--json", "Print the structured attachment result as JSON.")
+    .action(async (input: string, options: Record<string, any>) => {
+      const normalized: TsaAttachCliOptions = {
+        input,
+        ...(options.detached ? { detachedPath: options.detached } : {}),
+        tokenPath: options.token,
+        requestPath: options.request,
+        signerId: options.signer,
+        output: options.output,
+        overwrite: Boolean(options.overwrite),
+        json: Boolean(options.json),
+      };
+      try {
+        const response = await runTsaAttachV3(normalized);
+        if (normalized.json) printJsonResult(response);
+        else printResult(response);
         process.exitCode = response.ok ? 0 : 1;
       } catch (error) {
         printFailure(error);

@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/majik-timestamp-v3.schema.json",
+  "title": "MajikTimestamp V3",
+  "description": "Structural JSON schema for a V3 deterministic-CBOR timestamp attestation. It does not verify the nested signature, TSA trust, nonce uniqueness, freshness, or clock accuracy.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 3
+    },
+    "payloadVersion": {
+      "const": 3
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "payload": {
+      "$ref": "#/$defs/MajikTSAPayloadV3"
+    },
+    "policy": {
+      "$ref": "#/$defs/MajikTimestampPolicyV3"
+    },
+    "signature": {
+      "$ref": "#/$defs/MajikSignatureRecordV3"
+    }
+  },
+  "required": [
+    "version",
+    "payloadVersion",
+    "id",
+    "payload",
+    "policy",
+    "signature"
+  ],
+  "$defs": {
+    "Base64Bytes": {
+      "type": "string",
+      "minLength": 1,
+      "contentEncoding": "base64",
+      "contentMediaType": "application/octet-stream"
+    },
+    "Base64_32_Bytes": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "contentEncoding": "base64",
+      "contentMediaType": "application/octet-stream",
+      "description": "Canonical Base64 encoding of exactly 32 bytes; runtime validation checks canonical decoding."
+    },
+    "HashEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "enum": [
+            "hash:sha-256",
+            "hash:sha-384",
+            "hash:sha-512",
+            "hash:sha3-256",
+            "hash:sha3-512"
+          ]
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{2})+$",
+          "description": "Lowercase hexadecimal digest; runtime validation enforces algorithm-specific byte length."
+        }
+      },
+      "required": [
+        "alg",
+        "hash"
+      ]
+    },
+    "TimestampDigestV3": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/HashEntry"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "enum": [
+                "content",
+                "signature"
+              ]
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        }
+      ]
+    },
+    "TSAIdentityV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "signerFingerprint": {
+          "$ref": "#/$defs/Base64_32_Bytes"
+        },
+        "policyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "id",
+        "signerFingerprint"
+      ]
+    },
+    "MajikTSAPayloadV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "digest": {
+          "$ref": "#/$defs/TimestampDigestV3"
+        },
+        "nonce": {
+          "$ref": "#/$defs/Base64_32_Bytes"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "accuracyMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "tsa": {
+          "$ref": "#/$defs/TSAIdentityV3"
+        }
+      },
+      "required": [
+        "requestId",
+        "digest",
+        "nonce",
+        "timestamp",
+        "tsa"
+      ]
+    },
+    "MajikTimestampPolicyV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "tsaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "signerId": {
+          "$ref": "#/$defs/Base64_32_Bytes"
+        },
+        "algorithms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "description": "Sorted Majik Key signature-purpose algorithm identifiers; order is checked at runtime."
+        }
+      },
+      "required": [
+        "version",
+        "tsaId",
+        "signerId",
+        "algorithms"
+      ]
+    },
+    "SignerKeyEntryV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "publicKey": {
+          "$ref": "#/$defs/Base64Bytes"
+        }
+      },
+      "required": [
+        "id",
+        "publicKey"
+      ]
+    },
+    "SignatureEntryV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "signature": {
+          "$ref": "#/$defs/Base64Bytes"
+        }
+      },
+      "required": [
+        "alg",
+        "signature"
+      ]
+    },
+    "MajikSignatureRecordV3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "payloadVersion": {
+          "const": 3
+        },
+        "signerId": {
+          "$ref": "#/$defs/Base64_32_Bytes"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SignerKeyEntryV3"
+          }
+        },
+        "contentHash": {
+          "$ref": "#/$defs/HashEntry"
+        },
+        "contentType": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SignatureEntryV3"
+          }
+        },
+        "policyHash": {
+          "$ref": "#/$defs/HashEntry"
+        },
+        "validUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "versionChainHash": {
+          "$ref": "#/$defs/HashEntry"
+        },
+        "sessionContextHash": {
+          "$ref": "#/$defs/HashEntry"
+        }
+      },
+      "required": [
+        "version",
+        "payloadVersion",
+        "signerId",
+        "keys",
+        "contentHash",
+        "timestamp",
+        "signatures",
+        "policyHash"
+      ],
+      "description": "Nested V3 signature used by a timestamp authority. Nested TSA fields are intentionally prohibited."
+    }
+  }
+}

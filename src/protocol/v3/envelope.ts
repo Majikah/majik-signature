@@ -28,6 +28,11 @@ import {
 } from "../../core/constants.js";
 import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
+import {
+  evaluateSignerTrust,
+  evaluateSignerTrustWithTrustedTime,
+} from "../../core/trust/evaluate.js";
+import type { TrustEvaluationContext, TrustPurpose, TrustedSignerResolution } from "../../core/trust/types.js";
 import { SignatureValidator } from "../../core/signature/validator.js";
 import { resolveSignatureAlgorithms } from "../../core/signature/index.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
@@ -233,6 +238,22 @@ function matchesSigner(record: MajikSignatureV3JSON, expected: ExpectedSignerV3)
   }
 }
 
+function trustedResolutionFromExpected(
+  expected: ExpectedSignerV3,
+  purpose: TrustPurpose,
+): TrustedSignerResolution {
+  return {
+    signerId: expected.signerId,
+    identityStatus: "trusted",
+    authorizedPurposes: [purpose],
+    keys: expected.keys.map((entry) => ({
+      ...entry,
+      status: "active" as const,
+    })),
+    sourceId: "explicit-expected-signer",
+  };
+}
+
 function envelopeSnapshot(policy: EnvelopePolicyV3, signatures: readonly MajikSignatureRecordV3[]): MultiSigEnvelopeV3JSON {
   const algorithms = unionIds(signatures.flatMap((entry) => entry.algorithms)) as KeyId[];
   return {
@@ -434,9 +455,34 @@ export class MajikSignatureEnvelopeV3 {
     };
   }
 
+  /**
+   * Attach a V3 timestamp token to one existing signer record without changing
+   * the signed envelope policy. TSA attachment changes the envelope snapshot,
+   * so it must occur before the envelope is sealed.
+   */
+  async withTSA(
+    signerId: MajikKeyFingerprint,
+    token: import("./types.js").MajikTimestampV3,
+    options: import("./types.js").TSAVerificationOptionsV3 = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    if (this.isSealed) throw new TypeError("A sealed V3 envelope cannot be modified to attach a timestamp");
+    const index = this.#signatures.findIndex((entry) => entry.signerId === signerId);
+    if (index < 0) throw new TypeError("The requested V3 TSA signer does not exist in this envelope");
+    const updated = await this.#signatures[index].withTSA(token, options);
+    const signatures = this.#signatures.map((entry, current) => current === index ? updated : entry);
+    return new MajikSignatureEnvelopeV3({
+      policy: this.#policy,
+      signatures,
+    }, ENVELOPE_TOKEN);
+  }
+
   async withSeal(
     key: MajikKey,
-    options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId } = {},
+    options: {
+      timestamp?: string;
+      hashAlgorithm?: HashAlgorithmId;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     if (this.isSealed) throw new TypeError("V3 envelope is already sealed");
     const signer = this.#signatures.find((entry) => entry.signerId === key.fingerprint);
@@ -466,6 +512,7 @@ export class MajikSignatureEnvelopeV3 {
       policyHash: signer.policyHash,
       timestamp,
       contentType: SEAL_CONTENT_TYPE,
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     const seal: EnvelopeSealV3 = {
       version: 3,
@@ -481,7 +528,10 @@ export class MajikSignatureEnvelopeV3 {
     }, ENVELOPE_TOKEN);
   }
 
-  async verifySeal(expectedSealer?: ExpectedSignerV3): Promise<SealVerificationV3> {
+  async verifySeal(
+    expectedSealer?: ExpectedSignerV3,
+    options: import("./types.js").VerifyOptionsV3 = {},
+  ): Promise<SealVerificationV3> {
     if (!this.#seal) return {
       valid: false, cryptographicallyValid: false, trusted: false,
       reason: "V3 envelope is not sealed",
@@ -526,6 +576,7 @@ export class MajikSignatureEnvelopeV3 {
       payload,
       this.#seal.signature,
       expected,
+      options,
     );
     const trusted = expectedSealer !== undefined &&
       matchesSigner(this.#seal.signature, expectedSealer);
@@ -542,6 +593,9 @@ export class MajikSignatureEnvelopeV3 {
   }
 
   async verify(options: VerifyEnvelopeOptionsV3 = {}): Promise<EnvelopeVerificationV3> {
+    const verificationDate = options.now ?? new Date();
+    const verificationTime = verificationDate.toISOString();
+    const trustContext: TrustEvaluationContext = { verificationTime };
     const policyIntegrity = this.verifyPolicyIntegrity();
     const trusted = new Map((options.expectedSigners ?? []).map((entry) => [entry.signerId, entry]));
     if (trusted.size !== (options.expectedSigners ?? []).length) {
@@ -550,9 +604,48 @@ export class MajikSignatureEnvelopeV3 {
     const results: EnvelopeVerificationV3["results"] = [];
     for (const signature of this.#signatures) {
       const expected = trusted.get(signature.signerId);
-      // Verify primitive signatures against the record's exact embedded public
-      // keys first. The supplied descriptor is a separate identity/trust check;
-      // a missing or mismatched trust input must not rewrite crypto validity.
+      // Resolve trust separately from cryptographic verification. Embedded keys
+      // are used only to verify the signature bytes; they never create trust.
+      const resolution = expected !== undefined
+        ? trustedResolutionFromExpected(expected, "signer")
+        : options.trustProvider
+        ? await options.trustProvider.resolveSigner({
+            signerId: signature.signerId,
+            purpose: "signer",
+            algorithms: signature.algorithms,
+            signedAt: signature.timestamp,
+            verificationTime,
+          })
+        : undefined;
+      const timestampVerification = signature.hasTSA
+        ? await signature.verifyTSA({
+            ...(options.expectedTsa ? { expectedTsa: options.expectedTsa } : {}),
+            ...(options.trustProvider ? { trustProvider: options.trustProvider } : {}),
+            ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+            now: verificationDate,
+            ...(options.maxTimestampAgeMs !== undefined ? { maxAgeMs: options.maxTimestampAgeMs } : {}),
+            ...(options.maxTimestampFutureSkewMs !== undefined
+              ? { maxFutureSkewMs: options.maxTimestampFutureSkewMs }
+              : {}),
+          })
+        : undefined;
+      const tsaScope = signature.tsa?.payload.digest.scope;
+      const trustedTime = timestampVerification?.valid &&
+        timestampVerification.trusted &&
+        tsaScope === "signature"
+        ? timestampVerification.timestamp
+        : undefined;
+      const signatureTrustContext: TrustEvaluationContext = {
+        ...trustContext,
+        signedAt: signature.timestamp,
+      };
+      const trustEvaluation = trustedTime
+        ? evaluateSignerTrustWithTrustedTime(
+            signature.toJSON(), resolution, "signer", signatureTrustContext, trustedTime,
+          )
+        : evaluateSignerTrust(
+            signature.toJSON(), resolution, "signer", signatureTrustContext,
+          );
       const signer = expectedSigner(signature.toJSON());
       const policyHash = signature.policyHash;
       const recordVerification = options.content !== undefined
@@ -560,19 +653,27 @@ export class MajikSignatureEnvelopeV3 {
             options.content,
             signature,
             signer,
-            { ...(options.now ? { now: options.now } : {}) },
+            {
+              now: verificationDate,
+              ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+            },
           )
         : await MajikSignatureRecordV3.verifyHash(
             signature.contentHash,
             signature,
             signer,
-            { ...(options.now ? { now: options.now } : {}) },
+            {
+              now: verificationDate,
+              ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+            },
           );
-      const trustedIdentity = expected !== undefined && matchesSigner(signature.toJSON(), expected);
+      const trustedIdentity = trustEvaluation.status === "trusted";
       results.push({
         verification: recordVerification,
         trusted: trustedIdentity,
         keySource: trustedIdentity ? "caller" : "embedded",
+        trustEvaluation,
+        ...(timestampVerification ? { timestamp: timestampVerification } : {}),
       });
       // Keep the policy hash binding in the envelope result even when signature bytes verify.
       if (!policyHash.equals(this.createPolicyHash(policyHash.alg))) {
@@ -590,37 +691,102 @@ export class MajikSignatureEnvelopeV3 {
         ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
       },
     );
-    const sealIntegrity = this.#seal
-      ? await this.verifySeal(options.expectedSealer)
-      : options.requireTrustedSealer
-      ? {
-          valid: false as const,
-          cryptographicallyValid: false as const,
-          trusted: false as const,
-          reason: "V3 envelope is not sealed",
-        }
-      : { valid: true as const, cryptographicallyValid: true as const, trusted: true as const };
+    let sealIntegrity: SealVerificationV3 | { valid: true; cryptographicallyValid: true; trusted: true };
+    if (this.#seal) {
+      const sealerResolution = options.expectedSealer !== undefined
+        ? trustedResolutionFromExpected(options.expectedSealer, "sealer")
+        : options.trustProvider
+        ? await options.trustProvider.resolveSigner({
+            signerId: this.#seal.sealedBy,
+            purpose: "sealer",
+            algorithms: this.#seal.signature.signatures.map((entry) => entry.alg),
+            signedAt: this.#seal.timestamp,
+            verificationTime,
+          })
+        : undefined;
+      const sealerTrustContext: TrustEvaluationContext = {
+        ...trustContext,
+        signedAt: this.#seal.timestamp,
+      };
+      const sealerTrustEvaluation = evaluateSignerTrust(
+        this.#seal.signature,
+        sealerResolution,
+        "sealer",
+        sealerTrustContext,
+      );
+      const expectedSealer = options.expectedSealer ??
+        (sealerTrustEvaluation.status === "trusted" && sealerResolution
+          ? {
+              signerId: sealerResolution.signerId,
+              keys: sealerResolution.keys.map(({ id, publicKey }) => ({ id, publicKey })),
+            }
+          : undefined);
+      const verifiedSeal = await this.verifySeal(expectedSealer, {
+        now: verificationDate,
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+      });
+      sealIntegrity = { ...verifiedSeal, trustEvaluation: sealerTrustEvaluation };
+    } else if (options.requireTrustedSealer) {
+      sealIntegrity = {
+        valid: false,
+        cryptographicallyValid: false,
+        trusted: false,
+        reason: "V3 envelope is not sealed",
+      };
+    } else {
+      sealIntegrity = { valid: true, cryptographicallyValid: true, trusted: true };
+    }
+    const timestampResults = results.flatMap((entry) =>
+      entry.timestamp ? [entry.timestamp] : [],
+    );
+    const timestampCount = timestampResults.length;
+    const trustedTimestampCount = results.filter((entry) =>
+      entry.timestamp?.valid &&
+      entry.timestamp.trusted &&
+      entry.timestamp.digest?.scope === "signature",
+    ).length;
+    const timestampTrustSatisfied = timestampCount > 0 &&
+      trustedTimestampCount === timestampCount;
+    const timestampCryptographicallyValid = results.every((entry) =>
+      !entry.timestamp ||
+      (entry.timestamp.valid && entry.timestamp.cryptographicallyValid && entry.timestamp.fresh),
+    );
+    const timestampRequirementSatisfied = !options.requireTrustedTimestamps ||
+      (results.length > 0 && results.every((entry) =>
+        entry.timestamp?.valid &&
+        entry.timestamp.trusted &&
+        entry.timestamp.digest?.scope === "signature",
+      ));
     const cryptographicallyValid = this.#signatures.length > 0 &&
       policyIntegrity.valid &&
       results.every((entry) => entry.verification.valid) &&
+      timestampCryptographicallyValid &&
       sealIntegrity.cryptographicallyValid;
     const trustedValid = !options.requireTrustedSigners ||
       results.every((entry) => entry.verification.valid && entry.trusted);
     const sealTrusted = !options.requireTrustedSealer || sealIntegrity.trusted;
     const valid = cryptographicallyValid && policyEvaluation.satisfied &&
-      trustedValid && sealTrusted && (!this.#seal || sealIntegrity.valid);
+      trustedValid && sealTrusted && timestampRequirementSatisfied &&
+      (!this.#seal || sealIntegrity.valid);
     const reason = this.#signatures.length === 0
       ? "V3 envelope contains no signatures"
       : !policyIntegrity.valid
       ? policyIntegrity.reason
       : results.find((entry) => !entry.verification.valid)?.verification.reason
+      ?? results.find((entry) => entry.timestamp && !entry.timestamp.valid)?.timestamp?.reason
       ?? (!policyEvaluation.satisfied ? policyEvaluation.reason : undefined)
       ?? (!sealIntegrity.valid ? sealIntegrity.reason : undefined)
       ?? (!trustedValid ? "One or more V3 signers are not caller-trusted" : undefined)
-      ?? (!sealTrusted ? "V3 seal is not caller-trusted" : undefined);
+      ?? (!sealTrusted ? "V3 seal is not caller-trusted" : undefined)
+      ?? (!timestampRequirementSatisfied
+        ? "One or more V3 signers lack a valid, caller-trusted signature-scope timestamp"
+        : undefined);
     return {
       valid,
       cryptographicallyValid,
+      timestampTrustSatisfied,
+      timestampCount,
+      trustedTimestampCount,
       contentVerified: options.content !== undefined,
       verificationMode: options.content !== undefined ? "content" : "commitment",
       trusted: this.#signatures.length > 0 &&

@@ -5,6 +5,8 @@ export { MajikSignatureRecordV3 } from "./signature.js";
 export { MajikSignatureEnvelopeV3 } from "./envelope.js";
 export { MajikSignatureEmbedV3 } from "./embed.js";
 export type * from "./types.js";
+export * from "../../core/trust/index.js";
+export * from "../../core/algorithm-policy/index.js";
 export {
   preserveLegacyArtifactForV3,
   verifyLegacyArtifactEvidenceV3,

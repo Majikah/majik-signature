@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/v3-signing-order.schema.json",
+  "title": "Majik Signature Signing Order V3",
+  "description": "Structural JSON schema only. Runtime verifies the nested V3 signature and exact target envelope policy/order.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 3
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "envelopePolicyHash": {
+      "$ref": "#/$defs/hash"
+    },
+    "orderedSignerIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "payloadVersion": {
+          "const": 3
+        },
+        "signerId": {
+          "type": "string"
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "policyHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "version",
+        "payloadVersion",
+        "signerId",
+        "contentHash",
+        "policyHash"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "envelopePolicyHash",
+    "orderedSignerIds",
+    "createdAt",
+    "signature"
+  ],
+  "$defs": {
+    "hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{2})+$"
+        }
+      },
+      "required": [
+        "alg",
+        "hash"
+      ]
+    }
+  }
+}

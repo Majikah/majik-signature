@@ -1,7 +1,7 @@
 # V3 Compatibility and Release Matrix
 
 **Target package release:** 3.0.0  
-**Release branch:** `release/3.0.0-cli-docs-security`  
+**Finalization PR:** [#37](https://github.com/Majikah/majik-signature/pull/37)  
 **Protocol default:** V3 for new raw records and single-file workflows
 
 ## Protocol routing
@@ -15,12 +15,12 @@
 | V2 envelope/file | V2 handler | Historical V2 payload and hash-seal semantics retained |
 | V3 envelope/file | V3 handler | Policy-bound signing, caller-trust verification, authenticated seal |
 | MJKSIG outer container | Existing container framing | CBOR container version 2 carries inner logical schema 3 |
-| MJKSMAP / batch | V2 | No V3 manifest schema; explicitly selected through V2 |
-| SignRoom sessions | V2 | No V3 session/context schema; explicitly selected through V2 |
-| TSA | V2 | No V3 timestamp-token schema; explicitly selected through V2 |
-| Archive revisions/order/anchors | V2 | No V3 revision or anchor schema; explicitly selected through V2 |
+| MJKSMAP / batch SDK | V3 and V2 | V3 uses an authenticated deterministic-CBOR manifest/root envelope and V3 per-file envelopes; legacy V2 manifest/container formats remain unchanged. |
+| SignRoom SDK sessions | V3 and V2 | V3 commits session ID, participant challenge, and policy hash in each participant signature preimage; V2 session records remain versioned and unchanged. |
+| TSA tokens | V1 / V2 / V3 | Each token is parsed only by its declared version. V3 uses request binding, deterministic CBOR, TSA policy commitment, and caller-configured trust; V1/V2 payloads remain unchanged. |
+| Revision chains / signing order / anchors SDK | V3 and V2 | V3 has domain-separated revision commitments, a separately signed order attestation, and seal-bound anchor requests with explicit external evidence verification; V2 historical helpers remain supported. |
 | CLI single-file sign/verify/seal | V3 default | `--v2` and `--v1` select historical protocols |
-| CLI folder/MJKSMAP/TSA/order workflows | V2 | Select `--v2`; unsupported V3 combinations fail closed |
+| CLI folder/MJKSMAP/SignRoom/batch/signing-order workflows | V2 | These V3 SDK APIs do not have corresponding CLI subcommands in 3.0.0. The CLI rejects unsupported V3 combinations rather than silently falling back. V3 TSA request/attach is available for single-file envelopes. |
 
 ## 3.0.0 implementation coverage
 
@@ -30,9 +30,11 @@
 | Authenticated seals and co-signer policy commitments | Every participant signs one issuer policy hash; required-signer and quorum evaluation; participant-authenticated seal | Policy mutation, signer substitution, seal mutation, and trusted-sealer tests |
 | Version-aware parsing and backward compatibility | Root parsers and verification dispatch support V1/V2/V3; V1/V2 implementations remain explicit | Historical fixtures and no-downgrade tests |
 | V3 single-file SDK | Root embedded/detached signing, verification, and authenticated sealing | Embedded and detached root-facade tests across supported format handlers |
-| V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer and sealer descriptors, independently enforced signer/sealer trust, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal, trust and tamper tests |
+| V3 native timestamp tokens | Request-generated nonce/ID; content/signature digest scopes; TSA policy commitment; V3 signature; freshness, expected-request binding, explicit TSA trust, and envelope trusted-time integration | Issue/attach/verify, request replay/tamper, freshness, JSON/CBOR round trips, TSA trust, and historical retired-key tests |
+| Algorithm lifecycle policy | Caller-owned status lookup separates active, verify-only, disabled, and unknown; no provider preserves local registry behavior | New signing rejected for verify-only/disabled/unknown; verify-only historical checks allowed; disabled/unknown fail closed; envelope and timestamp operations exercise provider |
+| V3 CLI single-file workflows | V3 default, explicit selectors, trusted signer/sealer/TSA descriptors, TSA request/attach, required trusted signature-scope timestamps, required signer/quorum, authenticated sealing, inspection and can-sign dispatch | CLI parser, V3 sign/verify/seal/TSA workflows, request binding, trust and tamper tests |
 | Documentation and package surface | V3 root API, migration guide, explicit V2 routes, versioned package exports | API docs, package smoke tests and consumer type checks |
-| V2-only workflow retention | MJKSMAP, batch, SignRoom, TSA, archive revisions/order and anchoring remain under V2 | V2 regression suites must explicitly select V2 |
+| V2 compatibility retention | Historical MJKSMAP, batch, SignRoom, TSA, revisions/order, and anchor formats remain available through explicit legacy APIs; V3 has separately versioned SDK protocols for the capabilities listed above | V2 regression suites must explicitly select V2 and preserve V1/V2 TSA canonical bytes |
 
 ## Compatibility invariants
 
@@ -44,19 +46,39 @@
 - A V3 authenticated seal is checked as a signature, not only as a recomputed hash.
 - Embedded public keys are cryptographic inputs, not proof of real-world identity.
 - Migration evidence checks exact-byte preservation only; it does not verify or reissue the legacy signature.
-- V3 CLI scope is single-file only; unsupported V3 batch/TSA/order inputs must be rejected rather than silently routed.
+- V3 CLI support in this release is limited to single-file workflows and TSA request/attachment. V3 MJKSMAP/batch, SignRoom, revision-chain, signing-order, and chain-anchor APIs are SDK capabilities without matching dedicated CLI subcommands; the CLI routes its supported legacy folder/MJKSMAP/SignRoom/signing-order commands through V2 and rejects unsupported combinations rather than silently falling back.
 
 ## Pre-publication release gate
 
 Package version 3.0.0 is a release candidate target, not evidence of publication. Before publishing or tagging:
 
 - [ ] CI passes on the exact release commit for supported Node.js versions.
-- [ ] Typecheck, security lint, full Vitest, build, package smoke, and browser smoke checks pass.
-- [ ] V3 root and CLI sign/verify/seal workflows pass with caller-trusted signer descriptors.
+- [ ] Typecheck, security lint, full Vitest, build, and installed-package smoke checks pass on supported Node.js versions.
+- [ ] V3 root and CLI sign/verify/seal/TSA workflows pass with caller-trusted signer and TSA descriptors.
 - [ ] V1/V2 regression fixtures pass without changing their canonical payloads or seal meanings.
 - [ ] Installed-tarball exports and the `mjksig` executable are verified from the packed package.
 - [ ] Documentation, local links, IETF workspace pointers, and version metadata are consistent.
 - [ ] npm trusted publishing and the protected `npm` GitHub environment are configured.
 - [ ] Maintainer performs a final review of release notes, provenance, and package contents.
 
+Browser smoke remains optional local/manual validation through `npm run test:browser`; it is not a required CI or release gate because the GitHub-hosted Chrome process timed out. Reconsider browser automation only after it has a bounded, repeatable execution strategy.
+
 No release should be tagged or published solely because the source branch is versioned 3.0.0.
+
+
+## V3 protocol additions
+
+| Capability | V3 status | Compatibility boundary |
+|---|---|---|
+| MJKSMAP manifest | Authenticated deterministic-CBOR manifest with issuer-signed root envelope and per-file V3 envelopes | Existing transport header retained; logical schema explicitly version 3 |
+| Batch signing | V3 per-file envelopes plus authenticated manifest root | V2 map/batch formats unchanged |
+| SignRoom | Per-participant session/challenge/policy hash committed in V3 signature preimage | V2 session context and TSA formats unchanged |
+| Revision chain | Per-revision V3 versionChainHash commits file ID, sequential revision, content digest, signer/time, and predecessor hash | V1/V2 revision payloads unchanged |
+| Signing order | Separate V3 signature attestation commits envelope policy hash and ordered signer fingerprints | Array order alone is not treated as signed policy |
+| External chain anchor | Chain-neutral request commits exact V3 seal snapshot hash; caller verifies transaction inclusion/finality | No implicit chain RPC or transaction submission |
+
+## V3 revision, order, and anchor additions
+
+| V3 revision chains | Domain-separated V3 revision descriptors and predecessor links committed by each revision's signed `versionChainHash` | Chain sequence, predecessor tamper, signer/content/time binding tests |
+| V3 signing order | Separate V3-signed order attestation bound to envelope policy hash and exact signer fingerprint sequence | Exact order match/mismatch and serialization tests |
+| V3 external seal anchor | Chain-neutral request commits exact V3 seal snapshot hash; explicit chain provider verifies transaction inclusion, confirmations, and finality | Seal/request mismatch, confirmation-depth, and provider-verification tests |

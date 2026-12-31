@@ -33,6 +33,11 @@ import type {
   VerifyOptionsV3,
   VerifyEnvelopeOptionsV3,
   EnvelopeVerificationV3,
+  MajikTSARequestV3,
+  MajikTimestampV3,
+  SignTSAOptionsV3,
+  TSAVerificationOptionsV3,
+  TSAVerificationResultV3,
 } from "./types.js";
 
 export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
@@ -41,6 +46,8 @@ export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   timestamp?: string;
   contentType?: string;
   validUntil?: string;
+  sessionContextHash?: MajikHash;
+  algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
 }
 
 export class MajikSignatureV3 {
@@ -153,6 +160,8 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return policy.withSignature(signature);
   }
@@ -168,6 +177,8 @@ export class MajikSignatureV3 {
       timestamp?: string;
       contentType?: string;
       validUntil?: string;
+      sessionContextHash?: MajikHash;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
     } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
@@ -187,8 +198,38 @@ export class MajikSignatureV3 {
       ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+      ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return envelope.withSignature(record);
+  }
+
+  /** Issue a version-3 timestamp token for a caller-created V3 TSA request. */
+  signTSA(
+    request: MajikTSARequestV3,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string; policyId?: string },
+    options: SignTSAOptionsV3 = {},
+  ): Promise<MajikTimestampV3> {
+    return MajikSignatureRecordV3.signTSA(request, key, tsa, options);
+  }
+
+  /** Verify an attached V3 timestamp token using explicit authority trust inputs. */
+  verifyTSA(
+    signature: MajikSignatureRecordV3,
+    options: TSAVerificationOptionsV3 = {},
+  ): Promise<TSAVerificationResultV3> {
+    return signature.verifyTSA(options);
+  }
+
+  /** Attach a V3 timestamp token to one signer record in an unsealed envelope. */
+  attachTSA(
+    envelope: MajikSignatureEnvelopeV3,
+    signerId: ExpectedSignerV3["signerId"],
+    token: MajikTimestampV3,
+    options: TSAVerificationOptionsV3 = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    return envelope.withTSA(signerId, token, options);
   }
 
   verifyEnvelope(
@@ -201,7 +242,11 @@ export class MajikSignatureV3 {
   sealEnvelope(
     envelope: MajikSignatureEnvelopeV3,
     sealer: MajikKey,
-    options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId } = {},
+    options: {
+      timestamp?: string;
+      hashAlgorithm?: HashAlgorithmId;
+      algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+    } = {},
   ): Promise<MajikSignatureEnvelopeV3> {
     return envelope.withSeal(sealer, options);
   }
@@ -209,8 +254,9 @@ export class MajikSignatureV3 {
   verifySeal(
     envelope: MajikSignatureEnvelopeV3,
     expectedSealer?: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
   ) {
-    return envelope.verifySeal(expectedSealer);
+    return envelope.verifySeal(expectedSealer, options);
   }
 
   signFile(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileV3Result> {
@@ -229,7 +275,13 @@ export class MajikSignatureV3 {
     return MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
   }
 
-  sealFile(file: FileLike, sealer: MajikKey, options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId; mimeType?: string; forceFallback?: boolean } = {}) {
+  sealFile(file: FileLike, sealer: MajikKey, options: {
+    timestamp?: string;
+    hashAlgorithm?: HashAlgorithmId;
+    mimeType?: string;
+    forceFallback?: boolean;
+    algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
+  } = {}) {
     return MajikSignatureEmbedV3.sealFile(file, sealer, options);
   }
 

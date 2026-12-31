@@ -1,8 +1,12 @@
-# Migrating to Majik Signature 2.0
+# Historical migration to Majik Signature 2.0
 
-Majik Signature 2.0 makes the algorithm-agile v2 protocol the default for new
-signatures. The root API has one unsuffixed method surface. Existing v1
-operations remain available under the explicit `MajikSignature.v1` handler.
+> **Historical guide for the 2.0.0 release.** This document describes the transition from the V1-default API to the V2-default API as it existed in Majik Signature 2.0. It is retained for applications migrating older V1 integrations. In 3.0.0, the package root and CLI default to V3 for new raw records and supported single-file workflows. Use [MIGRATION_V3.md](./MIGRATION_V3.md) for current migration guidance, and select `MajikSignature.v2` / `--v2` explicitly for V2-only capabilities and legacy V2 operations.
+
+The examples and CLI defaults below describe the 2.0.0 release; they are not instructions for the 3.0.0 default protocol route.
+
+Majik Signature 2.0 made the algorithm-agile V2 protocol the default for new
+signatures at that release. The root API then had one unsuffixed method surface;
+V1 operations were available under the explicit `MajikSignature.v1` handler.
 
 ## Default API changes
 
@@ -246,4 +250,4 @@ This section records the migration target that became the 3.0.0 package default.
 
 V3 signs deterministic-CBOR payloads, requires every co-signer to include the same issuer-authenticated policy hash, and represents a seal as a separate V3 signature. It does not modify historical V1/V2 signature bytes. See [MIGRATION_V3.md](./MIGRATION_V3.md) and [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md).
 
-V3 does not replace V2 MJKSMAP batches, SignRoom sessions, TSA tokens, archive revision/order workflows, or V2 chain-anchor helpers. These capabilities remain available through the explicit V2 handler and CLI `--v2` selector. The current boundaries and release gates are listed in [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
+V3 adds separate, versioned SDK protocols for authenticated MJKSMAP/batch, SignRoom, timestamp attestations, revision chains, signing-order attestations, and seal-bound chain-anchor requests. These are not wire-compatible upgrades of their V1/V2 counterparts: legacy artifacts and implementations remain available through the explicit versioned handlers. The 3.0.0 CLI exposes only part of the V3 SDK surface; folder/MJKSMAP/batch, SignRoom, and signing-order commands continue to use `--v2`. See [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for exact routing.

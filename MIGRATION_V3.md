@@ -11,8 +11,11 @@ Majik Signature 3.0.0 makes V3 the default for new raw signature records and sin
 | Embedded and detached files | V3 via root file methods | `MajikSignature.v2` or the V2-suffixed root methods |
 | Authenticated file seal | V3 participant-authenticated seal | `MajikSignature.sealV2()` / `MajikSignature.v2.seal()` |
 | Parsing and verification | Dispatch by declared V1/V2/V3 version | Explicit handlers remain available |
-| MJKSMAP and batch workflows | V2 | `MajikSignature.v2` |
-| SignRoom sessions, TSA, revisions, order and anchors | V2 | `MajikSignature.v2` |
+| MJKSMAP and batch workflows | V3 SDK APIs; V2 historical schemas remain supported | Versioned `MajikSignature.v3` APIs and explicit `MajikSignature.v2` compatibility APIs |
+| SignRoom sessions | V3 SDK context protocol; V2 legacy sessions remain supported | Versioned V3 and V2 handlers |
+| Timestamp authorities | Separate V3, V2, and V1 token formats | Matching versioned handler; V3 also has CLI request/attach commands |
+| Revision chains and signing order | V3 SDK commitments/attestations; V2 historical workflows remain supported | Versioned V3 APIs or explicit V2 APIs |
+| External chain anchors | V3 seal-bound request/evidence API; V2/V1 helper formats remain supported | Versioned V3 API or explicit legacy handler |
 | CLI single-file workflows | V3 by default | `--v2` or `--v1` |
 
 ## Raw content signing
@@ -154,18 +157,11 @@ const bytePreservation = verifyLegacyArtifactEvidenceV3(evidence);
 
 Call the V1 or V2 verifier for the preserved artifact. The preservation helper does not reissue, migrate, or verify the old signature.
 
-## Capabilities retained on V2
+## Versioned protocols retained for compatibility
 
-The following workflows remain explicitly available through `MajikSignature.v2` because this release does not define replacement V3 schemas for them:
+The V2 implementations remain available through `MajikSignature.v2` for existing V2 records, manifests, sessions, timestamp tokens, revision histories, signing-order checks, anchors, and hash-based seals. V3 provides distinct SDK schemas for authenticated MJKSMAP/batch, SignRoom context, request-bound TSA tokens, revision chains, signing-order attestations, and seal-bound anchor requests. No old V2 artifact is rewritten, automatically upgraded, or verified under V3.
 
-- MJKSMAP manifests and detached batch operations.
-- SignRoom session-bound signatures and session verification.
-- MajikTimestamp TSA tokens and TSA verification.
-- Archive-assisted revision verification and chronological signing-order checks.
-- Chain-anchor helper workflows.
-- V2 hash-based envelope seals and legacy V2 single-file artifacts.
-
-These capabilities are not removed by the root-default migration. Call the corresponding `MajikSignature.v2` method or use a V2-specific package export.
+The 3.0.0 CLI does not expose dedicated V3 commands for every SDK protocol. Its folder/MJKSMAP/batch, SignRoom, and signing-order commands remain on V2; V3 single-file and TSA request/attachment commands are documented in [CLI_README.md](./CLI_README.md).
 
 ## Protocol and security invariants
 

@@ -98,6 +98,18 @@ export interface VerifyCliOptions {
   /** Public-key-only ExpectedSignerV3 descriptor for the authenticated envelope sealer. */
   trustedSealerPath?: string;
 
+  /** Public-key-only ExpectedSignerV3 descriptor for the V3 timestamp authority. */
+  trustedTsaPath?: string;
+
+  /** Fail verification unless each signer has a trusted signature-scope V3 timestamp. */
+  requireTrustedTimestamps?: boolean;
+
+  /** Optional maximum age of attached V3 timestamp tokens in milliseconds. */
+  maxTimestampAgeMs?: number;
+
+  /** Maximum future timestamp skew in milliseconds; defaults to zero. */
+  maxTimestampFutureSkewMs?: number;
+
   /** Fail verification unless the envelope seal matches the caller-trusted sealer. */
   requireTrustedSealer?: boolean;
 
@@ -129,6 +141,30 @@ export interface VerifyCliOptions {
    */
   strict: boolean;
 
+  json: boolean;
+}
+
+/** Generate a requester-bound V3 timestamp request from an existing signature. */
+export interface TsaRequestCliOptions {
+  input: string;
+  detachedPath?: string;
+  signerId?: string;
+  scope: "content" | "signature";
+  output: string;
+  overwrite: boolean;
+  json: boolean;
+}
+
+/** Attach an already-issued V3 timestamp token to an existing signer record. */
+export interface TsaAttachCliOptions {
+  input: string;
+  detachedPath?: string;
+  signerId: string;
+  tokenPath: string;
+  /** The exact request previously emitted by tsa-request; required for nonce and request-ID binding. */
+  requestPath: string;
+  output?: string;
+  overwrite: boolean;
   json: boolean;
 }
 

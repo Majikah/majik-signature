@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Majikah/majik-signature/main/schemas/v3-chain-anchor.schema.json",
+  "title": "Majik Signature Chain Anchor V3",
+  "description": "Structural JSON schemas for V3 anchor request and chain evidence. Runtime requires an explicit provider to verify transaction inclusion and finality.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/evidence"
+    }
+  ],
+  "$defs": {
+    "hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{2})+$"
+        }
+      },
+      "required": [
+        "alg",
+        "hash"
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "anchorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "chain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "network": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sealHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "memo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "requestHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "version",
+        "anchorId",
+        "chain",
+        "network",
+        "sealHash",
+        "memo",
+        "requestHash",
+        "createdAt"
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 3
+        },
+        "anchorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "chain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "network": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "sealHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "requestHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "enum": [
+            "submitted",
+            "confirmed",
+            "finalized",
+            "failed"
+          ]
+        },
+        "blockHeight": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blockTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confirmations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "version",
+        "anchorId",
+        "chain",
+        "network",
+        "sealHash",
+        "requestHash",
+        "transactionId",
+        "status",
+        "observedAt"
+      ]
+    }
+  }
+}

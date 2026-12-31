@@ -15,7 +15,7 @@ in this repository.
 
 ## Preserve protocol boundaries
 
-- The package-root MajikSignature facade writes V3 for new raw records and single-file workflows. V2-only workflows (MJKSMAP, batch, SignRoom, TSA, archive revisions/order, and anchors) remain on the explicit `MajikSignature.v2` handler. V1 remains explicit through `MajikSignature.v1`.
+- The package-root MajikSignature facade writes V3 for new raw records and single-file workflows. V3 also provides separately versioned SDK APIs for MJKSMAP/batch, SignRoom, TSA, revision chains, signing-order attestations, and chain-anchor requests. The explicit `MajikSignature.v2` handler preserves historical V2 artifacts and legacy workflows; do not reinterpret V2 data as V3. The CLI has a narrower V3 surface: single-file operations and TSA request/attachment, with legacy folder/MJKSMAP/batch, SignRoom, and signing-order commands routed through `--v2`. V1 remains explicit through `MajikSignature.v1`.
 - V3 uses the strict deterministic-CBOR profile and mandatory co-signer policy commitments defined in V3_PROTOCOL_SPEC.md.
 - V1 remains an explicit compatibility surface through MajikSignature.v1
   and the /v1 package export.
@@ -39,8 +39,9 @@ in this repository.
   status, and maturity.
 - Only use signature-purpose IDs with an implemented SignatureHandler and
   an eligible status.
-- The current registry exposes 18 usable signature algorithms. The record
-  bound is 32 entries, not 32 currently implemented handlers.
+- The current registry exposes 29 standalone signature handlers and 3 RFC
+  10073 composite handlers. Each composite is selected as one algorithm ID.
+  The 32-entry record bound is a protocol limit, not a standalone count.
 - New Majik Keys include Ed25519 and ML-DSA-87. Other signing keys are
   optional and must exist on the supplied account.
 - Check key presence before signing and fail clearly when any selected

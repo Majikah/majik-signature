@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { falcon512padded, falcon1024padded } from "@noble/post-quantum/falcon.js";
 import { ml_dsa44, ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
@@ -83,6 +84,58 @@ function toHighSCompositeSignature(signature: Uint8Array): Uint8Array {
 }
 
 describe("Majik Signature algorithm registry", () => {
+  it("keeps the published algorithm tables synchronized with the runtime registry", () => {
+    const compositeIds = new Set<string>([
+      COMPOSITE_ML_DSA_44_ED25519_KEY_ID,
+      COMPOSITE_ML_DSA_65_ED25519_KEY_ID,
+      COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID,
+    ]);
+    const registryIds = knownSignatureAlgorithms().map((handler) => handler.keyId);
+    const standaloneIds = registryIds.filter((keyId) => !compositeIds.has(keyId));
+    const registeredCompositeIds = registryIds.filter((keyId) => compositeIds.has(keyId));
+
+    const readFirstColumn = (document: URL, header: string): string[] => {
+      const lines = readFileSync(document, "utf8").split(/\r?\n/);
+      const headerIndex = lines.findIndex((line) => line.trim() === header);
+      if (headerIndex < 0) {
+        throw new Error(`Algorithm table header not found: ${header}`);
+      }
+
+      const ids: string[] = [];
+      for (let index = headerIndex + 1; index < lines.length; index += 1) {
+        const line = lines[index]?.trim() ?? "";
+        if (!line.startsWith("|")) break;
+        const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
+        if (cells.length === 0 || cells.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+          continue;
+        }
+        const rawId = cells[0] ?? "";
+        const id = rawId.startsWith("`") && rawId.endsWith("`")
+          ? rawId.slice(1, -1)
+          : rawId;
+        if (id.length > 0) ids.push(id);
+      }
+      return ids;
+    };
+
+    const standaloneTableIds = readFirstColumn(
+      new URL("../README.md", import.meta.url),
+      "| Majik Key ID | Algorithm | Standard / lineage | Status |",
+    );
+    const compositeTableIds = readFirstColumn(
+      new URL("../ietf/composite-ml-dsa-65-ed25519.md", import.meta.url),
+      "| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |",
+    );
+
+    expect(standaloneIds).toHaveLength(29);
+    expect(registeredCompositeIds).toHaveLength(3);
+    expect(new Set(standaloneTableIds).size).toBe(standaloneTableIds.length);
+    expect(new Set(compositeTableIds).size).toBe(compositeTableIds.length);
+    expect([...standaloneTableIds].sort()).toEqual([...standaloneIds].sort());
+    expect([...compositeTableIds].sort()).toEqual([...registeredCompositeIds].sort());
+  });
+
+
   it("defaults to Ed25519 plus ML-DSA-87", () => {
     expect(DEFAULT_SIGNATURE_ALGORITHMS).toEqual([
       KeyId.ED25519,

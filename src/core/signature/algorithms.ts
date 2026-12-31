@@ -311,8 +311,8 @@ function compositeMlDsa44Ed25519Adapter(): SignatureHandler | undefined {
 
 function compositeMlDsa65Ed25519Adapter(): SignatureHandler | undefined {
   const definition = KEY_ALGORITHMS[COMPOSITE_ML_DSA_65_ED25519_KEY_ID];
-  // Majik Signature remains importable with Majik Key 1.4.x while the
-  // coordinated 1.5.0 composite-key prerequisite is awaiting release.
+  // The package requires Majik Key >=1.6.0, which includes these composite-key
+  // definitions. Keep the guard for alternate registry/status configurations.
   if (!definition || !definition.implemented ||
       definition.purpose !== "signature" ||
       (definition.status !== "stable" && definition.status !== "experimental")) {
@@ -600,7 +600,7 @@ export class SignatureHandlerRegistry {
 /** Immutable registry of concrete signature primitives supported by this SDK build. */
 export const SIGNATURE_HANDLER_REGISTRY = new SignatureHandlerRegistry(ALGORITHMS);
 
-/** Default V2 signing profile: classical Ed25519 plus post-quantum ML-DSA-87. */
+/** Default hybrid signing profile for V2 and V3: Ed25519 plus ML-DSA-87. */
 export const DEFAULT_SIGNATURE_ALGORITHMS: readonly MajikKeyId[] =
   SIGNATURE_PROFILE_HYBRID_STANDARD_ALGORITHMS;
 

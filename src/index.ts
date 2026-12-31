@@ -54,6 +54,8 @@ export type * from "./core/embed/types.js";
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 export * from "./core/errors.js";
+export * from "./core/trust/index.js";
+export * from "./core/algorithm-policy/index.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 export * from "./core/constants.js";
@@ -191,3 +193,5 @@ export * from "./core/hash/streaming/index.js";
 // V3 non-destructive legacy artifact preservation.
 export { preserveLegacyArtifactForV3, verifyLegacyArtifactEvidenceV3 } from "./protocol/v3/migration.js";
 export type { LegacyArtifactEncodingV3, LegacyArtifactEvidenceV3, LegacyMigrationVerificationV3 } from "./protocol/v3/migration.js";
+
+// ── Caller-configured signer trust providers ──────────────────────────────────

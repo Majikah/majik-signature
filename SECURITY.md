@@ -4,6 +4,10 @@ This document describes the security model, trust boundaries, and limitations of
 `@majikah/majik-signature`. It is written to reflect the implementation and
 should not be interpreted as a claim of independent cryptographic certification.
 
+## Long-term evidence preservation
+
+Applications that need durable verification should preserve the original artifact bytes, versioned signature/envelope records, timestamp requests and tokens, trust and authorization snapshots, applicable policy versions, historical revision bytes, separate signing-order attestations, and independently verifiable external-anchor evidence. A verification report is a derived record and does not replace its supporting evidence. See [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) for a structured application-owned retention model. The SDK does not provide archival storage, trusted trust-bundle distribution, or retention enforcement.
+
 ## Reporting a vulnerability
 
 Please do not disclose an unpatched security vulnerability in a public issue.
@@ -190,45 +194,20 @@ The explicit `migrate*V1ToV2()` helpers convert supported V1 records, envelopes,
 Majik Signature uses algorithm definitions and identifiers provided by Majik
 Key, together with an immutable signature-handler registry in this SDK. Only
 algorithms registered for the signature purpose and backed by an installed
-handler can be selected. The current release registers the following 18
-signature algorithms:
-
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-
-Ed25519, ML-DSA, and SLH-DSA entries are marked stable in the current Majik Key
-registry. Falcon-512 and Falcon-1024 are experimental and use the padded NIST
-PQC Round 3 implementation; they are not FN-DSA / FIPS 206. FN-DSA identifiers
-remain reserved, and LMS remains unsupported. ML-KEM identifiers have the
-key-encapsulation purpose and are not signing algorithms.
+handler can be selected. The current registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The complete standalone list, standards lineage, and maturity status are maintained in the [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The three composite handlers are distinct algorithm IDs rather than two separately selected component algorithms; see the [RFC 10073 composite guide](./ietf/composite-ml-dsa-65-ed25519.md).
 
 V2 accepts a non-empty, duplicate-free selected set of up to 32 algorithm
-entries per signer record. The value 32 is the parser/protocol bound, not the
-number currently implemented. This SDK currently registers 18. All 18 can be selected together in one signer profile only when the supplied Majik Key contains all 18 corresponding private keypairs. A V2 signature
-record binds its exact selected algorithm IDs and matching public keys into
-the signed payload. Each selected primitive signs that same payload, and every
-declared signature must verify. Removing or changing one algorithm entry is
-not a downgrade path: it changes the signed payload and invalidates the record.
-The library never adds a preferred algorithm to an explicit caller selection
-and never silently replaces an unavailable algorithm.
+entries per signer record. The value 32 is the parser/protocol bound, not a
+claim that every permitted ID is an implemented standalone primitive. This
+release provides 29 standalone handlers and 3 RFC 10073 composite handlers.
+A selected set can be used only when the supplied Majik Key contains every
+corresponding private keypair. A signature record binds its exact selected
+algorithm IDs and matching public keys into the signed payload. Each selected
+primitive signs that same payload, and every declared signature must verify.
+Removing or changing one algorithm entry is not a downgrade path: it changes
+the signed payload and invalidates the record. The library never adds a
+preferred algorithm to an explicit caller selection and never silently
+replaces an unavailable algorithm.
 
 **The selected set must also exist in the supplied Majik Key.** New Majik Key
 accounts include Ed25519 and ML-DSA-87 as core signing keys. Other signing
@@ -240,8 +219,7 @@ with `hasKeys()` before starting an operation.
 
 The default profile is Ed25519 + ML-DSA-87. The SDK also exports Hybrid Light,
 PQ Hybrid Compact, and Maximum PQ presets, but presets are conveniences rather
-than an exhaustive list of allowed combinations. The exact algorithm set is
-cryptographically bound into each V2 record. Applications that require a
+than an exhaustive list of allowed combinations. The exact algorithm set is cryptographically bound into each V2 or V3 record. Applications that require a
 fixed profile should check `requiredAlgorithms` during content verification
 and configure an appropriate V2 envelope algorithm policy for multi-signer
 files.
@@ -278,8 +256,7 @@ application-level penetration test.
    source. Do not trust keys solely because they are embedded in the envelope.
 2. Enforce the exact signer and algorithm policy required by the workflow.
    Avoid open policies where participant admission must be restricted.
-3. Treat V1 compatibility as a parsing and verification feature, not as an
-   endorsement of new V1 signatures. Use V2 for new signing operations.
+3. Treat V1 and V2 compatibility as parsing and verification features, not as an endorsement of new legacy signatures. Use V3 for new signing operations; select V1 or V2 only when compatibility with an existing artifact or V2-only workflow requires it.
 4. Verify TSA and external anchoring evidence against configured trust anchors;
    do not equate a timestamp string or metadata field with trusted time.
 5. Apply limits and sandboxing to the content and file-handling pipeline even

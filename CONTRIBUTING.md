@@ -97,7 +97,7 @@ trust distinctions documented in SECURITY.md.
 Public examples should:
 
 - Use the V3-default root API for new raw-record and single-file integrations.
-- Use `MajikSignature.v2` for MJKSMAP, batch, SignRoom, TSA, revision/order, and other V2-only workflows.
+- Use the versioned V3 SDK APIs for new MJKSMAP/batch, SignRoom, TSA, revision-chain, signing-order, and chain-anchor integrations. Use `MajikSignature.v2` for historical V2 artifacts and legacy V2 workflow compatibility; do not silently upgrade or reinterpret them. The CLI currently exposes only a subset of V3 operations, so follow [CLI_README.md](./CLI_README.md) for its exact routing.
 - Use `MajikSignature.v1` only for intentional V1 compatibility workflows.
 - Use version-matched `ExpectedSignerV2` or `ExpectedSignerV3` descriptors for verification.
 - Obtain expected public keys from a trusted source rather than trusting

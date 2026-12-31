@@ -15,13 +15,13 @@
 
 **MJKSIG (Majik Signature Envelope)** is a self-contained, detached digital signature binary format. It is designed to carry cryptographic proofs of file integrity, authorship, and signing policies (multi-sig and allowlists) independently of the file it signs. 
 
-MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 records** use a fixed hybrid pair of **Ed25519** and **ML-DSA-87**. **Current V2 records are algorithm-agile** and carry the exact registered algorithm IDs and associated public keys used by that signer; supported V2 profiles can be hybrid or post-quantum-only. The container version selects the wire serialization (CBOR for current containers, JSON for legacy containers) and is independent of the signature schema and canonical-payload version.
+MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 records** use a fixed hybrid pair of **Ed25519** and **ML-DSA-87**. **V2 records** are algorithm-agile and carry the exact registered algorithm IDs and associated public keys used by that signer; supported V2 profiles can be hybrid or post-quantum-only. **V3 records** use the current logical protocol: deterministic-CBOR signing payloads, mandatory issuer policy commitments, and participant-authenticated envelope seals. V3 is the package-root default for new raw records and supported single-file workflows; see [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for its exact schema and signing rules. The `.mjksig` container version selects the outer wire serialization (JSON or CBOR) and is independent of the inner signature schema and canonical-payload version. In particular, container version `0x02` means CBOR transport, not logical protocol V2.
 
 ---
 
 ## 2. Cryptographic Model
 
-Legacy V1 records use a fixed hybrid pair. Current V2 records use the selected algorithm set described in §2.3.
+Legacy V1 records use a fixed hybrid pair. V2 records use the selected algorithm set described below. V3 has distinct logical record, policy, and seal semantics documented in [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md); the V1/V2 field descriptions in this document must not be applied to V3.
 
 ### 2.1 Legacy V1 Hybrid Signatures
 Every legacy V1 signatory entry contains two signatures:
@@ -47,7 +47,7 @@ Where:
 *   `vch`: Optional SHA-256 hash of the `fileVersions` revision chain, base64 encoded, as it stood when this signer signed (including their own new entry). Present only on files using file versioning (see §2.4). Omitted entirely, never `null`, on any signature that predates or doesn't use this feature — preserves the same backward-compatibility guarantee as `alh`/`vu`.
 *   `sch`: Optional base64 SHA-256 commitment to a SignRoom session context. It is included only when present and is omitted for standalone/legacy signatures. The commitment is computed as `SHA256("majik-signature-session-context-v1:" || UTF8(JSON.stringify({ v: 1, sessionId, challengeId, policyHash })))`, where `policyHash` is a canonical base64 SHA-256 digest of the immutable policy snapshot. The exact field order is part of the protocol. See §2.5.
 
-### V2 Algorithm-Agile Signature Records (Current Protocol)
+### V2 Algorithm-Agile Signature Records (Compatibility Protocol)
 
 New V2 signature records are algorithm-agile. Each record carries a `keys` array of public-key entries and a `signatures` array of algorithm-specific signatures. Each entry identifies its algorithm with the same registered Majik Key identifier (`KeyId`). The V2 canonical payload is domain-separated with `majik-signature-v2:` and includes the sorted algorithm-ID list, the matching sorted public-key entries, signer identity, timestamp, content type, and typed content-hash descriptor. Optional commitments are included only when present.
 
@@ -72,7 +72,7 @@ The example shows the default algorithms only; V2 records may instead contain an
 
 A named profile such as “Hybrid Standard” or “PQ Hybrid Compact” is an application-level selection, not a separate profile-name field in the signed payload. The cryptographically bound choice is the actual algorithm-ID set. Applications that require a particular set should enforce that requirement as verifier policy.
 
-The V2 signature-schema version and the `.mjksig` container version are independent. When legacy V1 records are normalized into a V2 container, their `payloadVersion` remains `1`; their original V1 canonical bytes are reconstructed and verified without re-signing them.
+The V1/V2/V3 logical schema version and the `.mjksig` container version are independent. A container-version-2 CBOR file may carry a V1, V2, or V3 logical envelope. When legacy V1 records are normalized into a V2 container, their `payloadVersion` remains `1`; their original V1 canonical bytes are reconstructed and verified without re-signing them.
 ### 2.3 Allowlist and Sealing
 *   **Allowlist:** The first signer may optionally restrict future signers by embedding an `ExpectedSigner` array. The establisher commits to this allowlist cryptographically via the `allowlistHash` in their canonical payload.
 *   **Seal:** The issuer (allowlist establisher) can permanently lock the envelope against further signatures. Sealing computes a SHA3-512 hash over the current signatories and a seal timestamp. The seal hash domain prefix is `majik-seal-v1:`. 
@@ -164,17 +164,17 @@ Offset  Length  Field
 | Version        | 6      | 1 byte  | Unsigned integer  | Payload encoding version: current `0x02` (CBOR); legacy `0x01` (JSON).        |
 | Reserved       | 7      | 1 byte  | Raw byte          | Reserved for future use. Must currently be `0x00`.                            |
 | Payload length | 8      | 4 bytes | Big-endian uint32 | Byte length of the following payload (`N`).                                  |
-| Payload        | 12     | N bytes | Version-specific | The `MultiSigEnvelope` data: UTF-8 JSON for v1, CBOR for v2.                  |
+| Payload        | 12     | N bytes | Version-specific | Versioned logical envelope: JSON transport for container `0x01`, CBOR for `0x02`. The inner schema identifies V1, V2, or V3; V3 logical rules are in `V3_PROTOCOL_SPEC.md`. |
 
 ---
 
-## 4. Payload Schema
+## 4. Legacy V1 Payload Schema
 
-The payload section located at byte offset `12` represents the `MultiSigEnvelope` schema. The interfaces below describe its logical, JSON-compatible form. Version 1 serializes this form as UTF-8 JSON. Version 2 serializes it as CBOR as described in §4.5.
+The payload section located at byte offset `12` contains a versioned logical envelope. The interfaces in §§4.1–4.4 below describe the **legacy V1 logical schema only**. A V1 envelope may be carried in the legacy JSON container (`0x01`) or the current CBOR container (`0x02`). The container version selects the outer encoding; it does not select or rewrite the logical protocol version.
 
-The container version is independent of the `version` fields within the envelope and per-signer records. Those schema versions remain `1` in both payload encodings.
+For this legacy V1 schema, the inner envelope and per-signer record versions remain `1` in either container encoding. V2 and V3 use distinct logical schemas and their own typed models. See [API_REFERENCE.md](./API_REFERENCE.md) and [CRYPTO_AGILITY_V2.md](./CRYPTO_AGILITY_V2.md) for V2, and [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for V3.
 
-### 4.1 MultiSigEnvelope (Root Object)
+### 4.1 Legacy V1 MultiSigEnvelope (Root Object)
 
 ```typescript
 interface MultiSigEnvelope {
@@ -207,7 +207,7 @@ interface MultiSigEnvelope {
 }
 ```
 
-### 4.2 MajikSignatureJSON (Per-Signer Entry)
+### 4.2 Legacy V1 MajikSignatureJSON (Per-Signer Entry)
 
 Every entry in the `signatures` array adheres to the following interface:
 
@@ -267,7 +267,7 @@ interface MajikSignatureJSON {
 }
 ```
 
-### 4.3 Trusted Timestamp Digest Scope
+### 4.3 Legacy V1 Trusted Timestamp Digest Scope
 
 ```typescript
 type TSADigestScope = "content" | "signature";
@@ -281,7 +281,7 @@ interface TSADigest {
 
 The optional `scope` field remains CBOR text when present. The digest value is encoded as a native CBOR byte string in container version 2. `sessionContextHash` is also a native 32-byte CBOR byte string, while its JSON representation is canonical Base64.
 
-### 4.4 ExpectedSigner
+### 4.4 Legacy V1 ExpectedSigner
 
 Used within the `allowlist` array to mandate exact key matches.
 
@@ -296,11 +296,11 @@ interface ExpectedSigner {
 
 ### 4.5 CBOR Payload Encoding (Container Version 2)
 
-Version 2 encodes the envelope as a CBOR map using ordinary CBOR maps and byte strings (no CBOR record extensions). Map keys use the field names shown in §§4.1–4.4; nested objects and arrays retain their schema structure.
+Container version 2 encodes an envelope as CBOR using ordinary CBOR maps and byte strings (no CBOR record extensions). For the legacy V1 logical schema described in §§4.1–4.4, map keys use the field names shown there and nested objects and arrays retain their schema structure. V2 and V3 use their own logical models; V3 additionally requires the deterministic-CBOR profile in [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md).
 
-Binary values represented as Base64 or hexadecimal strings in the logical schema are encoded as native CBOR byte strings in v2. This includes fingerprints, public keys, signatures, content hashes, allowlist hashes, version-chain hashes, SignRoom session-context hashes, and seal hashes. Timestamps, content types, digest-scope strings, messages, and other textual fields remain CBOR text strings; numeric and boolean values retain their corresponding CBOR types. Optional fields remain absent when not set.
+Binary values represented as Base64 or hexadecimal strings in the legacy V1 logical schema are encoded as native CBOR byte strings in container version 2. This includes fingerprints, public keys, signatures, content hashes, allowlist hashes, version-chain hashes, SignRoom session-context hashes, and seal hashes. Timestamps, content types, digest-scope strings, messages, and other textual fields remain CBOR text strings; numeric and boolean values retain their corresponding CBOR types. Optional fields remain absent when not set.
 
-This encoding change affects only container serialization. It does not change the canonical signing payload, signature algorithms, or verification rules in §2. A reader chooses the decoder from the container version byte: v1 JSON or v2 CBOR. Reading legacy v1 containers does not mean older implementations can read v2 containers.
+This transport-encoding change does not rewrite the logical schema or its canonical signing payload. A reader chooses the outer decoder from the container version byte: `0x01` JSON or `0x02` CBOR. The inner envelope version then selects the V1, V2, or V3 logical parser and verifier. Reading legacy JSON containers does not mean older implementations can read CBOR containers.
 
 ### 4.6 Payload Size Comparison and Improvements
 
@@ -332,7 +332,7 @@ xychart-beta
 
 Across all 15 fixture-and-signer-count samples (three fixtures and signer counts 1–5), the average payload was **30,082 B as JSON** and **22,644 B as CBOR**, a **24.73% reduction**. These byte counts were captured from a benchmark run on 2026-10-19; they are serialization-size measurements, not timing statistics. Results are specific to this envelope schema and benchmark fixtures; applications should measure their own envelopes if exact storage estimates matter. The reproducible benchmark command is maintained in the TypeScript repository (`npm run benchmark:serialization`); this is not a Cargo command or a Rust timing benchmark.
 
-**Improvements in v2:** smaller payloads; native binary representation for cryptographic fields; the same fixed 12-byte header with an explicit encoding version; and a versioned migration path that preserves read compatibility with v1 JSON. CBOR is binary and is not directly human-readable like JSON; tools must select the decoder from the version byte.
+**Improvements in container version 2:** smaller payloads; native binary representation for cryptographic fields; the same fixed 12-byte header with an explicit encoding version; and a versioned migration path that preserves read compatibility with v1 JSON. CBOR is binary and is not directly human-readable like JSON; tools must select the decoder from the version byte.
 
 ---
 

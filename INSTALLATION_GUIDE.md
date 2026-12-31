@@ -3,8 +3,11 @@
 This guide is for developers adding signing and verification to a Node.js or
 TypeScript application. It uses plain language and examples you can adapt
 directly. The package-root API creates V3 signatures for new raw-record and
-single-file workflows. V1 and V2 remain available for historical artifacts;
-MJKSMAP, TSA, signing order, and revision workflows remain explicitly on V2.
+single-file workflows. V1 and V2 remain available for historical artifacts.
+V3 also has separately versioned SDK APIs for authenticated MJKSMAP/batch,
+SignRoom, TSA, revision chains, signing-order attestations, and chain-anchor
+requests; historical V2 versions remain available through the V2 handler.
+The CLI exposes a narrower V3 surface, as described in [CLI_README.md](./CLI_README.md).
 
 - Package: **@majikah/majik-signature**
 - Documented release: **3.0.0**
@@ -348,10 +351,16 @@ const detachedResult = await MajikSignature.verifyFileDetached(
 if (!detachedResult.valid) throw new Error("Detached multi-signer verification failed");
 ~~~
 
-## 8. Verify a strict signing order (V2)
+## 8. Verify historical V2 order and authenticated V3 signing order
 
-Signing-order verification remains a V2 workflow in 3.0.0. Use the explicit
-`MajikSignature.v2` handler and version-matched V2 signer descriptors.
+For a historical V2 envelope, use the explicit `MajikSignature.v2` handler
+and version-matched V2 signer descriptors. The V3 SDK uses a separate
+`MajikSignatureOrderV3` artifact signed by an issuer and bound to the envelope
+policy hash and exact signer sequence. It is not a V2 order record rewritten
+as V3. See the [V3 API reference](./API_REFERENCE.md#v3-signing-order-attestations)
+and [protocol specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md#2-authenticated-signing-order)
+for V3 creation and verification. The following example intentionally shows
+the legacy V2 workflow.
 
 Some workflows require specific people to sign in a specific order. Your
 application should hand the current file to each signer in sequence; the
@@ -674,7 +683,6 @@ trusted source after loading an artifact.
 - [Complete API contracts and method details](./API_REFERENCE.md)
 - [CLI install and command examples](./CLI_README.md)
 - [V1-to-V2 migration notes](./MIGRATION_V2.md)
-- [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
 - [V2-to-V3 / 3.0.0 migration notes](./MIGRATION_V3.md)
 - [MJKSIG container format](./MJKSIG_SPEC.md)
 - [MJKSMAP manifest format](./MJKSMAP_SPEC.md)

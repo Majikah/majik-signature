@@ -8,13 +8,13 @@ Start with the [main README](./README.md) for the package overview, supported al
 
 The package-root `MajikSignature` facade uses **V3 by default** for new raw records, streaming signatures, embedded/detached single-file operations, and authenticated seals. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `verify()`, and `verifyStream()` dispatch V1/V2/V3 record forms by their declared version. A failed verification is never retried using another protocol.
 
-The explicit `MajikSignature.v2` handler retains V2-native MJKSMAP, batch, SignRoom, TSA, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
+The explicit `MajikSignature.v2` handler retains V2-native MJKSMAP, batch, SignRoom, V2 TSA tokens, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. V3 has its own timestamp-token format and does not reinterpret V1/V2 TSA records. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
 
 The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a mandatory issuer policy commitment and participant-authenticated envelope seals. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
 
 ## V3 API
 
-The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
+The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, V3 timestamp requests/tokens, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
 
 ~~~ts
 const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
@@ -34,7 +34,220 @@ const result = await completed.verify({
 });
 ~~~
 
-V3 CLI support covers single-file signing, verification, detached signatures, and authenticated sealing. V3 does not define MJKSMAP batch, SignRoom, TSA, archive-revision, or anchoring schemas; those workflows remain explicitly on V2.
+V3 CLI support covers single-file signing, verification, detached signatures, authenticated sealing, and the `tsa-request` / `tsa-attach` timestamp handoff. Separately, the V3 SDK defines MJKSMAP manifests, batch sign/verify, SignRoom context, revision chains, signing-order attestations, and chain-anchor requests. Those SDK APIs do not imply equivalent V3 CLI commands: the CLI's folder/MJKSMAP/batch, SignRoom, and signing-order workflows remain on the explicit V2 route in 3.0.0. Historical V1/V2 schemas and verifiers remain available independently.
+
+### V3 timestamp authority
+
+V3 uses a timestamp token schema distinct from the V1/V2 formats. The default
+request scope is `signature`, which hashes the completed V3 signature
+attestation (excluding the optional attached TSA token) under a dedicated
+domain separator. A `content`-scope token timestamps only the content digest
+and is **not** evidence that the signature record itself existed at the TSA
+time.
+
+```ts
+const envelope = await MajikSignature.v3.createEnvelope(contentBytes, signerKey, {
+  signers: { mode: "allowlist", allowedSigners: [signerDescriptor] },
+  algorithms: { mode: "issuer" },
+});
+const subjectSignature = envelope.signatures[0]!;
+const request = subjectSignature.buildTSARequestPayload("signature");
+
+const token = await MajikSignature.v3.signTSA(
+  request,
+  tsaKey,
+  {
+    id: "tsa.example",
+    signerFingerprint: tsaKey.fingerprint,
+  },
+  { accuracyMs: 250 },
+);
+
+const stamped = await envelope.withTSA(
+  signerKey.fingerprint,
+  token,
+  { expectedRequest: request },
+);
+
+const verification = await stamped.verify({
+  expectedSigners: [signerDescriptor],
+  trustProvider,
+  requireTrustedSigners: true,
+  requireTrustedTimestamps: true,
+  maxTimestampAgeMs: 24 * 60 * 60 * 1000,
+});
+
+if (!verification.valid || !verification.timestampTrustSatisfied) {
+  throw new Error(verification.reason ?? "Trusted V3 timestamp requirements failed");
+}
+```
+
+The token signs the request ID, nonce, digest scope, digest descriptor,
+timestamp, TSA identity, and optional accuracy metadata. The V3 TSA policy hash
+commits to the TSA identity and sorted signature algorithms. The verifier
+checks the digest again, verifies the TSA's nested V3 signature and its policy
+commitment, applies freshness limits, and evaluates the authority using an
+explicit `expectedTsa` descriptor or a `TrustProvider` resolution with
+purpose `timestamp-authority`.
+
+A self-consistent token can be `valid` and `cryptographicallyValid` while
+`trusted` is false. Only a valid, trusted **signature-scope** token is used
+internally as trusted time evidence for historical key/authorization lifecycle
+checks. A signed `accuracyMs` value is TSA-declared metadata, not proof of
+clock accuracy. The nonce and request ID bind a response to a saved request;
+they do not replace server-side replay tracking. See [TSA_SPEC.md](./TSA_SPEC.md)
+and [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json).
+
+### V3 algorithm lifecycle policy
+
+Algorithm lifecycle is independent from the signature-handler registry. An
+application can supply a `SignatureAlgorithmPolicyProvider` to V3 signing,
+verification, envelope, and timestamp operations:
+
+- `active`: permits new signatures and verification.
+- `verify-only`: rejects new signatures but permits historical verification.
+- `disabled`: rejects both operations.
+- `unknown`, missing, malformed, or failed provider responses: fail closed.
+
+Without a provider, the SDK retains its existing local registry behavior.
+The SDK does not discover or call a remote policy service implicitly.
+
+```ts
+const algorithmPolicyProvider: SignatureAlgorithmPolicyProvider = {
+  resolveAlgorithm: ({ algorithm }) => ({
+    algorithm,
+    status: "active",
+    sourceId: "application-algorithm-policy",
+  }),
+};
+
+const created = await MajikSignature.v3.createEnvelope(contentBytes, signerKey, {
+  signers: { mode: "open" },
+  algorithms: { mode: "issuer" },
+  algorithmPolicyProvider,
+});
+
+const checked = await created.verify({
+  algorithmPolicyProvider,
+  expectedSigners: [signerDescriptor],
+});
+```
+
+### V3 revision chains
+
+V3 revision metadata is committed by each revision's `versionChainHash`.
+The chain descriptor includes the stable file ID, sequential revision number,
+content digest, signer identity, asserted signing time, and prior revision
+hash. The commitment uses deterministic CBOR and the
+`majikah-revision-chain-v3:` domain.
+
+```ts
+const revisionOneHash = buildRevisionChainHashV3({
+  fileId: "contract-001",
+  revision: 1,
+  contentHash: firstContentHash.toJSON(),
+  signerId: issuerKey.fingerprint,
+  signedAt,
+});
+
+const first = await MajikSignature.v3.sign(firstBytes, issuerKey, {
+  versionChainHash: revisionOneHash,
+  policyHash,
+});
+
+const verifiedChain = await verifyRevisionChainV3(
+  revisionEntries,
+  [issuerDescriptor, reviewerDescriptor],
+);
+```
+
+The verifier checks contiguous sequence numbers, a single file ID, predecessor
+hashes, record metadata, signed version-chain commitments, and each record's
+signature against caller-supplied signer descriptors. It verifies signature
+commitments over recorded content hashes; callers still need original bytes
+to perform content-level verification of each historical revision.
+
+### V3 signing-order attestations
+
+Envelope signature-array order is not treated as an independently signed
+application policy. `MajikSignatureOrderV3` creates a separate V3-signed
+attestation over the target envelope policy hash and the complete ordered
+signer-fingerprint list. Verify the attestation together with the target
+envelope:
+
+```ts
+const order = await MajikSignatureOrderV3.create(
+  completedEnvelope,
+  [issuerKey.fingerprint, reviewerKey.fingerprint],
+  issuerKey,
+);
+const orderResult = await order.verify(completedEnvelope, issuerDescriptor);
+```
+
+The order attestation is transported separately from the envelope. Reordering
+signatures or supplying an envelope with a different issuer policy causes the
+order check to fail. It does not replace envelope signature, quorum, trust,
+or seal verification.
+
+### V3 external chain anchors
+
+V3 anchor requests bind a chain/network identifier and the exact authenticated
+seal snapshot hash. The resulting request hash is encoded into a deterministic
+memo. The SDK does not submit transactions or perform implicit RPC lookups;
+the application supplies the transaction evidence and a chain-specific
+`ChainAnchorProviderV3` which independently verifies inclusion, payload
+equality, confirmations, and finality.
+
+```ts
+const request = createChainAnchorRequestV3(
+  sealedEnvelope,
+  "my-chain",
+  "production",
+);
+const anchorResult = await verifyChainAnchorV3(
+  sealedEnvelope,
+  request,
+  externallyRetrievedEvidence,
+  chainAnchorProvider,
+  { minimumConfirmations: 12, requireFinalized: true },
+);
+```
+
+A transaction ID or self-reported `finalized` status is not proof by itself.
+See [V3 revision/order/anchor specification](./V3_REVISION_ORDER_ANCHOR_SPEC.md) and the [long-term evidence-preservation guidance](./LONG_TERM_EVIDENCE_PRESERVATION.md) for application-owned archival responsibilities.
+
+### Caller-supplied V3 trust and key lifecycle
+
+V3 envelope verification can use a caller-owned `TrustProvider`. The SDK only
+calls it when the application supplies it; it performs no implicit network
+discovery. A provider resolves identity status, purpose authorization, and the
+complete public-key set for a signer or sealer.
+
+`TrustedSignerResolution` can include canonical UTC lifecycle timestamps:
+
+- `authorizationValidFrom` / `authorizationValidUntil` bound the requested purpose authorization.
+- `validFrom` / `validUntil` bound a key's signing-validity interval.
+- `retiredAt` / `revokedAt` record the effective time at which that key stopped being acceptable for new signatures.
+
+The evaluator compares those boundaries with the signature's asserted
+`timestamp`. A retired or revoked key with an explicit effective date may be
+reported as valid at the *asserted* signing time when the record predates that
+date. The same rule applies when a key or purpose authorization has
+expired since the asserted signing time. In those historical cases, the
+overall trust result remains `unknown` with `timeEvidenceRequired: true`
+until the time is independently authenticated. The record's own timestamp is
+not sufficient: an attacker could backdate it.
+Missing effective dates fail closed; unknown provider states remain
+`unknown`. `TrustEvaluation` exposes the provider's current key state and the
+separate temporal result for each key.
+
+The verification time is passed to the provider as context so the application
+can resolve current status or freshness. This comparison does **not** establish
+that the record's timestamp is trustworthy. A signed timestamp is still an
+assertion until separately supported by a trusted timestamp attestation; V3
+native timestamp attestations are tracked as a separate #40 deliverable.
+
+
 
 ## Contents
 
@@ -127,7 +340,7 @@ flowchart TD
 
 ### 1. Hybrid Dual-Algorithm Signing
 
-In the legacy V1 profile and the default V2 profile, each signature is produced by **two independent signing algorithms** over the same canonical payload. V2 also supports selecting other registered algorithm sets, so custom V2 profiles may differ from this default:
+The historical V1 profile and V2 Hybrid Standard profile each use **two independent signing algorithms** over the same canonical payload. V2 also supports selecting other registered algorithm sets, so custom V2 profiles may differ from this profile:
 
 - **Ed25519** — classical elliptic curve signature (128-bit security, 64-byte signature)
 - **ML-DSA-87 (FIPS-204)** — post-quantum lattice-based signature (NIST Category 5, ~4627-byte signature)
@@ -585,34 +798,13 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 18 signing algorithms. You can combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
-
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
-The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
+The V2 default profile is **Hybrid Standard** (Ed25519 + ML-DSA-87), which is also the V3 default signing profile. Current root-facade signing uses V3; this section documents the explicit V2 handler. Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
 
 ~~~ts
 import { MajikKey, KeyId } from "@majikah/majik-key";
@@ -745,7 +937,7 @@ V2 validates any such envelope and strips it before hashing, matching V1's
 detached-file behavior. The detached envelope remains the source of signature
 evidence. At most 10,000 revisions are accepted.
 
-### V1-parity file verification and inspection helpers
+### V2 file verification and legacy inspection helpers
 
 The standard V2 file-verification methods are revision-aware. When an envelope
 contains `fileVersions`, the verifier checks the latest revision against the
@@ -757,21 +949,21 @@ stronger guarantee.
 
 ```ts
 // Tier-1: embedded or detached revision-chain integrity.
-const embeddedChain = await MajikSignature.verifyFileChain(signedFile, {
+const embeddedChain = await MajikSignature.v2.verifyFileChain(signedFile, {
   expectedSigners: trustedSigners,
 });
-const detachedChain = await MajikSignature.verifyDetachedChain(
+const detachedChain = await MajikSignature.v2.verifyDetachedChain(
   cleanFile,
   detachedEnvelope,
   { expectedSigners: trustedSigners },
 );
 
-// V1-compatible file inspection and signing-state helpers.
-const info = await MajikSignature.getEnvelopeInfo(signedFile);
-const signatories = await MajikSignature.getSignatories(signedFile);
-const allowlist = await MajikSignature.getAllowlist(signedFile);
-const canAppend = await MajikSignature.canSign(signedFile, nextSigner);
-const handlerNames = MajikSignature.listHandlers();
+// V2 file inspection and signing-state helpers.
+const info = await MajikSignature.v2.getEnvelopeInfo(signedFile);
+const signatories = await MajikSignature.v2.getSignatories(signedFile);
+const allowlist = await MajikSignature.v2.getAllowlist(signedFile);
+const canAppend = await MajikSignature.v2.canSign(signedFile, nextSigner);
+const handlerNames = MajikSignature.v2.listHandlers();
 ```
 
 The file helper surface includes `extractFrom()`, `stripFrom()`,
