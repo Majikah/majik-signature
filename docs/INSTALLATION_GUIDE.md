@@ -69,6 +69,7 @@ A real application normally creates a signing key once, stores the encrypted acc
 ```js
 import { readFile, writeFile } from "node:fs/promises";
 import { MajikKey } from "@majikah/majik-key";
+import { MajikSignature } from "@majikah/majik-signature";
 
 // Save the encrypted account, not the recovery phrase or plaintext private keys.
 await writeFile("./alice.encrypted.json", key.toString(true));
@@ -80,9 +81,24 @@ const restoredKey = MajikKey.fromJSON(savedAccount);
 await restoredKey.unlock(passphrase);
 
 const expectedSigner = MajikSignature.expectedSignerFromKey(restoredKey);
+const message = "This message is signed with the stored identity.";
 
-// Use restoredKey for the signing operation, then lock it when finished.
-restoredKey.lock();
+try {
+  const signature = await MajikSignature.sign(message, restoredKey);
+  const verification = await MajikSignature.verify(
+    message,
+    signature,
+    expectedSigner,
+  );
+
+  if (!verification.valid) {
+    throw new Error(verification.reason ?? "Signature verification failed.");
+  }
+
+  console.log("Stored key signed and verified the message.");
+} finally {
+  restoredKey.lock();
+}
 ```
 
 Keep the encrypted account file private and back up the recovery phrase separately. The encrypted file still needs its passphrase to unlock.
