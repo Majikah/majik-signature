@@ -62,6 +62,31 @@ $env:MAJIK_KEY_PASSPHRASE = "replace-with-a-strong-secret"
 
 This example creates a new key each time it runs. For a real application, follow Majik Key's documented key import, storage, unlock, and recovery lifecycle so the same protected key can be used across application runs. Do not generate a new key for every document unless that is the intended key lifecycle.
 
+### Save an encrypted key and reuse it
+
+A real application normally creates a signing key once, stores the encrypted account file, and unlocks that same key when signing is needed. The passphrase is not stored in the account file; keep it in a secret manager or a protected environment variable.
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { MajikKey } from "@majikah/majik-key";
+
+// Save the encrypted account, not the recovery phrase or plaintext private keys.
+await writeFile("./alice.encrypted.json", key.toString(true));
+key.lock();
+
+// Later, load the encrypted account. Imported accounts start locked.
+const savedAccount = await readFile("./alice.encrypted.json", "utf8");
+const restoredKey = MajikKey.fromJSON(savedAccount);
+await restoredKey.unlock(passphrase);
+
+const expectedSigner = MajikSignature.expectedSignerFromKey(restoredKey);
+
+// Use restoredKey for the signing operation, then lock it when finished.
+restoredKey.lock();
+```
+
+Keep the encrypted account file private and back up the recovery phrase separately. The encrypted file still needs its passphrase to unlock.
+
 ## 4. Sign and verify a message
 
 Create `sign-and-verify.mjs`:
