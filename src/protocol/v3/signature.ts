@@ -45,7 +45,7 @@ import type {
   TSAVerificationOptionsV3,
   TSAVerificationResultV3,
 } from "./types.js";
-import type { TrustEvaluationContext, TrustProvider, TrustedSignerResolution } from "../../core/trust/types.js";
+import type { TrustEvaluationContext, TrustedSignerResolution } from "../../core/trust/types.js";
 
 const V3_RECORD_TOKEN = Symbol("Majik Signature V3 record");
 
