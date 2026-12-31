@@ -1,17 +1,15 @@
 /**
  * Normalized protocol session capability.
  *
- * Session context schemas and verification requirements remain versioned.
+ * Input objects retain protocol-specific file, envelope, context and options
+ * types. V2/V3 context schemas remain strictly versioned.
  */
 export interface MajikSignatureSessionImplementationContract<
-  TFile,
-  TKey,
-  TSignOptions,
+  TSignInput,
   TSignResult,
-  TEnvelope,
-  TVerifyOptions,
+  TVerifyInput,
   TVerifyResult,
 > {
-  signFile(file: TFile, key: TKey, options: TSignOptions): Promise<TSignResult>;
-  verifyFile(file: TFile, envelope: TEnvelope, options: TVerifyOptions): Promise<TVerifyResult>;
+  signFile(input: TSignInput): Promise<TSignResult>;
+  verifyFile(input: TVerifyInput): Promise<TVerifyResult>;
 }
