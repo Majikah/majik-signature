@@ -18,7 +18,7 @@ Applications may pass a `TrustProvider` to V3 envelope verification. The SDK doe
 import type { TrustProvider } from "@majikah/majik-signature";
 
 const trustProvider: TrustProvider = {
-  async resolveSigner({ signerId, purpose, algorithms }) {
+  async resolveSigner({ signerId, purpose, algorithms, signedAt, verificationTime }) {
     // Resolve this identity from an application-controlled trust source.
     const entry = await loadTrustedSigner(signerId);
 
@@ -28,12 +28,18 @@ const trustProvider: TrustProvider = {
       signerId: entry.signerId,
       identityStatus: entry.identityStatus,
       authorizedPurposes: entry.authorizedPurposes,
+      ...(entry.authorizationValidFrom ? { authorizationValidFrom: entry.authorizationValidFrom } : {}),
+      ...(entry.authorizationValidUntil ? { authorizationValidUntil: entry.authorizationValidUntil } : {}),
       keys: entry.keys
         .filter((key) => algorithms.includes(key.id))
         .map((key) => ({
           id: key.id,
           publicKey: key.publicKey,
           status: key.status,
+          ...(key.validFrom ? { validFrom: key.validFrom } : {}),
+          ...(key.validUntil ? { validUntil: key.validUntil } : {}),
+          ...(key.retiredAt ? { retiredAt: key.retiredAt } : {}),
+          ...(key.revokedAt ? { revokedAt: key.revokedAt } : {}),
         })),
       sourceId: "application-trust-store",
     };
@@ -49,7 +55,7 @@ const result = await envelope.verify({
 
 The `loadTrustedSigner` function above is application code, not an SDK function. The provider must return the complete public-key set corresponding to the signed record; filtering out required keys will correctly produce a key-set mismatch.
 
-When `expectedSigners` or `expectedSealer` is supplied directly, that explicit descriptor takes precedence for the corresponding role. Otherwise, the verifier invokes the provider with the signer fingerprint, role, and algorithm IDs used by the record. Provider exceptions propagate to the caller; a missing resolution is reported as `unknown`.
+When `expectedSigners` or `expectedSealer` is supplied directly, that explicit descriptor takes precedence for the corresponding role. Otherwise, the verifier invokes the provider with the signer fingerprint, role, algorithm IDs, the record's asserted signedAt, and the caller-selected verificationTime. These times let the application resolve current status and lifecycle windows; signedAt is not trusted time. Provider exceptions propagate to the caller; a missing resolution is reported as `unknown`.
 
 ## Evaluation outcomes
 
@@ -60,9 +66,9 @@ A provider resolution includes an identity status, authorized purposes, and a st
 | `trusted` identity | The configured source recognizes the identity. |
 | `untrusted` identity | The configured source explicitly rejects the identity. |
 | `unknown` identity | The source cannot establish an identity decision. |
-| `active` key | The key is eligible for the requested trust purpose. |
-| `retired` key | Historical status is indeterminate; current code does not grandfather it based on a signer-asserted timestamp. |
-| `revoked` key | The signer is untrusted for this verification. |
+| `active` key | The provider currently reports the key active; validity bounds are still checked against the asserted signing time. |
+| `retired` key | The current key state is retired. A signature predating retiredAt may be temporally valid, but overall trust remains unknown until that signing time is independently authenticated. |
+| `revoked` key | A signature at or after revokedAt is untrusted. A purported earlier signature remains unknown until trusted-time evidence is available. |
 | `unknown` key | Key lifecycle cannot be established, so trust remains indeterminate. |
 
 The key set must match by KeyId and public-key bytes, with no missing, extra, duplicate, or substituted key. The requested purpose must appear in `authorizedPurposes` (currently `signer`, `sealer`, `policy-issuer`, or `timestamp-authority`).
@@ -70,6 +76,30 @@ The key set must match by KeyId and public-key bytes, with no missing, extra, du
 Each V3 envelope signer result includes a `trustEvaluation` object with a machine-readable status, identity/authorization/key-set booleans, per-key states, reason codes, and an optional provider source identifier. The seal result includes the corresponding sealer evaluation.
 
 Cryptographic validity is not rewritten by a failed or unavailable trust lookup. The envelope result keeps `cryptographicallyValid`, `trusted`, policy satisfaction, and final `valid` as separate outcomes. Set `requireTrustedSigners` and/or `requireTrustedSealer` when application policy requires caller-backed trust.
+
+## Time-aware lifecycle evaluation
+
+A provider may attach canonical ISO 8601 UTC timestamps to key and purpose
+authorizations:
+
+- validFrom / validUntil: key signing-validity interval.
+- retiredAt / revokedAt: effective retirement or revocation instant.
+- authorizationValidFrom / authorizationValidUntil: purpose-specific
+authorization interval.
+
+The SDK compares these values with the record's asserted signing timestamp
+and passes both signedAt and verificationTime to the provider. The result
+preserves both the provider's current key state and the per-key
+validAtSigning outcome.
+
+**Historical time is fail-closed.** If a signature claims to predate key
+retirement/revocation or an expired key/authorization interval, the evaluator
+may report that it is valid at the asserted signing time, but the overall
+trust result is unknown and timeEvidenceRequired is true until a separate
+trusted-time attestation or equivalent evidence is verified. A V3 record's
+self-asserted timestamp string cannot prove when it was signed and cannot
+alone grandfather a historical signature. The V3-native timestamp-attestation
+and trusted-time integration remain outstanding work in #40.
 
 ## Lifecycle work still to come
 
