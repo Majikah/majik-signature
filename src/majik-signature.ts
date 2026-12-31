@@ -2,9 +2,9 @@ import { MajikSignatureProtocolImplementations } from "./core/implementations/in
 /**
  * Stable Majik Signature facade.
  *
- * The latest protocol (v3) is used for new records and single-file workflows.
- * Use `MajikSignature.v2` for V2 maps, batch, SignRoom, legacy V2 TSA tokens,
- * revisions, and chain anchors. V3 provides its own timestamp-token format.
+ * The latest protocol (v3) is used for new records, file workflows, TSA,
+ * SignRoom and MJKSMAP/batch operations. Use `MajikSignature.v2` or explicit
+ * `...V2` methods for historical V2 formats and legacy workflows.
  * Use `MajikSignature.v1` only for V1 compatibility.
  * Verification dispatches from the declared record version and never retries
  * a failed verification under another protocol.
@@ -25,8 +25,6 @@ import type {
 } from "./core/signature/primitive.js";
 import { MAX_SIGNATURE_RECORD_JSON_BYTES } from "./core/constants.js";
 import { decodeCBOR } from "./core/cbor/index.js";
-import { parseV1SignatureFromCBORValue } from "./protocol/v1/signature.js";
-import { parseV2SignatureFromCBORValue } from "./protocol/v2/signature.js";
 import { base64ToBytes, bytesToBase64, HASH_ALGORITHM_ID } from "./core/hash/index.js";
 import { DEFAULT_SIGNATURE_ALGORITHMS } from "./core/signature/index.js";
 import {
@@ -39,6 +37,7 @@ import type { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 import type { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
 import type { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
 import type { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
+import type { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
 import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
@@ -1000,8 +999,8 @@ export class MajikSignature {
     const version = assertSupportedWireVersion(decoded);
     if (version === 3) return MajikSignatureProtocolImplementations.v3.factories.Signature.fromCBOR(input);
     return version === 2
-      ? parseV2SignatureFromCBORValue(decoded)
-      : parseV1SignatureFromCBORValue(decoded);
+      ? MajikSignatureProtocolImplementations.v2.factories.Signature.fromCBOR(input)
+      : MajikSignatureProtocolImplementations.v1.factories.Signature.fromCBOR(input);
   }
 
   /** Parse a record only when it explicitly declares a supported schema version. */
@@ -1026,10 +1025,10 @@ export class MajikSignature {
     const value =
       typeof input === "string" ? (JSON.parse(input) as unknown) : input;
     const version = assertSupportedWireVersion(value);
-    if (version === 3) return MajikSignature.v3.fromJSON(value);
+    if (version === 3) return MajikSignatureProtocolImplementations.v3.factories.Signature.fromJSON(value);
     return version === 2
-      ? MajikSignature.v2.fromJSON(value)
-      : MajikSignature.v1.fromJSON(value);
+      ? MajikSignatureProtocolImplementations.v2.factories.Signature.fromJSON(value)
+      : MajikSignatureProtocolImplementations.v1.factories.Signature.fromJSON(value);
   }
 
   /** Normalize a validated v1 record without re-signing its historical payload. */
