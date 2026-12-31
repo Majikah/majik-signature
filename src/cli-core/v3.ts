@@ -12,8 +12,21 @@ import { MajikSignatureEnvelopeV3 } from "../protocol/v3/envelope.js";
 import { MajikSignatureRecordV3 } from "../protocol/v3/signature.js";
 import { SignatureValidator } from "../core/signature/validator.js";
 import { DEFAULT_SIGNATURE_ALGORITHMS, resolveSignatureAlgorithms } from "../core/signature/index.js";
-import type { ExpectedSignerV3, EnvelopePolicyOptionsV3 } from "../protocol/v3/types.js";
-import type { CliResult, InspectCliOptions, SealCliOptions, SignCliOptions, VerifyCliOptions } from "./types.js";
+import type {
+  ExpectedSignerV3,
+  EnvelopePolicyOptionsV3,
+  MajikTimestampV3,
+  MajikTSARequestV3,
+} from "../protocol/v3/types.js";
+import type {
+  CliResult,
+  InspectCliOptions,
+  SealCliOptions,
+  SignCliOptions,
+  VerifyCliOptions,
+  TsaRequestCliOptions,
+  TsaAttachCliOptions,
+} from "./types.js";
 import {
   getPathKind,
   mimeTypeForPath,
@@ -22,6 +35,7 @@ import {
   readJsonFile,
   resolveCliPath,
   writeBlob,
+  writeJsonFile,
 } from "./io.js";
 import { loadMajikKey, loadSigningKey, lockKey } from "./key.js";
 
@@ -51,7 +65,7 @@ function assertV3FileOperation(
       (options.mode === "map" || options.mode === "cosign-map" ||
        options.bundle || options.continueOnError || options.tsaTokenPath)) {
     throw new Error(
-      "V3 CLI supports embedded and detached single-file workflows only. Use --v2 for MJKSMAP, bundles, batch continuation, and TSA workflows.",
+      "V3 CLI supports embedded and detached single-file workflows only. Use --v2 for MJKSMAP, bundles, and batch continuation; use tsa-request/tsa-attach for V3 timestamps.",
     );
   }
   if ("mapPath" in options && options.mapPath) {
@@ -288,10 +302,13 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
     }, false, "File is unsigned.");
   }
 
-  const [trustedDescriptors, expectedSealer] = await Promise.all([
+  const [trustedDescriptors, expectedSealer, expectedTsa] = await Promise.all([
     Promise.all((options.trustedSignerPaths ?? []).map(loadTrustedSignerDescriptorV3)),
     options.trustedSealerPath
       ? loadTrustedSignerDescriptorV3(options.trustedSealerPath)
+      : Promise.resolve(undefined),
+    options.trustedTsaPath
+      ? loadTrustedSignerDescriptorV3(options.trustedTsaPath)
       : Promise.resolve(undefined),
   ]);
   const trustedKey = options.keyPath ? await loadMajikKey(options.keyPath) : undefined;
@@ -323,7 +340,13 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
     const verificationOptions = {
       ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
       ...(expectedSealer ? { expectedSealer } : {}),
+      ...(expectedTsa ? { expectedTsa } : {}),
       ...(options.requireTrusted ? { requireTrustedSigners: true } : {}),
+      ...(options.requireTrustedTimestamps ? { requireTrustedTimestamps: true } : {}),
+      ...(options.maxTimestampAgeMs !== undefined ? { maxTimestampAgeMs: options.maxTimestampAgeMs } : {}),
+      ...(options.maxTimestampFutureSkewMs !== undefined
+        ? { maxTimestampFutureSkewMs: options.maxTimestampFutureSkewMs }
+        : {}),
       ...(options.requireTrustedSealer ? { requireTrustedSealer: true } : {}),
       ...(options.requiredSignerIds?.length
         ? { requiredSigners: options.requiredSignerIds as ExpectedSignerV3["signerId"][] }
@@ -344,6 +367,9 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
       valid: verification.valid,
       cryptographicallyValid: verification.cryptographicallyValid,
       trusted: verification.trusted,
+      timestampTrustSatisfied: verification.timestampTrustSatisfied,
+      timestampCount: verification.timestampCount,
+      trustedTimestampCount: verification.trustedTimestampCount,
       contentVerified: verification.contentVerified,
       verificationMode: verification.verificationMode,
       algorithms: envelope.alg,
@@ -427,6 +453,18 @@ export async function inspectV3IfPresent(
       signed: envelope.signatures.length > 0,
       envelope: envelope.toJSON(),
       algorithms: envelope.alg,
+      timestamps: envelope.signatures.flatMap((signature) => {
+        const token = signature.tsa;
+        return token ? [{
+          signerId: signature.signerId,
+          tokenId: token.id,
+          requestId: token.payload.requestId,
+          tsaId: token.payload.tsa.id,
+          timestamp: token.payload.timestamp,
+          digestScope: token.payload.digest.scope,
+          accuracyMs: token.payload.accuracyMs,
+        }] : [];
+      }),
       sealed: envelope.isSealed,
     }, true, "V3 signature envelope inspected successfully.");
   } catch {
@@ -483,4 +521,86 @@ export async function inspectV3(
   inputPath: string,
 ): Promise<CliResult | null> {
   return inspectV3IfPresent(options, inputPath);
+}
+
+
+/** Create and persist a V3 timestamp request for one existing envelope signer. */
+export async function runTsaRequestV3(options: TsaRequestCliOptions): Promise<CliResult> {
+  const inputPath = resolveCliPath(options.input);
+  if (await getPathKind(inputPath) !== "file") {
+    throw new Error("V3 TSA requests require one signed file.");
+  }
+  const file = await readBlob(inputPath);
+  const isDetached = Boolean(options.detachedPath);
+  const envelope = isDetached
+    ? await MajikSignatureEnvelopeV3.fromMJKSIG(await readBlob(resolveCliPath(options.detachedPath!)))
+    : (await MajikSignatureEmbedV3.extractEnvelope(file, { mimeType: mimeTypeForPath(inputPath) })).envelope;
+  if (!envelope) throw new Error("No embedded V3 signature envelope was found.");
+  const selected = options.signerId
+    ? envelope.signatures.find((entry) => entry.signerId === options.signerId)
+    : envelope.signatures.length === 1
+      ? envelope.signatures[0]
+      : undefined;
+  if (!selected) {
+    throw new Error(options.signerId
+      ? "The requested signer is not present in the V3 envelope."
+      : "The envelope has multiple signers; specify --signer with the intended signer fingerprint.");
+  }
+  const request: MajikTSARequestV3 = selected.buildTSARequestPayload(options.scope);
+  const outputPath = resolveCliPath(options.output);
+  await writeJsonFile(outputPath, request, options.overwrite);
+  return makeResult("tsa-request", {
+    input: inputPath,
+    ...(options.detachedPath ? { detached: resolveCliPath(options.detachedPath) } : {}),
+    output: outputPath,
+    signerId: selected.signerId,
+    request,
+  }, true, "V3 timestamp request created. Keep this exact request to verify the TSA response.");
+}
+
+/** Attach a V3 token after checking it against the saved request ID, nonce, and digest. */
+export async function runTsaAttachV3(options: TsaAttachCliOptions): Promise<CliResult> {
+  const inputPath = resolveCliPath(options.input);
+  const tokenPath = resolveCliPath(options.tokenPath);
+  const requestPath = resolveCliPath(options.requestPath);
+  if (await getPathKind(inputPath) !== "file") throw new Error("V3 TSA attachment requires one signed file.");
+  const token = await readJsonFile<unknown>(tokenPath) as MajikTimestampV3;
+  const request = await readJsonFile<unknown>(requestPath) as MajikTSARequestV3;
+
+  if (options.detachedPath) {
+    const sidecarPath = resolveCliPath(options.detachedPath);
+    const envelope = await MajikSignatureEnvelopeV3.fromMJKSIG(await readBlob(sidecarPath));
+    const updated = await envelope.withTSA(options.signerId as ExpectedSignerV3["signerId"], token, {
+      expectedRequest: request,
+    });
+    const outputPath = options.output ? resolveCliPath(options.output) : sidecarPath;
+    await writeBlob(outputPath, updated.toMJKSIG(), options.overwrite || outputPath === sidecarPath);
+    return makeResult("tsa-attach", {
+      input: inputPath,
+      detached: sidecarPath,
+      output: outputPath,
+      signerId: options.signerId,
+      tokenId: token.id,
+      tsaId: token.payload?.tsa?.id,
+      timestamp: token.payload?.timestamp,
+    }, true, "V3 timestamp token attached to the detached envelope.");
+  }
+
+  const attached = await MajikSignatureEmbedV3.attachTSAFile(
+    await readBlob(inputPath),
+    options.signerId as ExpectedSignerV3["signerId"],
+    token,
+    { mimeType: mimeTypeForPath(inputPath), expectedRequest: request },
+  );
+  const outputPath = options.output ? resolveCliPath(options.output) : inputPath;
+  await writeBlob(outputPath, attached.blob, options.overwrite || outputPath === inputPath);
+  return makeResult("tsa-attach", {
+    input: inputPath,
+    output: outputPath,
+    signerId: options.signerId,
+    tokenId: token.id,
+    tsaId: token.payload?.tsa?.id,
+    timestamp: token.payload?.timestamp,
+    handler: attached.handler,
+  }, true, "V3 timestamp token attached to the embedded envelope.");
 }
