@@ -24,6 +24,7 @@ export type { MajikSignatureChainAnchorContract } from "./chain-anchor.contract.
 export type { MajikSignatureProtocolFacadeContract } from "./protocol-facade.contract.js";
 export type {
   MajikSignatureProtocolImplementationContract,
+  MajikSignatureProtocolFactoriesContract,
   AssertProtocolImplementation,
 } from "./protocol-implementation.contract.js";
 export type * from "./protocol-handler.contract.js";
