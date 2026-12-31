@@ -60,7 +60,7 @@ The SDK's `verifyEntry(path, content)` consumes the exact content bytes covered 
 
 `MajikSignatureBatchV3.verifyMap()` verifies the manifest root and every supplied file. A successful batch verification requires every manifest path exactly once, with no duplicates or missing files.
 
-The batch helper currently provides buffered file processing. It does not claim streaming batch orchestration, server-side job persistence, or transaction semantics across storage providers.
+The V3 batch SDK provides both buffered and streaming workflows. Buffered signing/verification accepts format-aware file inputs and applies the shared detached-content stripping rules before hashing. Streaming signing/verification consumes each source once, uses bounded-memory hashing, supports declared-length and maximum-size checks, and reports per-file progress. Streaming sources must contain the exact canonical unsigned bytes; the stream path does not parse or strip embedded file metadata. The SDK does not claim server-side job persistence or transaction semantics across storage providers.
 
 ## 6. Resource and security requirements
 
