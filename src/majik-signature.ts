@@ -990,7 +990,7 @@ export class MajikSignature {
 
   /**
    * Decode one CBOR signature record and dispatch by its declared wire version.
-   * The selected record parser performs the full V1 or V2 CBOR validation.
+   * The selected protocol factory performs the full version-specific CBOR validation.
    */
   static fromCBOR(
     input: Uint8Array | ArrayBuffer,
@@ -1388,7 +1388,11 @@ export class MajikSignature {
     key: MajikKey,
     options: SignRoomSignFileV3Options,
   ): Promise<SignRoomSignFileV3Result> {
-    return MajikSignatureProtocolImplementations.v3.capabilities.Embed.signFile({ file, key, options });
+    return MajikSignatureProtocolImplementations.v3.capabilities.Session.signFileEmbedded({
+      file,
+      key,
+      options,
+    });
   }
 
   /** Verify a detached V3 SignRoom file against authoritative participant contexts. */
