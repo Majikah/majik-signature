@@ -83,6 +83,58 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  lock-refresh-preview:
+    name: Temporary TypeDoc minimatch lockfile preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.12.0'
+          cache: npm
+
+      - name: Apply temporary TypeDoc-only minimatch override
+        run: npm pkg set 'overrides.typedoc.minimatch=11.0.8'
+
+      - name: Regenerate lockfile from npm registry metadata
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install the regenerated locked dependency tree
+        run: npm ci
+
+      - name: Verify minimatch resolution and TypeDoc runtime
+        shell: bash
+        run: |
+          npm ls minimatch --all | tee minimatch-tree.txt
+          npx typedoc --out "$RUNNER_TEMP/majik-signature-typedoc-smoke" src/index.ts --skipErrorChecking --disableSources
+
+      - name: Capture npm audit report
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit.json
+          audit_status=$?
+          set -e
+          printf 'npm audit --json exit status: %s\n' "$audit_status"
+
+      - name: Upload regenerated lockfile and verification evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resolved-minimatch-lock
+          path: |
+            package.json
+            package-lock.json
+            minimatch-tree.txt
+            npm-audit.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enforce no moderate-or-higher dependency advisories
+        run: npm audit --audit-level=moderate
+
   package-consumer:
     name: Installed package consumer smoke test
     runs-on: ubuntu-latest
