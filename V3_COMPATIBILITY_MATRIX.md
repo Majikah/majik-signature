@@ -64,3 +64,15 @@ Package version 3.0.0 is a release candidate target, not evidence of publication
 Browser smoke remains optional local/manual validation through `npm run test:browser`; it is not a required CI or release gate because the GitHub-hosted Chrome process timed out. Reconsider browser automation only after it has a bounded, repeatable execution strategy.
 
 No release should be tagged or published solely because the source branch is versioned 3.0.0.
+
+
+## V3 protocol additions
+
+| Capability | V3 status | Compatibility boundary |
+|---|---|---|
+| MJKSMAP manifest | Authenticated deterministic-CBOR manifest with issuer-signed root envelope and per-file V3 envelopes | Existing transport header retained; logical schema explicitly version 3 |
+| Batch signing | V3 per-file envelopes plus authenticated manifest root | V2 map/batch formats unchanged |
+| SignRoom | Per-participant session/challenge/policy hash committed in V3 signature preimage | V2 session context and TSA formats unchanged |
+| Revision chain | Per-revision V3 versionChainHash commits file ID, sequential revision, content digest, signer/time, and predecessor hash | V1/V2 revision payloads unchanged |
+| Signing order | Separate V3 signature attestation commits envelope policy hash and ordered signer fingerprints | Array order alone is not treated as signed policy |
+| External chain anchor | Chain-neutral request commits exact V3 seal snapshot hash; caller verifies transaction inclusion/finality | No implicit chain RPC or transaction submission |
