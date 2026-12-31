@@ -35,7 +35,7 @@ function assertJsonRoundTrip<T extends JsonModel>(
   const parsed = parse(json);
 
   expect(model.version).toBe(version);
-  expect(parsed).toBeInstanceOf(model.constructor as abstract new (...args: never[]) => T);
+  expect(parsed.constructor).toBe(model.constructor);
   expect(parsed.version).toBe(version);
   expect(parsed.toJSON()).toEqual(json);
 }
@@ -50,7 +50,7 @@ function assertCborRoundTrip<T extends CborModel>(
   expect(cbor.byteLength).toBeGreaterThan(0);
 
   const parsed = parse(cbor);
-  expect(parsed).toBeInstanceOf(model.constructor as abstract new (...args: never[]) => T);
+  expect(parsed.constructor).toBe(model.constructor);
   expect(parsed.version).toBe(version);
   expect(parsed.toJSON()).toEqual(model.toJSON());
 }
