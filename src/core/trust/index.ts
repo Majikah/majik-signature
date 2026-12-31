@@ -1,2 +1,2 @@
 export * from "./types.js";
-export * from "./evaluate.js";
+export { evaluateSignerTrust } from "./evaluate.js";
