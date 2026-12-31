@@ -6,7 +6,6 @@
  * trusted signer descriptors are provided, each corresponding V3 signature.
  * It never mutates or reinterprets V1/V2 revision artifacts.
  */
-import type { KeyId } from "@majikah/majik-key";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
