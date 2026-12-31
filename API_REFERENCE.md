@@ -1236,7 +1236,7 @@ The `StreamingByteSource` type accepts `Uint8Array`, `ArrayBuffer`, `Blob`, `Rea
 
 ### Versioned models and utilities
 
-The root export exposes `MajikSignatureEnvelopeV2`, `MajikSignatureMapV2`, `MajikSignatureRecordV2`, and their public data types. The facade's `MajikSignature.Envelope`, `Map`, `Batch`, and `Session` convenience references point to V3; use `MapV2`, `SessionV2`, `MajikSignature.v2`, or the explicit `...V2` root methods for historical V2 artifacts.
+The root export exposes `MajikSignatureEnvelopeV2`, `MajikSignatureMapV2`, `MajikSignatureRecordV2`, and their public data types. The facade's `MajikSignature.Envelope`, `Map`, `Batch`, and `Session` convenience references point to V3; use `MapV2`, `BatchV2`, `SessionV2`, `MajikSignature.v2`, or the explicit `...V2` root methods for historical V2 artifacts.
 
 The `@majikah/majik-signature/utils` subpath provides developer helpers:
 
