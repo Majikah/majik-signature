@@ -98,8 +98,9 @@ including:
 
 - Explicit supported-version dispatch; a failed V2 parse or verification is
   not retried as V1.
-- JPEG and PNG embedded verification rejects multiple Majik-owned signature
-  blocks rather than extracting one while stripping every duplicate.
+- Embedded verification rejects multiple Majik-owned signature blocks in
+  JPEG, PNG, FLAC, MP3, MP4 and WAV rather than extracting one while stripping
+  every duplicate.
 - Canonical Base64 and digest encodings, strict algorithm identifiers, and
   algorithm-specific public-key/signature lengths.
 - Duplicate and mismatched key/signature rejection, canonical algorithm order,

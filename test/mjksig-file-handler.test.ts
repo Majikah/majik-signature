@@ -589,20 +589,19 @@ describe("duplicate Majik media metadata", () => {
     throw new Error("Test MP3 does not contain a Majik TXXX frame");
   }
 
-  type Box = { type: string; start: number; end: number; headerSize: number };
+  type Box = { type: string; start: number; end: number };
   function boxes(bytes: Uint8Array, start: number, end: number): Box[] {
     const result: Box[] = [];
     let offset = start;
     while (offset + 8 <= end) {
       let size = readUint32BE(bytes, offset);
       const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
-      let headerSize = 8;
       if (size === 1) {
         throw new Error("Test MP4 fixture unexpectedly uses extended-size boxes");
       }
       if (size === 0) size = end - offset;
       if (size < 8 || offset + size > end) break;
-      result.push({ type, start: offset, end: offset + size, headerSize });
+      result.push({ type, start: offset, end: offset + size });
       offset += size;
     }
     return result;

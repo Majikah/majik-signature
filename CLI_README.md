@@ -363,11 +363,11 @@ mjksig verify ./contract.pdf
 mjksig verify ./contract.pdf --key ./alice.json
 ```
 
-Without trusted signer inputs, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. The JSON result reports \`cryptographicallyValid\` and \`trusted\` separately. The default preserves the existing embedded-key behavior; use \`--require-trusted\` when every signature must be matched to a separately trusted public key.
+Without trusted signer inputs, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. The JSON result reports `cryptographicallyValid` and `trusted` separately. The default preserves the existing embedded-key behavior; use `--require-trusted` when every signature must be matched to a separately trusted public key.
 
-For multi-signer workflows, prefer public-key-only descriptor files instead of distributing private-key backups. A descriptor has the same shape returned by \`MajikSignature.expectedSignerFromKey()\`, but contains only the signer fingerprint and algorithm-indexed public keys:
+For multi-signer workflows, prefer public-key-only descriptor files instead of distributing private-key backups. A descriptor has the same shape returned by `MajikSignature.expectedSignerFromKey()`, but contains only the signer fingerprint and algorithm-indexed public keys:
 
-\`\`\`json
+```json
 {
   "signerId": "<base64 signer fingerprint>",
   "keys": [
@@ -381,18 +381,18 @@ For multi-signer workflows, prefer public-key-only descriptor files instead of d
     }
   ]
 }
-\`\`\`
+```
 
 Only include the exact algorithm/key set belonging to that signer. The descriptor parser rejects unknown fields, duplicate algorithm IDs, empty keys, and non-canonical Base64.
 
-\`\`\`bash
+```bash
 mjksig verify ./contract.pdf \
   --trusted-signer ./trust/alice.public.json \
   --trusted-signer ./trust/bob.public.json \
   --require-trusted
-\`\`\`
+```
 
-The existing \`--key\` option remains supported. It loads public keys from a Majik Key JSON backup without requiring the private key to be unlocked. When \`--require-trusted\` is enabled, every signer in the envelope must be represented by caller-supplied trusted keys.
+The existing `--key` option remains supported. It loads public keys from a Majik Key JSON backup without requiring the private key to be unlocked. When `--require-trusted` is enabled, every signer in the envelope must be represented by caller-supplied trusted keys.
 
 ### Detached verification
 
