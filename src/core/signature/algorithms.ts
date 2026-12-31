@@ -492,6 +492,7 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
 export class SignatureHandlerRegistry {
   readonly #handlers: ReadonlyMap<MajikKeyId, SignatureHandler>;
 
+  /** Creates an immutable registry and rejects duplicate or invalid signature algorithm identifiers. */
   constructor(handlers: readonly SignatureHandler[]) {
     const map = new Map<MajikKeyId, SignatureHandler>();
     for (const handler of handlers) {
