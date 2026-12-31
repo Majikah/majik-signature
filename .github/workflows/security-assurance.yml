@@ -45,7 +45,7 @@ jobs:
           npm audit --json > npm-audit.json
           audit_status=$?
           set -e
-          printf 'npm audit --json exit status: %s\\n' "$audit_status"
+          printf 'npm audit --json exit status: %s\n' "$audit_status"
 
       - name: Generate CycloneDX SBOM from the installed dependency tree
         run: npm sbom --sbom-format cyclonedx > majik-signature.cdx.json
