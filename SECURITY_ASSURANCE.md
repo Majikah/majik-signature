@@ -43,9 +43,11 @@ The SBOM is a dependency inventory. It does not prove that a dependency is safe,
 
 ## Full-source static analysis
 
-The `.github/workflows/codeql.yml` workflow runs GitHub CodeQL against the repository's JavaScript and TypeScript source using the `security-extended` and `security-and-quality` query suites. It runs on pull requests, pushes to the protected default branches, and weekly on a schedule. Third-party actions are referenced by immutable commit SHA.
+GitHub's managed CodeQL **default setup is already enabled for this repository**. An attempted advanced workflow upload was rejected by GitHub with the configuration error that advanced CodeQL analyses cannot be processed while default setup is enabled. To avoid creating a conflicting duplicate scanner, this PR leaves the repository's managed default setup in place and does not add a second advanced CodeQL workflow.
 
-CodeQL findings must be triaged. A clean run means the configured queries completed; it is not a formal proof of correctness or a substitute for manual review, dependency auditing, adversarial testing, or independent cryptographic assessment.
+Review CodeQL findings in the repository's **Security → Code scanning** view. The existing project-specific `scripts/security-lint.mjs` remains a narrower complementary guard over 20 critical modules; it is not represented as a full-source static analyzer.
+
+A completed CodeQL scan means the configured queries ran; it is not a formal proof of correctness or a substitute for manual review, dependency auditing, adversarial testing, or independent cryptographic assessment.
 
 ## Browser smoke
 
