@@ -215,13 +215,14 @@ const timestamp = await MajikSignature.signTSA(request, tsaKey, {
 });
 
 // Sign a file with participant-specific SignRoom context (detached).
+const sessionContext = {
+  version: 3 as const,
+  sessionId: "session-123",
+  challengeId: "participant-challenge-456",
+  policyHash: sessionPolicyHash.toJSON(),
+};
 const sessionResult = await MajikSignature.signSessionFile(file, key, {
-  context: {
-    version: 3,
-    sessionId: "session-123",
-    challengeId: "participant-challenge-456",
-    policyHash: sessionPolicyHash.toJSON(),
-  },
+  context: sessionContext,
 });
 const sessionVerification = await MajikSignature.verifySessionFile(
   file,
