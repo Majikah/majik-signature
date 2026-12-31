@@ -19,8 +19,10 @@ import type {
   MajikSignatureV3JSON,
 } from "./types.js";
 
+/** Protocol constant used by the V3 implementation. */
 export const MAJIK_REVISION_CHAIN_V3_DOMAIN = "majikah-revision-chain-v3:" as const;
 
+/** Identity and metadata used to build a deterministic V3 revision-chain commitment. */
 export interface RevisionChainDescriptorV3 {
   version: 3;
   fileId: string;
@@ -31,12 +33,14 @@ export interface RevisionChainDescriptorV3 {
   previousRevisionHash?: MajikHashJSON;
 }
 
+/** One signed revision entry in a V3 revision chain, identifying the revision and its predecessor commitment. */
 export interface RevisionChainEntryV3 {
   descriptor: RevisionChainDescriptorV3;
   revisionHash: MajikHashJSON;
   signature: MajikSignatureV3JSON;
 }
 
+/** Options used to create or extend a V3 revision chain. */
 export interface RevisionChainBuildV3Options {
   fileId: string;
   revision: number;
@@ -47,6 +51,7 @@ export interface RevisionChainBuildV3Options {
   hashAlgorithm?: HashAlgorithmId;
 }
 
+/** Result of checking a V3 revision chain's signatures, ordering, and predecessor links. */
 export interface RevisionChainVerificationV3 {
   valid: boolean;
   chainIntegrity: boolean;
@@ -74,8 +79,10 @@ function validateTimestamp(value: unknown, field: string): asserts value is stri
 }
 
 function canonicalDescriptor(input: RevisionChainBuildV3Options): RevisionChainDescriptorV3 {
+  /** Performs the validate identifier operation for this V3 implementation. */
   validateIdentifier(input.fileId, "fileId");
   validateIdentifier(input.signerId, "signerId");
+  /** Performs the validate timestamp operation for this V3 implementation. */
   validateTimestamp(input.signedAt, "signedAt");
   if (!Number.isSafeInteger(input.revision) || input.revision < 1 || input.revision > 1_000_000) {
     throw new RangeError("revision must be an integer between 1 and 1000000");
@@ -95,6 +102,7 @@ function canonicalDescriptor(input: RevisionChainBuildV3Options): RevisionChainD
   };
 }
 
+/** Builds or evaluates build revision chain payload v3 using the V3 protocol rules. */
 export function buildRevisionChainPayloadV3(input: RevisionChainDescriptorV3): Uint8Array {
   const descriptor = canonicalDescriptor(input);
   const model = {

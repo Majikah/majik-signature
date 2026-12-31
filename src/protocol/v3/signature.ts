@@ -154,6 +154,7 @@ function signatureFromCBORModel(input: unknown): MajikSignatureRecordV3 {
       !(input.signerId instanceof Uint8Array) || !isDenseDataArray(input.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) || !isDenseDataArray(input.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)) {
     throw new TypeError("V3 CBOR signature record is malformed");
   }
+  /** Performs the assert exact keys operation for this V3 implementation. */
   assertExactKeys(input, [
     "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
     "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
@@ -279,6 +280,7 @@ function parseTimestampV3(input: unknown): MajikTimestampV3 {
   if (typeof requestId !== "string" || requestId.length === 0 || requestId.length > MAX_TSA_FIELD_CHARS) {
     throw new TypeError("V3 timestamp requestId is malformed");
   }
+  /** Performs the valid timestamp operation for this V3 implementation. */
   validTimestamp(input.payload.timestamp, "timestamp.payload.timestamp");
   const nonceBytes = decodeCanonicalBase64(input.payload.nonce, "timestamp.payload.nonce", 32);
   if (nonceBytes.byteLength !== 32) throw new TypeError("V3 timestamp nonce must encode 32 bytes");
@@ -328,6 +330,7 @@ function parseTimestampV3(input: unknown): MajikTimestampV3 {
       algorithms.some((entry, index) => index > 0 && compareText(algorithms[index - 1]!, entry) >= 0)) {
     throw new TypeError("V3 timestamp policy algorithms must be unique and sorted");
   }
+  /** Performs the resolve signature algorithms operation for this V3 implementation. */
   resolveSignatureAlgorithms(algorithms);
 
   if (input.signature.tsa !== undefined) {
@@ -435,6 +438,7 @@ async function evaluateAlgorithmPolicy(
   ));
 }
 
+/** Public V3 implementation responsible for majik signature record v3 operations. */
 export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, MajikKeyFingerprint, MajikHash, unknown> {
   readonly #data: MajikSignatureV3JSON;
 
@@ -449,11 +453,16 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     Object.freeze(this);
   }
 
+  /** Returns the protocol version represented by this object. */
   get version(): 3 { return 3; }
+  /** Returns the payload version represented by this object. */
   get payloadVersion(): 3 { return 3; }
+  /** Returns the signer identity associated with this record. */
   get signerId(): MajikKeyFingerprint { return this.#data.signerId; }
+  /** Returns the keys recorded by this V3 object. */
   get keys(): readonly SignerKeyEntryV3[] { return this.#data.keys; }
 
+  /** Builds the nonce-bound V3 timestamp request payload for this signature record. */
   buildTSARequestPayload(
     scope: TSADigestScopeV3 = "signature",
     signatureDigestAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
@@ -473,6 +482,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     };
   }
 
+  /** Issues a V3 timestamp token over the supplied request payload. */
   static async signTSA(
     request: MajikTSARequestV3,
     key: MajikKey,
@@ -547,6 +557,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     return parseTimestampV3({ version: 3, payloadVersion: 3, id, payload, policy, signature: signature.toJSON() });
   }
 
+  /** Returns a new signature record with the supplied V3 timestamp token attached. */
   async withTSA(timestamp: MajikTimestampV3, options: TSAVerificationOptionsV3 = {}): Promise<MajikSignatureRecordV3> {
     if (this.#data.tsa) throw new TypeError("A V3 TSA token is already attached to this signature");
     const parsed = parseTimestampV3(timestamp);
@@ -556,6 +567,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     return candidate;
   }
 
+  /** Verifies the timestamp token attached to this V3 signature record. */
   async verifyTSA(options: TSAVerificationOptionsV3 = {}): Promise<TSAVerificationResultV3> {
     const timestamp = this.#data.tsa;
     if (!timestamp) return {
@@ -672,26 +684,39 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     };
   }
 
+  /** Returns the algorithms recorded by this V3 object. */
   get algorithms(): readonly KeyId[] { return this.#data.signatures.map((entry) => entry.alg); }
+  /** Returns the contentHash commitment represented by this V3 object. */
   get contentHash(): MajikHash { return MajikHash.fromJSON(this.#data.contentHash); }
+  /** Performs the content type operation for this V3 implementation. */
   get contentType(): string | undefined { return this.#data.contentType; }
+  /** Performs the timestamp operation for this V3 implementation. */
   get timestamp(): string { return this.#data.timestamp; }
+  /** Returns the signatures recorded by this V3 object. */
   get signatures(): readonly SignatureEntryV3[] { return this.#data.signatures; }
+  /** Returns the policyHash commitment represented by this V3 object. */
   get policyHash(): MajikHash { return MajikHash.fromJSON(this.#data.policyHash); }
+  /** Performs the valid until operation for this V3 implementation. */
   get validUntil(): string | undefined { return this.#data.validUntil; }
+  /** Performs the version chain hash operation for this V3 implementation. */
   get versionChainHash(): MajikHash | undefined {
     return this.#data.versionChainHash ? MajikHash.fromJSON(this.#data.versionChainHash) : undefined;
   }
+  /** Performs the session context hash operation for this V3 implementation. */
   get sessionContextHash(): MajikHash | undefined {
     return this.#data.sessionContextHash ? MajikHash.fromJSON(this.#data.sessionContextHash) : undefined;
   }
+  /** Performs the tsa operation for this V3 implementation. */
   get tsa(): MajikTimestampV3 | undefined { return this.#data.tsa ? cloneTimestampV3(this.#data.tsa) : undefined; }
+  /** Reports whether this V3 object has t s a. */
   get hasTSA(): boolean { return this.#data.tsa !== undefined; }
 
+  /** Reports whether this V3 object is record instance. */
   static isRecordInstance(value: unknown): value is MajikSignatureRecordV3 {
     return value instanceof MajikSignatureRecordV3;
   }
 
+  /** Builds an expected-signer descriptor from the selected public keys in a Majik Key. */
   static expectedSignerFromKey(key: MajikKey, algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS): ExpectedSignerV3 {
     const handlers = resolveSignatureAlgorithms(algorithms);
     return {
@@ -703,6 +728,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     };
   }
 
+  /** Creates a V3 signature for the supplied input using the provided signer and options. */
   static async sign(content: Uint8Array | string, key: MajikKey, options: SignOptionsV3): Promise<MajikSignatureRecordV3> {
     const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
     if (!(bytes instanceof Uint8Array)) throw new TypeError("V3 signing content must be bytes or UTF-8 text");
@@ -710,6 +736,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     return this.signHash(hash, key, options);
   }
 
+  /** Creates a V3 signature for the supplied input using the provided signer and options. */
   static async signHash(contentHash: MajikHash, key: MajikKey, options: SignOptionsV3): Promise<MajikSignatureRecordV3> {
     if (!(contentHash instanceof MajikHash)) throw new TypeError("signHash() requires a validated MajikHash");
     if (!(options.policyHash instanceof MajikHash)) {
@@ -787,6 +814,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     }
   }
 
+  /** Creates a V3 object from the supplied json representation after validating its structure. */
   static fromJSON(input: unknown): MajikSignatureRecordV3 {
     if (this.isRecordInstance(input)) return input;
     if (!isRecord(input) || input.version !== 3 || input.payloadVersion !== 3 ||
@@ -867,10 +895,12 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     }, V3_RECORD_TOKEN);
   }
 
+  /** Creates a V3 object from the supplied cbor representation after validating its structure. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV3 {
     return signatureFromCBORModel(decodeDeterministicCBOR(input));
   }
 
+  /** Serializes this V3 object to its json representation. */
   toJSON(): MajikSignatureV3JSON {
     return {
       version: 3,
@@ -894,10 +924,12 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     return bytesToBase64(new TextEncoder().encode(JSON.stringify(this.toJSON())));
   }
 
+  /** Serializes this V3 object to its cbor representation. */
   toCBOR(): Uint8Array {
     return encodeDeterministicCBOR(signatureToCBORModel(this.toJSON()));
   }
 
+  /** Verifies the  using the supplied V3 verification requirements. */
   static async verify(
     content: Uint8Array | string,
     input: MajikSignatureRecordV3 | MajikSignatureV3JSON,
@@ -958,6 +990,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     return { ...base, valid: true };
   }
 
+  /** Verifies a V3 signature record against a precomputed content hash. */
   static async verifyHash(
     contentHash: MajikHash,
     input: MajikSignatureRecordV3 | MajikSignatureV3JSON,

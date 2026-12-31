@@ -41,6 +41,7 @@ import type {
   TSAVerificationResultV3,
 } from "./types.js";
 
+/** Options for creating an issuer-authenticated V3 envelope, including signer and algorithm rules and optional required-signer or quorum constraints. */
 export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   issuerAlgorithms?: readonly KeyId[];
   hashAlgorithm?: HashAlgorithmId;
@@ -51,15 +52,19 @@ export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
 }
 
+/** Public V3 implementation responsible for majik signature v3 operations. */
 export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3, typeof MajikSignatureRecordV3, typeof MajikSignatureEnvelopeV3> {
   readonly version = 3 as const;
 
+  /** Performs the  signature operation for this V3 implementation. */
   get Signature(): typeof MajikSignatureRecordV3 { return MajikSignatureRecordV3; }
+  /** Performs the  envelope operation for this V3 implementation. */
   get Envelope(): typeof MajikSignatureEnvelopeV3 { return MajikSignatureEnvelopeV3; }
 
   static readonly Signature = MajikSignatureRecordV3;
   static readonly Envelope = MajikSignatureEnvelopeV3;
 
+  /** Creates a V3 signature for the supplied input using the provided signer and options. */
   sign(
     content: Uint8Array | string,
     key: MajikKey,
@@ -68,6 +73,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return MajikSignatureRecordV3.sign(content, key, options);
   }
 
+  /** Verifies the  using the supplied V3 verification requirements. */
   verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
@@ -111,6 +117,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return { ...result, commitmentOnly: true };
   }
 
+  /** Verifies the  with key using the supplied V3 verification requirements. */
   verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
@@ -122,6 +129,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return MajikSignatureRecordV3.verify(content, record, expected, options);
   }
 
+  /** Builds an expected-signer descriptor from the selected public keys in a Majik Key. */
   expectedSignerFromKey(
     key: MajikKey,
     algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS,
@@ -129,10 +137,12 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return MajikSignatureRecordV3.expectedSignerFromKey(key, algorithms);
   }
 
+  /** Creates a V3 object from the supplied json representation after validating its structure. */
   fromJSON(input: unknown): MajikSignatureRecordV3 {
     return MajikSignatureRecordV3.fromJSON(input);
   }
 
+  /** Creates a V3 object from the supplied cbor representation after validating its structure. */
   fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV3 {
     return MajikSignatureRecordV3.fromCBOR(input);
   }
@@ -258,6 +268,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return envelope.withTSA(signerId, token, options);
   }
 
+  /** Verifies a V3 envelope using caller-supplied signer and trust requirements. */
   verifyEnvelope(
     envelope: MajikSignatureEnvelopeV3,
     options: VerifyEnvelopeOptionsV3 = {},
@@ -265,6 +276,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return envelope.verify(options);
   }
 
+  /** Creates an authenticated V3 snapshot seal for an envelope. */
   sealEnvelope(
     envelope: MajikSignatureEnvelopeV3,
     sealer: MajikKey,
@@ -277,6 +289,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return envelope.withSeal(sealer, options);
   }
 
+  /** Verifies the authenticated snapshot seal attached to this envelope. */
   verifySeal(
     envelope: MajikSignatureEnvelopeV3,
     expectedSealer?: ExpectedSignerV3,
@@ -285,22 +298,27 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return envelope.verifySeal(expectedSealer, options);
   }
 
+  /** Signs a file using the V3 single-file workflow. */
   signFile(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileV3Result> {
     return MajikSignatureEmbedV3.signFile(file, key, options);
   }
 
+  /** Signs a file and returns a detached V3 envelope without embedding it in the original file. */
   signFileDetached(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileDetachedV3Result> {
     return MajikSignatureEmbedV3.signFileDetached(file, key, options);
   }
 
+  /** Verifies an embedded V3 file against the caller's signer expectations. */
   verifyFile(file: FileLike, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
     return MajikSignatureEmbedV3.verifyFile(file, options);
   }
 
+  /** Verifies file bytes against a detached V3 envelope. */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInputV3, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
     return MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
   }
 
+  /** Performs the seal file operation for this V3 implementation. */
   sealFile(file: FileLike, sealer: MajikKey, options: {
     timestamp?: string;
     hashAlgorithm?: HashAlgorithmId;
@@ -311,10 +329,12 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return MajikSignatureEmbedV3.sealFile(file, sealer, options);
   }
 
+  /** Verifies the authenticated V3 seal embedded in a file. */
   verifySealFile(file: FileLike, options: { mimeType?: string; forceFallback?: boolean; expectedSealer?: ExpectedSignerV3 } = {}) {
     return MajikSignatureEmbedV3.verifySealFile(file, options);
   }
 
+  /** Extracts the V3 envelope from a supported file. */
   extractEnvelope(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignatureEmbedV3.extractEnvelope(file, options);
   }

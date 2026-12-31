@@ -16,8 +16,10 @@ import type { ExpectedSignerV3, MajikSignatureV3JSON } from "./types.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
 import { MajikSignatureEnvelopeV3 } from "./envelope.js";
 
+/** Protocol constant used by the V3 implementation. */
 export const MAJIK_SIGNING_ORDER_V3_DOMAIN = "majikah-signing-order-v3:" as const;
 
+/** Versioned JSON representation of an authenticated signing order and its participant sequence. */
 export interface SigningOrderV3JSON {
   version: 3;
   id: string;
@@ -27,6 +29,7 @@ export interface SigningOrderV3JSON {
   signature: MajikSignatureV3JSON;
 }
 
+/** Result of verifying the signature and participant ordering in a V3 signing-order record. */
 export interface SigningOrderVerificationV3 {
   valid: boolean;
   cryptographicallyValid: boolean;
@@ -51,6 +54,7 @@ function validateTimestamp(value: unknown): asserts value is string {
   }
 }
 
+/** Builds or evaluates build signing order payload v3 using the V3 protocol rules. */
 export function buildSigningOrderPayloadV3(input: {
   version: 3;
   id: string;
@@ -58,7 +62,9 @@ export function buildSigningOrderPayloadV3(input: {
   orderedSignerIds: readonly string[];
   createdAt: string;
 }): Uint8Array {
+  /** Performs the validate id operation for this V3 implementation. */
   validateId(input.id, "signing-order id");
+  /** Performs the validate timestamp operation for this V3 implementation. */
   validateTimestamp(input.createdAt);
   if (!Array.isArray(input.orderedSignerIds) || input.orderedSignerIds.length === 0 ||
       input.orderedSignerIds.length > 128 ||
@@ -80,6 +86,7 @@ export function buildSigningOrderPayloadV3(input: {
   return output;
 }
 
+/** Public V3 implementation responsible for majik signature order v3 operations. */
 export class MajikSignatureOrderV3 {
   readonly #value: SigningOrderV3JSON;
 
@@ -97,6 +104,7 @@ export class MajikSignatureOrderV3 {
     Object.freeze(this);
   }
 
+  /** Creates a new V3 object from the supplied input and signer. */
   static async create(
     envelope: MajikSignatureEnvelopeV3,
     orderedSignerIds: readonly string[],
@@ -147,6 +155,7 @@ export class MajikSignatureOrderV3 {
     });
   }
 
+  /** Creates a V3 object from the supplied json representation after validating its structure. */
   static fromJSON(input: SigningOrderV3JSON): MajikSignatureOrderV3 {
     if (!input || input.version !== 3 || !Array.isArray(input.orderedSignerIds) ||
         !input.signature || typeof input.id !== "string" || !input.envelopePolicyHash) {
@@ -168,6 +177,7 @@ export class MajikSignatureOrderV3 {
     return new MajikSignatureOrderV3(normalized);
   }
 
+  /** Serializes this V3 object to its json representation. */
   toJSON(): SigningOrderV3JSON {
     return {
       version: 3,
@@ -179,10 +189,12 @@ export class MajikSignatureOrderV3 {
     };
   }
 
+  /** Serializes this V3 object to its cbor representation. */
   toCBOR(): Uint8Array {
     return encodeDeterministicCBOR(this.toJSON());
   }
 
+  /** Creates a V3 object from the supplied cbor representation after validating its structure. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureOrderV3 {
     const value = decodeDeterministicCBOR(input);
     if (!value || typeof value !== "object" || Array.isArray(value) || value instanceof Uint8Array) {
@@ -191,6 +203,7 @@ export class MajikSignatureOrderV3 {
     return MajikSignatureOrderV3.fromJSON(value as SigningOrderV3JSON);
   }
 
+  /** Verifies the  using the supplied V3 verification requirements. */
   async verify(
     envelope: MajikSignatureEnvelopeV3,
     expectedIssuer: ExpectedSignerV3,
