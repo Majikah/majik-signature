@@ -13,3 +13,8 @@ export interface MajikSignatureSessionImplementationContract<
   signFile(input: TSignInput): Promise<TSignResult>;
   verifyFile(input: TVerifyInput): Promise<TVerifyResult>;
 }
+
+/** Optional embedded-file SignRoom capability (currently provided by V3). */
+export interface MajikSignatureSessionEmbeddedFileContract<TInput, TResult> {
+  signFileEmbedded(input: TInput): Promise<TResult>;
+}
