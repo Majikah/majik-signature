@@ -13,6 +13,11 @@
 - Consolidate migration and compatibility documentation; move IETF/RFC preparation and interoperability notes into the `ietf/` workspace.
 - Set package metadata to 3.0.0 for release-candidate validation. Publishing and tag creation remain separate, gated actions.
 
+- Make root `signTSA()`, SignRoom file methods, and buffered/streaming MJKSMAP batch methods V3-default; retain explicit `...V2` compatibility methods and V2 model aliases.
+- Add V3 streaming batch signing and verification with single-pass hashing, authenticated manifest coverage checks, relocation handling, key-pinned verification, and result summaries.
+- Add format-aware detached-content preparation so buffered batch signing and verification strip existing embedded Majik metadata consistently.
+- Preserve V2 `sealFileV2()` and `extractEnvelopeV2()` semantics; expose explicit V3 aliases while keeping unsuffixed methods V3-default.
+
 ### Completed V3 parity extensions in the 3.0.0 finalization
 
 - Add a deterministic-CBOR authenticated V3 MJKSMAP manifest and V3 batch SDK signing/verification while retaining the existing outer MJKSMAP transport framing and unchanged V1/V2 map formats.
