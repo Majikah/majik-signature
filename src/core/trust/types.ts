@@ -104,7 +104,8 @@ export type TrustReasonCode =
   | "key-revoked"
   | "key-retired"
   | "key-status-unknown"
-  | "key-lifecycle-time-unknown";
+  | "key-lifecycle-time-unknown"
+  | "signing-time-not-attested";
 
 /** Structured trust result. It is independent from cryptographic verification. */
 export interface TrustEvaluation {
@@ -120,6 +121,8 @@ export interface TrustEvaluation {
     validAtSigning: "valid" | "invalid" | "unknown";
   }[];
   reasonCodes: readonly TrustReasonCode[];
+  /** True when historical lifecycle acceptance depends on a signing time not independently attested. */
+  timeEvidenceRequired: boolean;
   signedAt?: string;
   evaluatedAt?: string;
   sourceId?: string;
