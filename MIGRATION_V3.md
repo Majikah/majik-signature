@@ -11,7 +11,7 @@ Majik Signature 3.0.0 makes V3 the default for new raw signature records and sin
 | Embedded and detached files | V3 via root file methods | `MajikSignature.v2` or the V2-suffixed root methods |
 | Authenticated file seal | V3 participant-authenticated seal | `MajikSignature.sealV2()` / `MajikSignature.v2.seal()` |
 | Parsing and verification | Dispatch by declared V1/V2/V3 version | Explicit handlers remain available |
-| MJKSMAP and batch workflows | V3 via root `Map`, `Batch`, `signBatchDetached()`, and `verifyFilesFromMjksMap()` methods | `MajikSignature.v2`, `MapV2`, and explicit root `...V2` methods |
+| MJKSMAP and batch workflows | V3 via root `Map`, `Batch`, `signBatchDetached()`, and `verifyFilesFromMjksMap()` methods | `MajikSignature.v2`, `MapV2`, `BatchV2`, and explicit root `...V2` methods |
 | Streaming batch workflows | V3 via `signBatchDetachedStream()` and `verifyFilesFromMjksMapStream()`; input sources contain exact unsigned bytes | `MajikSignature.v2` streaming methods and `...V2` root methods |
 | SignRoom file sessions | V3 via root `signSessionFile()` / `verifySessionFile()`; embedded signing via `signSessionFileEmbedded()` | `signSessionFileV2()`, `verifySessionFileV2()`, or `MajikSignature.v2` |
 | Timestamp authorities | V3 token issuance via root `signTSA()` and V3 request/attachment APIs | V2 via `signTSAV2()` or `MajikSignature.v2`; V1/V2 tokens remain version-specific |
