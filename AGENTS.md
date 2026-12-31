@@ -39,8 +39,9 @@ in this repository.
   status, and maturity.
 - Only use signature-purpose IDs with an implemented SignatureHandler and
   an eligible status.
-- The current registry exposes 18 usable signature algorithms. The record
-  bound is 32 entries, not 32 currently implemented handlers.
+- The current registry exposes 29 standalone signature handlers and 3 RFC
+  10073 composite handlers. Each composite is selected as one algorithm ID.
+  The 32-entry record bound is a protocol limit, not a standalone count.
 - New Majik Keys include Ed25519 and ML-DSA-87. Other signing keys are
   optional and must exist on the supplied account.
 - Check key presence before signing and fail clearly when any selected
