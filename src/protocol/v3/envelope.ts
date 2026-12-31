@@ -1,3 +1,4 @@
+import type { MajikSignatureEnvelopeContract } from "../../core/implementations/contracts/envelope.contract.js";
 /**
  * Immutable V3 multi-signature envelope with policy-bound co-signatures and
  * signer-authenticated seals.
@@ -264,7 +265,7 @@ function envelopeSnapshot(policy: EnvelopePolicyV3, signatures: readonly MajikSi
   };
 }
 
-export class MajikSignatureEnvelopeV3 {
+export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<3, MajikSignatureRecordV3, unknown> {
   readonly #policy: EnvelopePolicyV3;
   readonly #signatures: readonly MajikSignatureRecordV3[];
   readonly #seal?: EnvelopeSealV3;
