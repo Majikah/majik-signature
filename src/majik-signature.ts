@@ -368,15 +368,13 @@ export class MajikSignature {
     return MajikSignature.v2.normalizeExpectedOrder(expectedOrder);
   }
 
-  /**
-   * Verify a V2 signature commitment without the original content bytes.
-   * The expected signer must be supplied from an independently trusted source.
-   */
+  /** Verify a V3 signature commitment without the original content bytes. */
   static verifyCommitment(
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
+  /** Verify a V2 signature commitment using an independently trusted signer descriptor. */
   static verifyCommitment(
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
@@ -441,25 +439,13 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     options?: { expectedSessionContextHash?: string; now?: Date },
   ): RevisionCommitmentResult;
+  /** Verify a V3 signature commitment against an algorithm-tagged digest. */
   static verifyDigest(
     expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
-  static verifyDigest(
-    expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
-    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
-    expectedSigner: ExpectedSignerV2,
-    options?: VerifyOptionsV2,
-  ): Promise<VerificationResultV2 & { commitmentOnly: true }>;
-  /** Verify a legacy V1 record against a Base64 SHA-256 digest. */
-  static verifyDigest(
-    expectedContentHash: string,
-    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
-    publicKeys: MajikSignerPublicKeys,
-    options?: { expectedSessionContextHash?: string; now?: Date },
-  ): RevisionCommitmentResult;
   static verifyDigest(
     expectedContentHash:
       | string
@@ -522,6 +508,7 @@ export class MajikSignature {
     key: MajikKey,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3>;
+  /** Verify a V2 signature using the public keys carried by a MajikKey. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -824,17 +811,14 @@ export class MajikSignature {
     return MajikSignature.v2.signStream(source, key, options);
   }
 
-  /**
-   * Verify a record using its explicitly declared version.
-   * V2 requires an ExpectedSignerV2 key set; V1 requires MajikSignerPublicKeys.
-   * The supplied public keys are trust inputs selected by the caller.
-   */
+  /** Verify a V3 record against an expected signer descriptor from a trusted source. */
   static verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3>;
+  /** Verify a V2 record against an expected signer descriptor from a trusted source. */
   static verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -890,16 +874,14 @@ export class MajikSignature {
     );
   }
 
-  /**
-   * Verify streamed content against a versioned record without buffering the source.
-   * The signer argument follows the same version-specific trust contract as verify().
-   */
+  /** Verify streamed content against a V3 record without buffering the source. */
   static verifyStream(
     source: StreamingByteSource,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3 & { streaming?: StreamingHashOptions },
   ): Promise<VerificationResultV3>;
+  /** Verify streamed content against a V2 record without buffering the source. */
   static verifyStream(
     source: StreamingByteSource,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -1064,10 +1046,7 @@ export class MajikSignature {
     );
   }
 
-  /**
-   * Rehydrate a compact signature after resolving the signer's public keys
-   * from a trusted source. Compact version selects the protocol explicitly.
-   */
+  /** Rehydrate a compact V2 signature after resolving its signer keys from a trusted source. */
   static fromCompact(
     compact: MajikSignatureCompactV2JSON,
     expectedSigner: ExpectedSignerV2,

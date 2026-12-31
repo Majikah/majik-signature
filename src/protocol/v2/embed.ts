@@ -885,6 +885,7 @@ function chainVerificationFromFileResult(
   };
 }
 
+/** V2 file-format facade for embedded signatures, detached envelopes, and legacy file workflows. */
 export class MajikSignatureEmbedV2 {
   /** Static-only utility class; use its operations or the explicit v1/v2 handlers. */
   private constructor() {}
@@ -1994,6 +1995,7 @@ export class MajikSignatureEmbedV2 {
     return envelope?.toJSON().chainAnchors ?? [];
   }
 
+  /** Returns the identifiers of registered V2 file-format handlers. */
   static listHandlers(): string[] {
     return REGISTRY.listHandlers();
   }
