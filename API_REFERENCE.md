@@ -127,7 +127,7 @@ flowchart TD
 
 ### 1. Hybrid Dual-Algorithm Signing
 
-In the legacy V1 profile and the default V2 profile, each signature is produced by **two independent signing algorithms** over the same canonical payload. V2 also supports selecting other registered algorithm sets, so custom V2 profiles may differ from this default:
+The historical V1 profile and V2 Hybrid Standard profile each use **two independent signing algorithms** over the same canonical payload. V2 also supports selecting other registered algorithm sets, so custom V2 profiles may differ from this profile:
 
 - **Ed25519** — classical elliptic curve signature (128-bit security, 64-byte signature)
 - **ML-DSA-87 (FIPS-204)** — post-quantum lattice-based signature (NIST Category 5, ~4627-byte signature)
@@ -585,34 +585,13 @@ A `MajikKey` must be unlocked for signing. Verification does not require private
 
 V2 lets an application select one or more signature algorithms for a signer. All selected algorithms sign the same versioned payload, and verification checks every signature in the record. A record does not silently drop an algorithm or fall back to another one.
 
-The registry in this release has 18 signing algorithms. You can combine all 18 in one signer profile when the supplied Majik Key contains every corresponding private key. The V2 format allows up to 32 unique algorithm entries per signer record; that is a defensive format limit, not a claim that 32 implementations are currently available. The complete set currently implemented by this SDK is:
-
-| Majik Key ID | Algorithm | Standard / lineage | Status |
-| --- | --- | --- | --- |
-| classic:ed25519 | Ed25519 | RFC 8032 | Stable |
-| pq:ml-dsa-44 | ML-DSA-44 | FIPS 204 | Stable |
-| pq:ml-dsa-65 | ML-DSA-65 | FIPS 204 | Stable |
-| pq:ml-dsa-87 | ML-DSA-87 | FIPS 204 | Stable |
-| pq:slh-dsa-sha2-128s | SLH-DSA-SHA2-128s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-128f | SLH-DSA-SHA2-128f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192s | SLH-DSA-SHA2-192s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-192f | SLH-DSA-SHA2-192f | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256s | SLH-DSA-SHA2-256s | FIPS 205 | Stable |
-| pq:slh-dsa-sha2-256f | SLH-DSA-SHA2-256f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128s | SLH-DSA-SHAKE-128s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-128f | SLH-DSA-SHAKE-128f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192s | SLH-DSA-SHAKE-192s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-192f | SLH-DSA-SHAKE-192f | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256s | SLH-DSA-SHAKE-256s | FIPS 205 | Stable |
-| pq:slh-dsa-shake-256f | SLH-DSA-SHAKE-256f | FIPS 205 | Stable |
-| pq:falcon-512 | Falcon-512 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
-| pq:falcon-1024 | Falcon-1024 (padded Round 3) | NIST PQC Round 3; not FIPS 206 | Experimental |
+This release exposes **29 standalone signature handlers and 3 RFC 10073 composite handlers**. Each composite is registered and selected as one algorithm ID. The 32-entry V2 record bound is a protocol limit, not a statement that all possible IDs are implemented. For the complete algorithm IDs, standards lineage, maturity status, and key availability guidance, see the canonical [Supported signature algorithms](./README.md#supported-signature-algorithms) table and the [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
 
 Falcon entries use the existing padded NIST PQC Round 3 Falcon implementation. They are experimental and are not FN-DSA / FIPS 206. Reserved or unsupported identifiers such as FN-DSA and LMS are not currently usable signing algorithms. Key-encapsulation algorithms such as ML-KEM are not signature algorithms and are not part of this table.
 
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
-The default V2 profile is **Hybrid Standard** (Ed25519 + ML-DSA-87). Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
+The V2 default profile is **Hybrid Standard** (Ed25519 + ML-DSA-87), which is also the V3 default signing profile. Current root-facade signing uses V3; this section documents the explicit V2 handler. Four recommended presets are exported: Hybrid Standard, Hybrid Light (Ed25519 + ML-DSA-44), PQ Hybrid Compact (ML-DSA-87 + SLH-DSA-SHA2-128s), and Maximum PQ (ML-DSA-87 + SLH-DSA-SHAKE-256s). These are conveniences, not restrictions: select any non-empty, unique combination supported by both this SDK and the supplied key.
 
 ~~~ts
 import { MajikKey, KeyId } from "@majikah/majik-key";
