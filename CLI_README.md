@@ -9,7 +9,8 @@ The `mjksig` executable is the Node.js command-line interface for `@majikah/maji
 - **Release target:** 3.0.0; see [package.json](./package.json) for the branch metadata.
 - **Runtime:** Node.js `>=22.12.0`.
 - **Default protocol:** V3 for single-file signing, verification, detached signatures, and authenticated seals.
-- **V2-only workflows:** select `--v2` for folder/batch, MJKSMAP, TSA, signing-order, and legacy V2 operations.
+- **V2-only workflows:** select `--v2` for folder/batch, MJKSMAP, SignRoom, legacy V2 TSA-token input, signing-order, and other V2 operations.
+- **V3 timestamp workflow:** `tsa-request` and `tsa-attach` create and attach V3 timestamp tokens for one embedded or detached V3 envelope.
 - **Legacy V1 workflows:** select `--v1` when V1 output or V1-only verification is required.
 - **Protocol selectors:** `--v1`, `--v2`, and `--v3` are mutually exclusive; omitting all selectors chooses V3.
 - **Default signature profile:** `classic:ed25519` + `pq:ml-dsa-87` (Ed25519 + ML-DSA-87).
@@ -130,7 +131,7 @@ mjksig verify ./legacy.pdf --key ./alice.json --v1
 mjksig seal ./legacy.pdf --key ./alice.json --v1
 ```
 
-`--v1`, `--v2`, and `--v3` cannot be combined. V3 CLI operations are single-file only; folder, MJKSMAP, batch, TSA, and signing-order workflows remain on V2. V1 preserves its historical fixed signing and serialization semantics.
+`--v1`, `--v2`, and `--v3` cannot be combined. V3 CLI operations are single-file only; folder, MJKSMAP, batch, SignRoom, archive-revision, and signing-order workflows remain on V2. V3 timestamps use the separate `tsa-request` and `tsa-attach` commands. V1 preserves its historical fixed signing and serialization semantics.
 
 ## `sign`
 
@@ -166,7 +167,7 @@ mjksig sign <input> --key <path> [options]
 | `--allow-key <path>` | Add another authorized signer to the initial allowlist. Repeatable. The primary signing key is included automatically. |
 | `--required-signer <fingerprint>` | Commit a required signer identity in a new V2/V3 policy; repeat for multiple identities. V3 policy constraints are bound to trusted signer descriptors. |
 | `--quorum <minimumSigners>` | Commit a minimum number of distinct signers in the new V2/V3 policy. |
-| `--tsa-token <path>` | Read a pre-issued TSA token from a JSON file; use `--v2` for one detached file per token. |
+| `--tsa-token <path>` | Read a pre-issued V2 TSA token from a JSON file; use `--v2` for one detached file per token. |
 | `--continue-on-error` | Continue a folder, map, or co-sign batch after an individual file fails. |
 | `--overwrite` | Permit replacing an existing output where the selected mode writes to a separate path. |
 | `--json` | Print the structured operation result as JSON. |
@@ -331,17 +332,69 @@ mjksig sign ./documents --key ./alice.json --v2 --detached --continue-on-error
 mjksig sign ./documents --key ./alice.json --v2 --detached --continue-on-error --overwrite
 ```
 
-### TSA token input
+### V3 timestamp request and attachment
+
+V3 uses a requester-bound timestamp handoff rather than the V2 `--tsa-token`
+input on the `sign` command. First create and save a V3 request. Its default
+scope is `signature`, which commits to the completed signature record.
+Retain the exact request file so the response can be checked against its
+request ID, nonce, digest, and scope.
+
+```bash
+mjksig tsa-request ./report.pdf --output ./report.tsa-request.json
+```
+
+For a detached V3 envelope:
+
+```bash
+mjksig tsa-request ./report.pdf --detached ./report.pdf.mjksig \
+  --signer SIGNER_FINGERPRINT --scope signature \
+  --output ./report.tsa-request.json
+```
+
+Send the request JSON to the V3 timestamp authority. Save its returned
+`MajikTimestampV3` token as JSON, then attach it using both the response and
+the original request:
+
+```bash
+mjksig tsa-attach ./report.pdf \
+  --token ./report.timestamp-v3.json \
+  --request ./report.tsa-request.json \
+  --signer SIGNER_FINGERPRINT
+```
+
+Add `--detached ./report.pdf.mjksig` to update a detached V3 envelope instead
+of the embedded file. By default, attachment updates the selected artifact in
+place; use `--output` to write a separate artifact. A sealed envelope cannot
+be changed to attach a timestamp; create and attach timestamps before applying
+the V3 envelope seal.
+
+Verify with an independent V3 TSA descriptor:
+
+```bash
+mjksig verify ./report.pdf \
+  --trusted-signer ./trust/signer.public.json --require-trusted \
+  --trusted-tsa ./trust/tsa.public.json --require-trusted-tsa \
+  --max-timestamp-age-ms 86400000
+```
+
+The CLI displays TSA metadata during V3 inspection. A timestamp token may be
+cryptographically valid while its TSA identity remains untrusted. Requiring
+trusted timestamps needs the separate `--trusted-tsa` descriptor and checks
+signature-scope tokens, not content-scope tokens. The token's signed
+`accuracyMs` field is not independent clock-accuracy proof.
+
+### V2 TSA token input
 
 The CLI reads `--tsa-token` as a **JSON file containing a pre-issued Majik Timestamp object**; it does not read a raw binary token file.
 
-For V2, the token is bound to one signature digest. Supply it only when signing one detached file with `--v2`:
+For V2, the legacy token is bound to one signature digest. Supply it only when signing one detached file with `--v2`:
 
 ```bash
 mjksig sign ./report.pdf --key ./alice.json --v2 --detached --tsa-token ./timestamp.json
 ```
 
-Do not reuse that token for another file. V2 CLI TSA-token input is rejected for folder and map workflows. In the legacy V1 path, a TSA token is accepted for detached signing or MJKSMAP co-signing, but not initial map creation.
+Do not reuse that token for another file. V2 CLI TSA-token input is rejected for folder and map workflows. In the legacy V1 path, a V1 TSA token is accepted for detached signing or MJKSMAP co-signing, but not initial map creation. V1/V2 tokens are not silently upgraded or reinterpreted as V3 tokens.
 
 ## `verify`
 
@@ -362,6 +415,10 @@ mjksig verify <input> [options]
 | `--require-trusted` | Fail unless every signature has a matching caller-supplied trusted public key. Requires `--key` or at least one `--trusted-signer`. |
 | `--trusted-sealer <path>` | Public-key-only `ExpectedSignerV3` descriptor for the participant that authenticated the V3 envelope seal. |
 | `--require-trusted-sealer` | Fail unless the V3 seal matches the caller-trusted sealer. Requires `--trusted-sealer`. |
+| `--trusted-tsa <path>` | Public-key-only `ExpectedSignerV3` descriptor for the V3 timestamp authority. |
+| `--require-trusted-tsa` | Require a trusted, signature-scope V3 timestamp token for every signer. Requires `--trusted-tsa`. |
+| `--max-timestamp-age-ms <milliseconds>` | Optional maximum age for each attached V3 timestamp token. |
+| `--max-timestamp-future-skew-ms <milliseconds>` | Maximum future timestamp skew; defaults to zero. |
 | `--required-signer <fingerprint>` | Additional signer identity that must be present; repeat for multiple identities. V2/V3 only. |
 | `--quorum <minimumSigners>` | Additional minimum number of distinct verified signers. V2/V3 only. |
 | `--detached <path>` | Detached `.mjksig` envelope to verify against the input file. |
