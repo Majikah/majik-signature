@@ -68,6 +68,8 @@ Each V1/V2/V3 descriptor requires:
 
 The descriptor is checked with `satisfies MajikSignatureProtocolImplementationContract<...>`. The capability generic records exactly which workflows that protocol supports.
 
+For V2 and V3, the descriptor also exposes the original `Batch` and `Session` class references. These are deliberately separate from `capabilities.Batch` and `capabilities.Session`, which are frozen normalized adapters built from named-input contracts. The root facade's `Batch`, `BatchV2`, `BatchV3`, `Session`, `SessionV2`, and `SessionV3` properties preserve the original class identities for compatibility. V1 omits the standalone class references and those workflow capabilities; its legacy file workflow remains on the V1 record/embed surface.
+
 ## Why interfaces instead of one abstract base class?
 
 A single abstract class would force unlike protocol modules into an artificial inheritance hierarchy and could accidentally share behavior that must remain version-specific.
@@ -92,7 +94,10 @@ const current = MajikSignatureProtocolImplementations.v3;
 const legacy = MajikSignatureProtocolImplementations.v2;
 
 current.version;              // 3
+current.Batch;                 // MajikSignatureBatchV3 class
+current.Session;               // MajikSignatureSessionV3 class
 current.capabilities.Batch;   // V3 normalized batch adapter
+legacy.Batch;                  // MajikSignatureBatchV2 class
 legacy.capabilities.Batch;    // V2 normalized batch adapter
 ```
 
