@@ -21,6 +21,7 @@ export type { MajikSignatureSessionImplementationContract } from "./session.cont
 export type { MajikSignatureSigningOrderContract } from "./signing-order.contract.js";
 export type { MajikSignatureRevisionChainContract } from "./revision-chain.contract.js";
 export type { MajikSignatureChainAnchorContract } from "./chain-anchor.contract.js";
+export type { MajikSignatureProtocolFacadeContract } from "./protocol-facade.contract.js";
 export type {
   MajikSignatureProtocolImplementationContract,
   AssertProtocolImplementation,
