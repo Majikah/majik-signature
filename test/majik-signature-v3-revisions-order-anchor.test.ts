@@ -219,6 +219,8 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(result.requestMatched).toBe(true);
     expect(result.externallyVerified).toBe(true);
     expect(result.finalized).toBe(true);
+  });
+
   it("rejects mismatched or insufficiently confirmed external anchor evidence", async () => {
     const envelope = await MajikSignature.v3.createEnvelope("anchor failure cases", issuer, {
       signers: { mode: "open" },
@@ -267,7 +269,5 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(mismatch.valid).toBe(false);
     expect(mismatch.requestMatched).toBe(false);
     expect(mismatch.externallyVerified).toBe(false);
-  });
-
   });
 });
