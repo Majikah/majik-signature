@@ -20,7 +20,7 @@ describe("V2 detached batch compatibility", () => {
       { path: "docs/one.txt", blob: new Blob(["first batch file"], { type: "text/plain" }) },
       { path: "assets/two.bin", blob: new Blob([new Uint8Array([1, 2, 3, 4])], { type: "application/octet-stream" }) },
     ];
-    const signed = await MajikSignature.signBatchDetached(files, key, {
+    const signed = await MajikSignature.signBatchDetachedV2(files, key, {
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
 
@@ -33,7 +33,7 @@ describe("V2 detached batch compatibility", () => {
     expect(signed.map.entries[0].envelope.version).toBe(2);
     expect(signed.map.entries[0].envelope.signatures[0].payloadVersion).toBe(2);
 
-    const verification = await MajikSignature.verifyFilesFromMjksMap(
+    const verification = await MajikSignature.verifyFilesFromMjksMapV2(
       signed.map,
       files,
       {
@@ -48,7 +48,7 @@ describe("V2 detached batch compatibility", () => {
       entry.verification.trusted === true,
     )).toBe(true);
 
-    const embeddedOnly = await MajikSignature.verifyFilesFromMjksMap(
+    const embeddedOnly = await MajikSignature.verifyFilesFromMjksMapV2(
       signed.map,
       files,
       { requireTrustedSigners: true },
@@ -60,7 +60,7 @@ describe("V2 detached batch compatibility", () => {
       entry.verification.trusted === false,
     )).toBe(true);
 
-    expect(MajikSignature.summarizeBatchVerification(verification)).toEqual({
+    expect(MajikSignature.summarizeBatchVerificationV2(verification)).toEqual({
       total: 2,
       verified: 2,
       invalid: 0,
@@ -76,7 +76,7 @@ describe("V2 detached batch compatibility", () => {
       MajikSignature.v2.expectedSignerFromKey(key),
       MajikSignature.v2.expectedSignerFromKey(secondKey),
     ];
-    const signed = await MajikSignature.signBatchDetached(
+    const signed = await MajikSignature.signBatchDetachedV2(
       [{ path: "policy/required.txt", blob: file }],
       key,
       {
@@ -90,7 +90,7 @@ describe("V2 detached batch compatibility", () => {
     );
     if (signed.mode !== "map") throw new Error("Expected MJKSMAP mode");
 
-    const verification = await MajikSignature.verifyFilesFromMjksMap(
+    const verification = await MajikSignature.verifyFilesFromMjksMapV2(
       signed.map,
       [{ path: "policy/required.txt", blob: file }],
       { expectedSigners: allowedSigners, allowEmbeddedSigners: false },
@@ -118,12 +118,12 @@ describe("V2 detached batch compatibility", () => {
     const file = new Blob([odtBytes], { type: mimeType });
     const path = "documents/Signed_report.odt";
 
-    const buffered = await MajikSignature.signBatchDetached(
+    const buffered = await MajikSignature.signBatchDetachedV2(
       [{ path, blob: file }],
       key,
     );
     if (buffered.mode !== "map") throw new Error("Expected buffered map mode");
-    const bufferedVerified = await MajikSignature.verifyFilesFromMjksMap(
+    const bufferedVerified = await MajikSignature.verifyFilesFromMjksMapV2(
       buffered.map,
       [{ path, blob: file }],
       { expectedSigners: [MajikSignature.v2.expectedSignerFromKey(key)] },
@@ -133,7 +133,7 @@ describe("V2 detached batch compatibility", () => {
     const makeSource = () => (async function* () {
       yield odtBytes;
     })();
-    const streamed = await MajikSignature.signBatchDetachedStream(
+    const streamed = await MajikSignature.signBatchDetachedStreamV2(
       [{ path, source: makeSource(), totalBytes: odtBytes.byteLength, mimeType }],
       key,
     );
@@ -142,7 +142,7 @@ describe("V2 detached batch compatibility", () => {
       buffered.map.entries[0].contentHash.hash,
     );
 
-    const streamedVerified = await MajikSignature.verifyFilesFromMjksMapStream(
+    const streamedVerified = await MajikSignature.verifyFilesFromMjksMapStreamV2(
       streamed.map,
       [{ path, source: makeSource(), totalBytes: odtBytes.byteLength }],
       { expectedSigners: [MajikSignature.v2.expectedSignerFromKey(key)] },
@@ -152,7 +152,7 @@ describe("V2 detached batch compatibility", () => {
 
   it("supports separate MJKSIG outputs and trusted detached verification", async () => {
     const file = new Blob(["separate mode"], { type: "text/plain" });
-    const signed = await MajikSignature.signBatchDetached(
+    const signed = await MajikSignature.signBatchDetachedV2(
       [{ path: "separate.txt", blob: file }],
       key,
       { mode: "separate" },
@@ -187,10 +187,10 @@ describe("V2 detached batch compatibility", () => {
     const files = [
       { path: "root/buffered.txt", blob: new Blob(["root facade buffered batch"]) },
     ];
-    const signed = await MajikSignaturePublic.signBatchDetached(files, key);
+    const signed = await MajikSignaturePublic.signBatchDetachedV2(files, key);
     expect(signed.mode).toBe("map");
     if (signed.mode !== "map") throw new Error("Expected map mode");
-    const verified = await MajikSignaturePublic.verifyFilesFromMjksMap(signed.map, files, {
+    const verified = await MajikSignaturePublic.verifyFilesFromMjksMapV2(signed.map, files, {
       expectedSigners: [MajikSignaturePublic.expectedSignerFromKey(key)],
     });
     expect(verified.map((entry) => entry.status)).toEqual(["verified"]);
@@ -223,13 +223,13 @@ describe("V2 detached batch compatibility", () => {
 
   it("preserves path-first tamper detection and content-hash relocation", async () => {
     const original = new Blob(["unchanged content"], { type: "text/plain" });
-    const signed = await MajikSignature.signBatchDetached(
+    const signed = await MajikSignature.signBatchDetachedV2(
       [{ path: "original/name.txt", blob: original }],
       key,
     );
     if (signed.mode !== "map") throw new Error("Expected map mode");
 
-    const relocated = await MajikSignature.verifyFilesFromMjksMap(
+    const relocated = await MajikSignature.verifyFilesFromMjksMapV2(
       signed.map,
       [{ path: "moved/renamed.txt", blob: original }],
       {
@@ -240,14 +240,14 @@ describe("V2 detached batch compatibility", () => {
     expect(relocated[0].status).toBe("verified");
     expect(relocated[0].relocatedFrom).toBe("original/name.txt");
 
-    const tampered = await MajikSignature.verifyFilesFromMjksMap(
+    const tampered = await MajikSignature.verifyFilesFromMjksMapV2(
       signed.map,
       [{ path: "original/name.txt", blob: new Blob(["changed content"], { type: "text/plain" }) }],
       { expectedSigners: [MajikSignature.v2.expectedSignerFromKey(key)] },
     );
     expect(tampered[0].status).toBe("tampered");
     await expect(
-      MajikSignature.verifyFilesFromMjksMap(
+      MajikSignature.verifyFilesFromMjksMapV2(
         signed.map,
         [
           {
@@ -267,7 +267,7 @@ describe("V2 detached batch compatibility", () => {
       yield bytes.subarray(5);
     })();
     const progress: number[] = [];
-    const signed = await MajikSignature.signBatchDetachedStream(
+    const signed = await MajikSignature.signBatchDetachedStreamV2(
       [{ path: "streamed/source.txt", source: makeSource(), totalBytes: bytes.byteLength, mimeType: "text/plain" }],
       key,
       {
@@ -282,7 +282,7 @@ describe("V2 detached batch compatibility", () => {
     expect(progress.at(-1)).toBe(bytes.byteLength);
 
     const verifyProgress: number[] = [];
-    const verified = await MajikSignature.verifyFilesFromMjksMapStream(
+    const verified = await MajikSignature.verifyFilesFromMjksMapStreamV2(
       signed.map,
       [{ path: "streamed/source.txt", source: makeSource(), totalBytes: bytes.byteLength }],
       {
@@ -311,7 +311,7 @@ describe("V2 detached batch compatibility", () => {
       algorithms: [KeyId.ML_DSA_87],
       hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
     });
-    const map = MajikSignature.Map.empty().withEntry({
+    const map = MajikSignature.MapV2.empty().withEntry({
       path: "multi/signer.txt",
       contentHash: first.signature.contentHash.toJSON(),
       size: bytes.byteLength,
@@ -323,7 +323,7 @@ describe("V2 detached batch compatibility", () => {
       yield bytes.subarray(3);
     })();
 
-    const results = await MajikSignature.verifyFilesFromMjksMapStream(
+    const results = await MajikSignature.verifyFilesFromMjksMapStreamV2(
       map,
       [{ path: "multi/signer.txt", source: makeSource(), totalBytes: bytes.byteLength }],
       {
@@ -340,7 +340,7 @@ describe("V2 detached batch compatibility", () => {
 
   it("collects per-file streaming failures when continueOnError is enabled", async () => {
     const good = new TextEncoder().encode("valid stream");
-    const signed = await MajikSignature.signBatchDetachedStream(
+    const signed = await MajikSignature.signBatchDetachedStreamV2(
       [
         { path: "good.txt", source: good, totalBytes: good.byteLength },
         {
@@ -360,15 +360,15 @@ describe("V2 detached batch compatibility", () => {
   });
 
   it("handles empty V2 manifests without consuming streamed files", async () => {
-    const empty = MajikSignature.Map.empty();
+    const empty = MajikSignature.MapV2.empty();
     const file = new Blob(["not present in the manifest"], { type: "text/plain" });
 
-    const buffered = await MajikSignature.verifyFilesFromMjksMap(
+    const buffered = await MajikSignature.verifyFilesFromMjksMapV2(
       empty,
       [{ path: "orphan.txt", blob: file }],
     );
     expect(buffered[0]?.status).toBe("not_in_map");
-    expect(MajikSignature.summarizeBatchVerification(buffered)).toEqual({
+    expect(MajikSignature.summarizeBatchVerificationV2(buffered)).toEqual({
       total: 1,
       verified: 0,
       invalid: 0,
@@ -377,7 +377,7 @@ describe("V2 detached batch compatibility", () => {
       allValid: false,
     });
     await expect(
-      MajikSignature.verifyFilesFromMjksMap(
+      MajikSignature.verifyFilesFromMjksMapV2(
         empty,
         [{ path: "orphan.txt", blob: file }],
         { requireAllPresent: true },
@@ -389,14 +389,14 @@ describe("V2 detached batch compatibility", () => {
       sourceConsumed = true;
       yield new TextEncoder().encode("not present in the manifest");
     })();
-    const streamed = await MajikSignature.verifyFilesFromMjksMapStream(
+    const streamed = await MajikSignature.verifyFilesFromMjksMapStreamV2(
       empty,
       [{ path: "orphan.txt", source: makeSource() }],
     );
     expect(streamed[0]?.status).toBe("not_in_map");
     expect(sourceConsumed).toBe(false);
     await expect(
-      MajikSignature.verifyFilesFromMjksMapStream(
+      MajikSignature.verifyFilesFromMjksMapStreamV2(
         empty,
         [{ path: "orphan.txt", source: makeSource() }],
         { requireAllPresent: true },
@@ -406,7 +406,7 @@ describe("V2 detached batch compatibility", () => {
   });
 
   it("rejects empty batches and duplicate paths after path normalization", async () => {
-    await expect(MajikSignature.signBatchDetached([], key)).rejects.toThrow(
+    await expect(MajikSignature.signBatchDetachedV2([], key)).rejects.toThrow(
       /at least one file/i,
     );
 
@@ -415,10 +415,10 @@ describe("V2 detached batch compatibility", () => {
       { path: "docs\\shared.txt", blob: new Blob(["second"]) },
     ];
     await expect(
-      MajikSignature.signBatchDetached(duplicateFiles, key),
+      MajikSignature.signBatchDetachedV2(duplicateFiles, key),
     ).rejects.toThrow(/duplicate normalized path/i);
     await expect(
-      MajikSignature.signBatchDetachedStream(
+      MajikSignature.signBatchDetachedStreamV2(
         [
           { path: "docs/shared.txt", source: new Uint8Array([1]) },
           { path: "docs\\shared.txt", source: new Uint8Array([2]) },
@@ -427,19 +427,19 @@ describe("V2 detached batch compatibility", () => {
       ),
     ).rejects.toThrow(/duplicate normalized path/i);
 
-    const valid = await MajikSignature.signBatchDetached(
+    const valid = await MajikSignature.signBatchDetachedV2(
       [{ path: "docs/shared.txt", blob: new Blob(["valid content"]) }],
       key,
     );
     if (valid.mode !== "map") throw new Error("Expected map mode");
     await expect(
-      MajikSignature.verifyFilesFromMjksMap(valid.map, [
+      MajikSignature.verifyFilesFromMjksMapV2(valid.map, [
         { path: "docs/shared.txt", blob: new Blob(["valid content"]) },
         { path: "docs\\shared.txt", blob: new Blob(["valid content"]) },
       ]),
     ).rejects.toThrow(/duplicate normalized path/i);
     await expect(
-      MajikSignature.verifyFilesFromMjksMapStream(valid.map, [
+      MajikSignature.verifyFilesFromMjksMapStreamV2(valid.map, [
         { path: "docs/shared.txt", source: new Uint8Array([1]) },
         { path: "docs\\shared.txt", source: new Uint8Array([1]) },
       ]),
@@ -447,7 +447,7 @@ describe("V2 detached batch compatibility", () => {
   });
 
   it("rejects malformed V2 manifests before batch verification", async () => {
-    const signed = await MajikSignature.signBatchDetached(
+    const signed = await MajikSignature.signBatchDetachedV2(
       [{ path: "safe/file.txt", blob: new Blob(["manifest validation"]) }],
       key,
     );
@@ -455,7 +455,7 @@ describe("V2 detached batch compatibility", () => {
 
     const unsafePath = signed.map.toJSON();
     unsafePath.entries[0]!.path = "../outside-root.txt";
-    expect(() => MajikSignature.Map.fromJSON(unsafePath)).toThrow(
+    expect(() => MajikSignature.MapV2.fromJSON(unsafePath)).toThrow(
       /safe.*relative path/i,
     );
 
@@ -463,13 +463,13 @@ describe("V2 detached batch compatibility", () => {
       ...signed.map.toJSON(),
       version: 99,
     };
-    expect(() => MajikSignature.Map.fromJSON(JSON.stringify(invalidVersion))).toThrow(
+    expect(() => MajikSignature.MapV2.fromJSON(JSON.stringify(invalidVersion))).toThrow(
       /invalid MJKSMAP v2 JSON model/i,
     );
 
     const invalidCommitment = signed.map.toJSON();
     invalidCommitment.hash.hash = "0".repeat(128);
-    expect(() => MajikSignature.Map.fromJSON(invalidCommitment)).toThrow(
+    expect(() => MajikSignature.MapV2.fromJSON(invalidCommitment)).toThrow(
       /hash does not match/i,
     );
   });
@@ -484,7 +484,7 @@ describe("V2 detached batch compatibility", () => {
     })();
 
     await expect(
-      MajikSignature.signBatchDetachedStream(
+      MajikSignature.signBatchDetachedStreamV2(
         [{ path: "cancelled.txt", source }],
         key,
         { streaming: { signal: controller.signal } },
@@ -503,7 +503,7 @@ describe("V2 detached batch compatibility", () => {
     })();
 
     await expect(
-      MajikSignature.signBatchDetachedStream(
+      MajikSignature.signBatchDetachedStreamV2(
         [
           { path: "first.txt", source: (async function* () { yield firstBytes; })() },
           { path: "second.txt", source: secondSource },
@@ -522,14 +522,14 @@ describe("V2 detached batch compatibility", () => {
 
   it("enforces streaming byte limits for both signing and verification", async () => {
     const bytes = new TextEncoder().encode("bounded batch source");
-    const signed = await MajikSignature.signBatchDetachedStream(
+    const signed = await MajikSignature.signBatchDetachedStreamV2(
       [{ path: "bounded.txt", source: bytes, totalBytes: bytes.byteLength }],
       key,
     );
     if (signed.mode !== "map") throw new Error("Expected map mode");
 
     await expect(
-      MajikSignature.signBatchDetachedStream(
+      MajikSignature.signBatchDetachedStreamV2(
         [{ path: "too-large.txt", source: bytes, totalBytes: bytes.byteLength }],
         key,
         { streaming: { maxBytes: bytes.byteLength - 1 } },
@@ -537,7 +537,7 @@ describe("V2 detached batch compatibility", () => {
     ).rejects.toThrow(/maximum/i);
 
     await expect(
-      MajikSignature.verifyFilesFromMjksMapStream(
+      MajikSignature.verifyFilesFromMjksMapStreamV2(
         signed.map,
         [{ path: "bounded.txt", source: bytes, totalBytes: bytes.byteLength }],
         {
@@ -552,7 +552,7 @@ describe("V2 detached batch compatibility", () => {
       yield bytes.subarray(3);
     })();
     await expect(
-      MajikSignature.signBatchDetachedStream(
+      MajikSignature.signBatchDetachedStreamV2(
         [{ path: "unknown-length.txt", source: unknownLengthSource }],
         key,
         { streaming: { maxBytes: bytes.byteLength - 1 } },
@@ -562,7 +562,7 @@ describe("V2 detached batch compatibility", () => {
 
   it("rejects a corrupted detached MJKSIG sidecar", async () => {
     const file = new Blob(["detached sidecar integrity"], { type: "text/plain" });
-    const signed = await MajikSignature.signBatchDetached(
+    const signed = await MajikSignature.signBatchDetachedV2(
       [{ path: "detached.txt", blob: file }],
       key,
       { mode: "separate" },
