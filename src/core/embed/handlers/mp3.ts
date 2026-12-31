@@ -26,6 +26,7 @@ class DuplicateMajikMp3FrameError extends Error {
   }
 }
 
+/** Format handler that embeds and extracts signature metadata in MP3 ID3 metadata. */
 export class Mp3Handler implements FormatHandler {
   readonly name = "MP3";
   readonly supportedMimeTypes = ["audio/mpeg", "audio/mp3"] as const;

@@ -27,18 +27,22 @@ import type {
 } from "./types.js";
 
 
+/** Options for signing a file with V3 SignRoom session context. */
 export interface SignRoomSignFileV3Options extends Omit<SignFileV3Options, "sessionContextHash"> {
   context: MajikSessionSigningContextV3;
 }
 
+/** Result of a V3 SignRoom embedded-file signing operation. */
 export interface SignRoomSignFileV3Result extends SignFileV3Result {
   sessionContextHash: ReturnType<MajikHash["toJSON"]>;
 }
 
+/** Result of a V3 SignRoom detached-file signing operation. */
 export interface SignRoomSignFileDetachedV3Result extends SignFileDetachedV3Result {
   sessionContextHash: ReturnType<MajikHash["toJSON"]>;
 }
 
+/** Verification options for a V3 SignRoom file, including independently supplied session context and signer expectations. */
 export interface SignRoomVerifyFileV3Options extends Omit<VerifyFileV3Options, "content"> {
   expectedSessionContexts: Readonly<Record<string, MajikSessionSigningContextV3>>;
 }
@@ -96,6 +100,7 @@ function validateContexts(
   };
 }
 
+/** Public V3 implementation responsible for majik signature session v3 operations. */
 export class MajikSignatureSessionV3 {
   /** Create the issuer's initial V3 SignRoom envelope with its participant context committed. */
   static async createEnvelope(
@@ -166,6 +171,7 @@ export class MajikSignatureSessionV3 {
     };
   }
 
+  /** Computes the domain-separated hash of a V3 SignRoom session context. */
   static buildContextHash(
     context: MajikSessionSigningContextV3,
     algorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
@@ -173,6 +179,7 @@ export class MajikSignatureSessionV3 {
     return buildSignRoomContextHashV3(context, algorithm);
   }
 
+  /** Signs a file using the V3 single-file workflow. */
   static async signFile(
     file: FileLike,
     key: MajikKey,
@@ -189,6 +196,7 @@ export class MajikSignatureSessionV3 {
     return { ...result, sessionContextHash: hash.toJSON() };
   }
 
+  /** Signs a file and returns a detached V3 envelope without embedding it in the original file. */
   static async signFileDetached(
     file: FileLike,
     key: MajikKey,
@@ -205,6 +213,7 @@ export class MajikSignatureSessionV3 {
     return { ...result, sessionContextHash: hash.toJSON() };
   }
 
+  /** Verifies an embedded V3 file against the caller's signer expectations. */
   static async verifyFile(
     file: FileLike,
     options: SignRoomVerifyFileV3Options,
@@ -225,6 +234,7 @@ export class MajikSignatureSessionV3 {
     };
   }
 
+  /** Verifies file bytes against a detached V3 envelope. */
   static async verifyFileDetached(
     file: FileLike,
     envelope: EnvelopeInputV3,

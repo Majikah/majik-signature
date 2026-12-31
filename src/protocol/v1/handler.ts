@@ -163,18 +163,23 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   static get Signature(): typeof MajikSignatureRecordV1 {
     return MajikSignatureRecordV1;
   }
+  /** Returns the V1 envelope implementation class. */
   static get Envelope(): typeof MajikSignatureEnvelope {
     return MajikSignatureEnvelope;
   }
+  /** Returns the V1 MJKSMAP implementation class. */
   static get Map(): typeof MajikSignatureMap {
     return MajikSignatureMap;
   }
+  /** Returns the V1 signature-record implementation class. */
   get Signature(): typeof MajikSignatureRecordV1 {
     return MajikSignatureRecordV1;
   }
+  /** Returns the V1 envelope implementation class. */
   get Envelope(): typeof MajikSignatureEnvelope {
     return MajikSignatureEnvelope;
   }
+  /** Returns the V1 MJKSMAP implementation class. */
   get Map(): typeof MajikSignatureMap {
     return MajikSignatureMap;
   }
@@ -183,6 +188,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   sign(input: ProtocolSignInput<SignOptions>): Promise<MajikSignatureRecordV1>;
   /** @deprecated Use sign({ content, key, options }). */
   sign(content: Uint8Array | string, key: MajikKey, options?: SignOptions): Promise<MajikSignatureRecordV1>;
+  /** Creates a V1 or V2 signature record for the supplied content and unlocked key. */
   sign(inputOrContent: ProtocolSignInput<SignOptions> | Uint8Array | string, key?: MajikKey, options?: SignOptions): Promise<MajikSignatureRecordV1> {
     if (hasField(inputOrContent, "content")) {
       const args = inputOrContent as unknown as ProtocolSignInput<SignOptions>;
@@ -196,6 +202,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   signStream(input: ProtocolSignStreamInput<V1StreamSignOptions>): Promise<MajikSignatureRecordV1>;
   /** @deprecated Use signStream({ source, key, options }). */
   signStream(source: StreamingByteSource, key: MajikKey, options?: V1StreamSignOptions): Promise<MajikSignatureRecordV1>;
+  /** Creates a V1 or V2 signature record from a streaming content source. */
   signStream(inputOrSource: ProtocolSignStreamInput<V1StreamSignOptions> | StreamingByteSource, key?: MajikKey, options?: V1StreamSignOptions): Promise<MajikSignatureRecordV1> {
     if (hasField(inputOrSource, "source")) {
       const args = inputOrSource as unknown as ProtocolSignStreamInput<V1StreamSignOptions>;
@@ -209,6 +216,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verify(input: ProtocolVerifyInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, Date>): VerificationResult;
   /** @deprecated Use verify({ content, signature, signer, options }). */
   verify(content: Uint8Array | string, signature: MajikSignatureRecordV1 | MajikSignatureJSON, signer: MajikSignerPublicKeys, options?: Date): VerificationResult;
+  /** Verifies content against a signature record using caller-supplied trusted signer keys. */
   verify(inputOrContent: ProtocolVerifyInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, Date> | Uint8Array | string, signature?: MajikSignatureRecordV1 | MajikSignatureJSON, signer?: MajikSignerPublicKeys, options?: Date): VerificationResult {
     if (hasField(inputOrContent, "content")) {
       const args = inputOrContent as unknown as ProtocolVerifyInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, Date>;
@@ -222,6 +230,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verifyStream(input: ProtocolVerifyStreamInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, V1StreamVerifyOptions>): Promise<VerificationResult>;
   /** @deprecated Use verifyStream({ source, signature, signer, options }). */
   verifyStream(source: StreamingByteSource, signature: MajikSignatureRecordV1 | MajikSignatureJSON, signer: MajikSignerPublicKeys, options?: V1StreamVerifyOptions): Promise<VerificationResult>;
+  /** Verifies a signature record against a streaming content source without buffering the full content. */
   verifyStream(inputOrSource: ProtocolVerifyStreamInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, V1StreamVerifyOptions> | StreamingByteSource, signature?: MajikSignatureRecordV1 | MajikSignatureJSON, signer?: MajikSignerPublicKeys, options?: V1StreamVerifyOptions): Promise<VerificationResult> {
     if (hasField(inputOrSource, "source")) {
       const args = inputOrSource as unknown as ProtocolVerifyStreamInput<MajikSignatureRecordV1 | MajikSignatureJSON, MajikSignerPublicKeys, V1StreamVerifyOptions>;
@@ -240,6 +249,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   expectedSignerFromKey(input: ProtocolExpectedSignerInput): ExpectedSigner;
   /** @deprecated Use expectedSignerFromKey({ key }). */
   expectedSignerFromKey(key: MajikKey, algorithms?: readonly string[]): ExpectedSigner;
+  /** Builds the expected-signer descriptor for this protocol using public keys from the supplied Majik Key. */
   expectedSignerFromKey(inputOrKey: ProtocolExpectedSignerInput | MajikKey, algorithms?: readonly string[]): ExpectedSigner {
     const args = hasField(inputOrKey, "key")
       ? inputOrKey as unknown as ProtocolExpectedSignerInput
@@ -254,6 +264,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   publicKeysFromMajikKey(input: ProtocolPublicKeysInput): MajikSignerPublicKeys;
   /** @deprecated Use publicKeysFromMajikKey({ key }). */
   publicKeysFromMajikKey(key: MajikKey): MajikSignerPublicKeys;
+  /** Returns the V1 public-key structure derived from the supplied Majik Key. */
   publicKeysFromMajikKey(inputOrKey: ProtocolPublicKeysInput | MajikKey): MajikSignerPublicKeys {
     const key = hasField(inputOrKey, "key")
       ? (inputOrKey as unknown as ProtocolPublicKeysInput).key
@@ -265,6 +276,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verifyWithKey(input: ProtocolVerifyWithKeyInput<MajikSignatureRecordV1 | MajikSignatureJSON>): VerificationResult;
   /** @deprecated Use verifyWithKey({ content, signature, key }). */
   verifyWithKey(content: Uint8Array | string, signature: MajikSignatureRecordV1 | MajikSignatureJSON, key: MajikKey): VerificationResult;
+  /** Verifies content against a record using public keys from the supplied Majik Key. */
   verifyWithKey(inputOrContent: ProtocolVerifyWithKeyInput<MajikSignatureRecordV1 | MajikSignatureJSON> | Uint8Array | string, signature?: MajikSignatureRecordV1 | MajikSignatureJSON, key?: MajikKey): VerificationResult {
     if (hasField(inputOrContent, "content")) {
       const args = inputOrContent as unknown as ProtocolVerifyWithKeyInput<MajikSignatureRecordV1 | MajikSignatureJSON>;
@@ -278,6 +290,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   signFile(input: ProtocolFileSignInput<FileLike, V1FileSignOptions>): Promise<V1FileSignResult>;
   /** @deprecated Use signFile({ file, key, options }). */
   signFile(file: FileLike, key: MajikKey, options?: V1FileSignOptions): Promise<V1FileSignResult>;
+  /** Signs a file and embeds the protocol-specific signature envelope when the format handler supports it. */
   signFile(inputOrFile: ProtocolFileSignInput<FileLike, V1FileSignOptions> | FileLike, key?: MajikKey, options?: V1FileSignOptions): Promise<V1FileSignResult> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolFileSignInput<FileLike, V1FileSignOptions>;
@@ -291,6 +304,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   signFileDetached(input: ProtocolFileDetachedSignInput<FileLike, V1DetachedSignOptions>): Promise<V1FileDetachedSignResult>;
   /** @deprecated Use signFileDetached({ file, key, options }). */
   signFileDetached(file: FileLike, key: MajikKey, options?: V1DetachedSignOptions): Promise<V1FileDetachedSignResult>;
+  /** Signs a file without embedding the signature and returns a detached envelope. */
   signFileDetached(inputOrFile: ProtocolFileDetachedSignInput<FileLike, V1DetachedSignOptions> | FileLike, key?: MajikKey, options?: V1DetachedSignOptions): Promise<V1FileDetachedSignResult> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolFileDetachedSignInput<FileLike, V1DetachedSignOptions>;
@@ -304,6 +318,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verifyFile(input: VerifyFileV1Input): Promise<VerificationResult[]>;
   /** @deprecated Use verifyFile({ file, keyOrPublicKeys, options }). */
   verifyFile(file: FileLike, keyOrPublicKeys: MajikKey | MajikSignerPublicKeys, options?: V1VerifyFileOptions): Promise<VerificationResult[]>;
+  /** Verifies signatures embedded in a file using the supplied signer or key requirements. */
   verifyFile(inputOrFile: VerifyFileV1Input | FileLike, keyOrPublicKeys?: MajikKey | MajikSignerPublicKeys, options?: V1VerifyFileOptions): Promise<VerificationResult[]> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as VerifyFileV1Input;
@@ -317,6 +332,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verifyFileDetached(input: VerifyFileDetachedV1Input): Promise<VerificationResult[]>;
   /** @deprecated Use verifyFileDetached({ file, envelope, keyOrPublicKeys, options }). */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInput, keyOrPublicKeys: MajikKey | MajikSignerPublicKeys, options?: V1VerifyDetachedOptions): Promise<VerificationResult[]>;
+  /** Verifies file bytes against a separately supplied signature envelope. */
   verifyFileDetached(inputOrFile: VerifyFileDetachedV1Input | FileLike, envelope?: EnvelopeInput, keyOrPublicKeys?: MajikKey | MajikSignerPublicKeys, options?: V1VerifyDetachedOptions): Promise<VerificationResult[]> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as VerifyFileDetachedV1Input;
@@ -330,6 +346,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   sealFile(input: ProtocolSealFileInput<FileLike, MajikKey, V1SealOptions>): Promise<V1SealResult>;
   /** @deprecated Use sealFile({ file, sealer, options }). */
   sealFile(file: FileLike, sealer: MajikKey, options?: V1SealOptions): Promise<V1SealResult>;
+  /** Applies the protocol-specific envelope seal and returns the updated file bytes. */
   sealFile(inputOrFile: ProtocolSealFileInput<FileLike, MajikKey, V1SealOptions> | FileLike, sealer?: MajikKey, options?: V1SealOptions): Promise<V1SealResult> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolSealFileInput<FileLike, MajikKey, V1SealOptions>;
@@ -343,6 +360,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   signSessionFile(input: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptions>): ReturnType<typeof MajikSignatureRecordV1.signSessionFile>;
   /** @deprecated Use signSessionFile({ file, key, options }). */
   signSessionFile(file: FileLike, key: MajikKey, options: SessionFileSignOptions): ReturnType<typeof MajikSignatureRecordV1.signSessionFile>;
+  /** Signs a file with the protocol-specific SignRoom session context. */
   signSessionFile(inputOrFile: ProtocolSignSessionFileInput<FileLike, SessionFileSignOptions> | FileLike, key?: MajikKey, options?: SessionFileSignOptions) {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolSignSessionFileInput<FileLike, SessionFileSignOptions>;
@@ -356,6 +374,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   verifySessionFile(input: ProtocolVerifySessionFileInput<FileLike, EnvelopeInput, SessionFileVerifyOptions>): Promise<SessionFileVerificationResult>;
   /** @deprecated Use verifySessionFile({ file, envelope, options }). */
   verifySessionFile(file: FileLike, envelope: EnvelopeInput, options: SessionFileVerifyOptions): Promise<SessionFileVerificationResult>;
+  /** Verifies a file together with its protocol-specific session context. */
   verifySessionFile(inputOrFile: ProtocolVerifySessionFileInput<FileLike, EnvelopeInput, SessionFileVerifyOptions> | FileLike, envelope?: EnvelopeInput, options?: SessionFileVerifyOptions): Promise<SessionFileVerificationResult> {
     if (hasField(inputOrFile, "file")) {
       const args = inputOrFile as unknown as ProtocolVerifySessionFileInput<FileLike, EnvelopeInput, SessionFileVerifyOptions>;
@@ -369,6 +388,7 @@ export class MajikSignatureV1 implements V1Contract, MajikSignatureProtocolFacad
   signTSA(input: ProtocolSignTSAInput<MajikTSARequest, { id: string; signerFingerprint: string }, { timestamp?: string }>): Promise<MajikTimestamp>;
   /** @deprecated Use signTSA({ request, key, tsa, options }). */
   signTSA(request: MajikTSARequest, key: MajikKey, tsa: { id: string; signerFingerprint: string }, options?: { timestamp?: string }): Promise<MajikTimestamp>;
+  /** Creates a protocol-specific timestamp token for a validated timestamp request. */
   signTSA(inputOrRequest: ProtocolSignTSAInput<MajikTSARequest, { id: string; signerFingerprint: string }, { timestamp?: string }> | MajikTSARequest, key?: MajikKey, tsa?: { id: string; signerFingerprint: string }, options?: { timestamp?: string }): Promise<MajikTimestamp> {
     if (hasField(inputOrRequest, "request")) {
       const args = inputOrRequest as unknown as ProtocolSignTSAInput<MajikTSARequest, { id: string; signerFingerprint: string }, { timestamp?: string }>;

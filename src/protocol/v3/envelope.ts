@@ -87,6 +87,7 @@ function canonicalSigner(input: unknown, index: number): ExpectedSignerV3 {
       !isDenseDataArray(input.keys, 32) || input.keys.length === 0) {
     throw new TypeError(`policy.signers.allowedSigners[${index}] is malformed`);
   }
+  /** Performs the assert exact keys operation for this V3 implementation. */
   assertExactKeys(input, ["signerId", "keys"], `allowedSigners[${index}]`);
   const signerId = canonicalFingerprint(input.signerId, `allowedSigners[${index}].signerId`);
   const keys = input.keys.map((entry, keyIndex) => {
@@ -124,6 +125,7 @@ function canonicalPolicy(input: unknown): EnvelopePolicyV3 {
   if (new Set(issuerAlgorithms).size !== issuerAlgorithms.length) {
     throw new TypeError("policy.issuerAlgorithms must be unique");
   }
+  /** Performs the resolve signature algorithms operation for this V3 implementation. */
   resolveSignatureAlgorithms(issuerAlgorithms);
 
   let signers: EnvelopePolicyV3["signers"];
@@ -265,6 +267,7 @@ function envelopeSnapshot(policy: EnvelopePolicyV3, signatures: readonly MajikSi
   };
 }
 
+/** Public V3 implementation responsible for majik signature envelope v3 operations. */
 export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<3, MajikSignatureRecordV3, unknown> {
   readonly #policy: EnvelopePolicyV3;
   readonly #signatures: readonly MajikSignatureRecordV3[];
@@ -285,9 +288,13 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     Object.freeze(this);
   }
 
+  /** Returns the protocol version represented by this object. */
   get version(): 3 { return 3; }
+  /** Performs the policy operation for this V3 implementation. */
   get policy(): EnvelopePolicyV3 { return canonicalPolicy(this.#policy); }
+  /** Returns the signatures recorded by this V3 object. */
   get signatures(): readonly MajikSignatureRecordV3[] { return this.#signatures; }
+  /** Performs the seal operation for this V3 implementation. */
   get seal(): EnvelopeSealV3 | undefined {
     return this.#seal ? {
       ...this.#seal,
@@ -295,11 +302,14 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       signature: { ...this.#seal.signature },
     } : undefined;
   }
+  /** Returns the alg recorded by this V3 object. */
   get alg(): readonly KeyId[] {
     return unionIds(this.#signatures.flatMap((entry) => entry.algorithms)) as KeyId[];
   }
+  /** Reports whether the file carries a historical V2 seal. */
   get isSealed(): boolean { return this.#seal !== undefined; }
 
+  /** Creates an empty V3 envelope with the supplied issuer policy. */
   static empty(options: EnvelopePolicyOptionsV3, issuerSignerId: MajikKeyFingerprint,
     issuerAlgorithms: readonly KeyId[]): MajikSignatureEnvelopeV3 {
     const policy = canonicalPolicy({
@@ -314,10 +324,12 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     return new MajikSignatureEnvelopeV3({ policy, signatures: [] }, ENVELOPE_TOKEN);
   }
 
+  /** Computes the canonical hash of an issuer-authenticated V3 envelope policy. */
   static hashPolicy(policy: EnvelopePolicyV3, algorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256): MajikHash {
     return policyHash(canonicalPolicy(policy), algorithm);
   }
 
+  /** Checks that a signer has the keys and algorithms required by the envelope policy. */
   assertCanSign(signer: ExpectedSignerV3, algorithms: readonly KeyId[]): void {
     // This method validates authorization, not mutability. Sealed envelopes
     // must remain parseable so verification can inspect their committed signers.
@@ -350,10 +362,12 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     }
   }
 
+  /** Creates the policy commitment used by V3 signature records. */
   createPolicyHash(algorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256): MajikHash {
     return policyHash(this.#policy, algorithm);
   }
 
+  /** Returns a new V3 envelope with the supplied signature record added. */
   withSignature(signatureInput: MajikSignatureRecordV3 | MajikSignatureV3JSON): MajikSignatureEnvelopeV3 {
     if (this.isSealed) throw new TypeError("A sealed V3 envelope cannot accept additional signatures");
     const signature = MajikSignatureRecordV3.fromJSON(signatureInput);
@@ -382,6 +396,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     }, ENVELOPE_TOKEN);
   }
 
+  /** Checks that the V3 envelope policy matches its committed policy hash. */
   verifyPolicyIntegrity(): PolicyIntegrityV3 {
     const issuer = this.#signatures.find((entry) => entry.signerId === this.#policy.issuerSignerId);
     if (this.#signatures.length === 0) {
@@ -410,6 +425,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     return { valid: true, policyHash: first.toJSON(), issuerSignerId: this.#policy.issuerSignerId };
   }
 
+  /** Evaluates required signers and quorum rules for the signatures in this envelope. */
   evaluatePolicyRequirements(
     verifiedSignerIds: readonly string[],
     trustedSignerIds: readonly string[],
@@ -477,6 +493,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     }, ENVELOPE_TOKEN);
   }
 
+  /** Returns a new V3 envelope with an authenticated snapshot seal attached. */
   async withSeal(
     key: MajikKey,
     options: {
@@ -529,6 +546,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     }, ENVELOPE_TOKEN);
   }
 
+  /** Verifies the authenticated snapshot seal attached to this envelope. */
   async verifySeal(
     expectedSealer?: ExpectedSignerV3,
     options: import("./types.js").VerifyOptionsV3 = {},
@@ -593,6 +611,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     };
   }
 
+  /** Verifies the  using the supplied V3 verification requirements. */
   async verify(options: VerifyEnvelopeOptionsV3 = {}): Promise<EnvelopeVerificationV3> {
     const verificationDate = options.now ?? new Date();
     const verificationTime = verificationDate.toISOString();
@@ -800,6 +819,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     };
   }
 
+  /** Serializes this V3 object to its json representation. */
   toJSON(): MultiSigEnvelopeV3JSON {
     return {
       ...envelopeSnapshot(this.#policy, this.#signatures),
@@ -879,6 +899,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     return MajikSignatureEnvelopeV3.fromCBOR(raw.subarray(MJKSIG_HEADER_LEN, end));
   }
 
+  /** Serializes this V3 object to its cbor representation. */
   toCBOR(): Uint8Array {
     const json = this.toJSON();
     return encodeDeterministicCBOR({
@@ -896,6 +917,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     });
   }
 
+  /** Creates a V3 object from the supplied json representation after validating its structure. */
   static fromJSON(input: unknown): MajikSignatureEnvelopeV3 {
     if (!isRecord(input) || input.version !== 3 ||
         !isDenseDataArray(input.alg, 32) ||
@@ -971,6 +993,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     return envelope;
   }
 
+  /** Creates a V3 object from the supplied cbor representation after validating its structure. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureEnvelopeV3 {
     const value = decodeDeterministicCBOR(input);
     if (!isRecord(value) || value.version !== 3 ||
@@ -1016,6 +1039,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     return this.fromJSON(json);
   }
 
+  /** Reports whether this V3 object is envelope instance. */
   static isEnvelopeInstance(value: unknown): value is MajikSignatureEnvelopeV3 {
     return value instanceof MajikSignatureEnvelopeV3;
   }

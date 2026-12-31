@@ -12,30 +12,36 @@ import type {
   SignatureAlgorithmPolicyProvider,
 } from "../../core/algorithm-policy/types.js";
 
+/** A public-key entry included in a V3 signer descriptor. The key identifier determines which signature algorithm the encoded public key belongs to. */
 export interface SignerKeyEntryV3 {
   id: KeyId;
   publicKey: string;
 }
 
+/** One algorithm-specific signature produced for a V3 signature record. */
 export interface SignatureEntryV3 {
   alg: KeyId;
   signature: string;
 }
 
+/** The public-key identity and complete key set that a verifier expects for a V3 signer. Obtain this descriptor from an authenticated source before trusting it. */
 export interface ExpectedSignerV3 {
   signerId: MajikKeyFingerprint;
   keys: readonly SignerKeyEntryV3[];
 }
 
+/** Controls which signer identities are permitted to contribute signatures to a V3 envelope. */
 export type EnvelopeSignerRuleV3 =
   | { mode: "open" }
   | { mode: "allowlist"; allowedSigners: readonly ExpectedSignerV3[] };
 
+/** Controls which signature algorithms are permitted by the issuer's V3 envelope policy. */
 export type EnvelopeAlgorithmRuleV3 =
   | { mode: "issuer" }
   | { mode: "open" }
   | { mode: "allowlist"; allowedAlgorithms: readonly KeyId[] };
 
+/** The minimum number of distinct valid signers required by an envelope policy. */
 export interface EnvelopeQuorumV3 {
   minimumSigners: number;
 }
@@ -52,14 +58,17 @@ export interface EnvelopePolicyV3 {
   quorum?: EnvelopeQuorumV3;
 }
 
+/** Caller-supplied signer, algorithm, required-signer, and quorum rules used to create an issuer-authenticated V3 policy. */
 export type EnvelopePolicyOptionsV3 =
   Pick<EnvelopePolicyV3, "signers" | "algorithms"> & {
     requiredSigners?: readonly MajikKeyFingerprint[];
     quorum?: EnvelopeQuorumV3;
   };
 
+/** Identifies whether a V3 timestamp request covers the original content digest or the canonical signature-record digest. */
 export type TSADigestScopeV3 = "content" | "signature";
 
+/** Versioned, nonce-bound request sent to a V3 timestamp authority. The TSA must return the same request identifier, digest, scope, and nonce. */
 export interface MajikTSARequestV3 {
   version: 3;
   requestId: string;
@@ -70,6 +79,7 @@ export interface MajikTSARequestV3 {
   signedAt: string;
 }
 
+/** Canonical data asserted and signed by a V3 timestamp authority. */
 export interface MajikTSAPayloadV3 {
   requestId: string;
   digest: MajikHashJSON & { scope: TSADigestScopeV3 };
@@ -85,6 +95,7 @@ export interface MajikTSAPayloadV3 {
   };
 }
 
+/** Issuer policy committed by the V3 timestamp authority for its timestamp-token signature. */
 export interface MajikTimestampPolicyV3 {
   version: 3;
   tsaId: string;
@@ -93,6 +104,7 @@ export interface MajikTimestampPolicyV3 {
   algorithms: KeyId[];
 }
 
+/** A V3 timestamp token containing its signed payload, issuer policy, and signature. */
 export interface MajikTimestampV3 {
   version: 3;
   payloadVersion: 3;
@@ -103,6 +115,7 @@ export interface MajikTimestampV3 {
   signature: Omit<MajikSignatureV3JSON, "tsa">;
 }
 
+/** Options controlling V3 timestamp issuance, including the claimed timestamp, authority identifier, accuracy metadata, signing algorithms, and hash algorithm. */
 export interface SignTSAOptionsV3 {
   timestamp?: string;
   id?: string;
@@ -113,6 +126,7 @@ export interface SignTSAOptionsV3 {
   algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
+/** Caller-controlled requirements for checking a V3 timestamp token, including expected authority, trust, request matching, freshness, and algorithm lifecycle. */
 export interface TSAVerificationOptionsV3 {
   expectedTsa?: ExpectedSignerV3;
   trustProvider?: TrustProvider;
@@ -125,6 +139,7 @@ export interface TSAVerificationOptionsV3 {
   algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
+/** Separate cryptographic, trust, request-match, and freshness outcomes for a V3 timestamp token. */
 export interface TSAVerificationResultV3 {
   valid: boolean;
   cryptographicallyValid: boolean;
@@ -140,6 +155,7 @@ export interface TSAVerificationResultV3 {
   reason?: string;
 }
 
+/** Complete JSON representation of a V3 signature record, including its content commitment, signer keys, policy commitment, signatures, and optional timestamp. */
 export interface MajikSignatureV3JSON {
   version: 3;
   payloadVersion: 3;
@@ -158,6 +174,7 @@ export interface MajikSignatureV3JSON {
   tsa?: MajikTimestampV3;
 }
 
+/** Compact JSON representation of a V3 signature record. It omits expanded signer-key data and is rehydrated with caller-resolved signer keys. */
 export interface MajikSignatureCompactV3JSON {
   v: 3;
   payloadVersion: 3;
@@ -172,6 +189,7 @@ export interface MajikSignatureCompactV3JSON {
   sessionContextHash?: MajikHashJSON;
 }
 
+/** Issuer-bound V3 envelope seal over a canonical snapshot of the envelope state. */
 export interface EnvelopeSealV3 {
   version: 3;
   timestamp: string;
@@ -181,6 +199,7 @@ export interface EnvelopeSealV3 {
   signature: MajikSignatureV3JSON;
 }
 
+/** JSON representation of a V3 multi-signature envelope, including its authenticated policy, signatures, and optional seal. */
 export interface MultiSigEnvelopeV3JSON {
   version: 3;
   alg: KeyId[];
@@ -215,18 +234,21 @@ export interface MjksMapV3JSON {
   rootEnvelope: MultiSigEnvelopeV3JSON;
 }
 
+/** Outcome of resolving file content against the path and content commitments in a V3 MJKSMAP manifest. */
 export type MjksMapResolveStatusV3 =
   | "path_match"
   | "path_tampered"
   | "relocated"
   | "not_found";
 
+/** Path-resolution result for a V3 MJKSMAP entry, including relocation information when content is found under another path. */
 export interface MjksMapResolveResultV3 {
   status: MjksMapResolveStatusV3;
   entry?: MjksMapEntryV3;
   originalPath?: string;
 }
 
+/** Combined result of verifying the V3 manifest root, resolving a path, and checking its nested file envelope. */
 export interface MjksMapEntryVerificationV3 {
   valid: boolean;
   status: MjksMapResolveStatusV3;
@@ -261,6 +283,7 @@ export interface SessionFileVerificationResultV3 {
   reason?: string;
 }
 
+/** Options used to create a V3 signature record. A policy hash is required and binds the record to an issuer-authenticated envelope policy. */
 export interface SignOptionsV3 {
   algorithms?: readonly KeyId[];
   hashAlgorithm?: HashAlgorithmId;
@@ -274,6 +297,7 @@ export interface SignOptionsV3 {
   sessionContextHash?: import("../../core/hash/majik-hash.js").MajikHash;
 }
 
+/** Cryptographic verification outcome for a V3 signature record. */
 export interface VerificationResultV3 {
   valid: boolean;
   signerId?: MajikKeyFingerprint;
@@ -287,6 +311,7 @@ export interface VerificationResultV3 {
   reason?: string;
 }
 
+/** Result of checking that a V3 envelope's policy commitment matches its canonical policy data. */
 export interface PolicyIntegrityV3 {
   valid: boolean;
   policyHash?: MajikHashJSON;
@@ -294,6 +319,7 @@ export interface PolicyIntegrityV3 {
   reason?: string;
 }
 
+/** Evaluation of required signer and quorum rules, with cryptographic and trusted-signer results reported separately. */
 export interface PolicyEvaluationV3 {
   satisfied: boolean;
   trustedSatisfied: boolean;
@@ -309,6 +335,7 @@ export interface PolicyEvaluationV3 {
   trustedReason?: string;
 }
 
+/** Cryptographic and trust result for an authenticated V3 envelope seal. */
 export interface SealVerificationV3 {
   valid: boolean;
   cryptographicallyValid: boolean;
@@ -320,12 +347,14 @@ export interface SealVerificationV3 {
   trustEvaluation?: TrustEvaluation;
 }
 
+/** General caller-controlled options for verifying a V3 signature record. */
 export interface VerifyOptionsV3 {
   now?: Date;
   /** Optional caller-owned policy for verifying algorithms, including verify-only states. */
   algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
 }
 
+/** Caller-provided content, signer expectations, trust providers, timestamp requirements, algorithm policy, required signers, and quorum used to verify a V3 envelope. */
 export interface VerifyEnvelopeOptionsV3 {
   /** When supplied, every signer content digest is checked against these exact bytes. */
   content?: Uint8Array | string;
@@ -349,6 +378,7 @@ export interface VerifyEnvelopeOptionsV3 {
   now?: Date;
 }
 
+/** Complete V3 envelope verification result, separating signature validity, signer trust, content verification, policy integrity, quorum, seal, and timestamp outcomes. */
 export interface EnvelopeVerificationV3 {
   valid: boolean;
   cryptographicallyValid: boolean;

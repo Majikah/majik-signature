@@ -9,8 +9,10 @@ import { base64ToBytes, bytesToBase64, HASH_ALGORITHM_ID, MajikHash, type MajikH
 import { MAX_ENVELOPE_BYTES } from "../../core/constants.js";
 import { isPlainDataRecord } from "../../core/security/untrusted-input.js";
 
+/** Encoding label for preserved V1/V2 source artifacts. This identifies the original representation; it does not convert or re-sign the artifact. */
 export type LegacyArtifactEncodingV3 = "json" | "cbor" | "mjksig";
 
+/** Evidence record describing the source version and encoding of a preserved legacy artifact. It explicitly records that legacy signatures were not reissued. */
 export interface LegacyArtifactEvidenceV3 {
   sourceVersion: 1 | 2;
   sourceEncoding: LegacyArtifactEncodingV3;
@@ -21,6 +23,7 @@ export interface LegacyArtifactEvidenceV3 {
   legacySignaturesReissued: false;
 }
 
+/** Result of checking that preserved legacy bytes match their recorded evidence. A successful byte check is not a substitute for V1/V2 signature verification. */
 export interface LegacyMigrationVerificationV3 {
   valid: boolean;
   sourceVersion: 1 | 2;

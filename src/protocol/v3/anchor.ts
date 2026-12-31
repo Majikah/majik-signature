@@ -11,10 +11,13 @@ import { HASH_ALGORITHM_ID, MajikHash } from "../../core/hash/index.js";
 import { encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
 import { MajikSignatureEnvelopeV3 } from "./envelope.js";
 
+/** Protocol constant used by the V3 implementation. */
 export const MAJIK_CHAIN_ANCHOR_V3_DOMAIN = "majikah-chain-anchor-v3:" as const;
 
+/** Lifecycle state reported for an external V3 chain-anchor request. */
 export type ChainAnchorStatusV3 = "submitted" | "confirmed" | "finalized" | "failed";
 
+/** Request to anchor the seal hash of a V3 artifact in an external chain or timestamped ledger. */
 export interface ChainAnchorRequestV3 {
   version: 3;
   anchorId: string;
@@ -26,6 +29,7 @@ export interface ChainAnchorRequestV3 {
   createdAt: string;
 }
 
+/** Evidence returned by an anchor provider to show the status and inclusion details of an anchor request. */
 export interface ChainAnchorEvidenceV3 {
   version: 3;
   anchorId: string;
@@ -41,6 +45,7 @@ export interface ChainAnchorEvidenceV3 {
   observedAt: string;
 }
 
+/** Result returned by a V3 chain-anchor provider after receiving an anchor request. */
 export interface ChainAnchorProviderResultV3 {
   valid: boolean;
   status: ChainAnchorStatusV3;
@@ -50,7 +55,9 @@ export interface ChainAnchorProviderResultV3 {
   reason?: string;
 }
 
+/** Application-supplied adapter that submits or checks V3 chain-anchor requests with an external provider. */
 export interface ChainAnchorProviderV3 {
+  /** Verifies the  evidence using the supplied V3 verification requirements. */
   verifyEvidence(
     request: ChainAnchorRequestV3,
     evidence: ChainAnchorEvidenceV3,
@@ -85,6 +92,7 @@ function isChainAnchorProviderResultV3(
     !(status === "finalized" && finalized !== true);
 }
 
+/** Result of comparing external anchor evidence with the original V3 anchor request and seal commitment. */
 export interface ChainAnchorVerificationV3 {
   valid: boolean;
   sealMatched: boolean;
@@ -113,6 +121,7 @@ function validateTimestamp(value: unknown, field: string): asserts value is stri
   }
 }
 
+/** Builds or evaluates build chain anchor payload v3 using the V3 protocol rules. */
 export function buildChainAnchorPayloadV3(input: {
   version: 3;
   anchorId: string;
@@ -121,9 +130,11 @@ export function buildChainAnchorPayloadV3(input: {
   sealHash: MajikHashJSON;
   createdAt: string;
 }): Uint8Array {
+  /** Performs the validate identifier operation for this V3 implementation. */
   validateIdentifier(input.anchorId, "anchorId");
   validateIdentifier(input.chain, "chain");
   validateIdentifier(input.network, "network");
+  /** Performs the validate timestamp operation for this V3 implementation. */
   validateTimestamp(input.createdAt, "createdAt");
   const body = encodeDeterministicCBOR({
     version: 3,

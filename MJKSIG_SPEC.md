@@ -15,13 +15,13 @@
 
 **MJKSIG (Majik Signature Envelope)** is a self-contained, detached digital signature binary format. It is designed to carry cryptographic proofs of file integrity, authorship, and signing policies (multi-sig and allowlists) independently of the file it signs. 
 
-MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 records** use a fixed hybrid pair of **Ed25519** and **ML-DSA-87**. **V2 records** are algorithm-agile and carry the exact registered algorithm IDs and associated public keys used by that signer; supported V2 profiles can be hybrid or post-quantum-only. **V3 records** use the current logical protocol: deterministic-CBOR signing payloads, mandatory issuer policy commitments, and participant-authenticated envelope seals. V3 is the package-root default for new raw records and supported single-file workflows; see [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for its exact schema and signing rules. The `.mjksig` container version selects the outer wire serialization (JSON or CBOR) and is independent of the inner signature schema and canonical-payload version. In particular, container version `0x02` means CBOR transport, not logical protocol V2.
+MJKSIG carries per-signer signature records inside an envelope. **Legacy V1 records** use a fixed hybrid pair of **Ed25519** and **ML-DSA-87**. **V2 records** are algorithm-agile and carry the exact registered algorithm IDs and associated public keys used by that signer; supported V2 profiles can be hybrid or post-quantum-only. **V3 records** use the current logical protocol: deterministic-CBOR signing payloads, mandatory issuer policy commitments, and participant-authenticated envelope seals. V3 is the package-root default for new raw records and supported single-file workflows; see [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md) for its exact schema and signing rules. The `.mjksig` container version selects the outer wire serialization (JSON or CBOR) and is independent of the inner signature schema and canonical-payload version. In particular, container version `0x02` means CBOR transport, not logical protocol V2.
 
 ---
 
 ## 2. Cryptographic Model
 
-Legacy V1 records use a fixed hybrid pair. V2 records use the selected algorithm set described below. V3 has distinct logical record, policy, and seal semantics documented in [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md); the V1/V2 field descriptions in this document must not be applied to V3.
+Legacy V1 records use a fixed hybrid pair. V2 records use the selected algorithm set described below. V3 has distinct logical record, policy, and seal semantics documented in [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md); the V1/V2 field descriptions in this document must not be applied to V3.
 
 ### 2.1 Legacy V1 Hybrid Signatures
 Every legacy V1 signatory entry contains two signatures:
@@ -172,7 +172,7 @@ Offset  Length  Field
 
 The payload section located at byte offset `12` contains a versioned logical envelope. The interfaces in §§4.1–4.4 below describe the **legacy V1 logical schema only**. A V1 envelope may be carried in the legacy JSON container (`0x01`) or the current CBOR container (`0x02`). The container version selects the outer encoding; it does not select or rewrite the logical protocol version.
 
-For this legacy V1 schema, the inner envelope and per-signer record versions remain `1` in either container encoding. V2 and V3 use distinct logical schemas and their own typed models. See [API_REFERENCE.md](./API_REFERENCE.md) and [CRYPTO_AGILITY_V2.md](./CRYPTO_AGILITY_V2.md) for V2, and [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for V3.
+For this legacy V1 schema, the inner envelope and per-signer record versions remain `1` in either container encoding. V2 and V3 use distinct logical schemas and their own typed models. See [API_REFERENCE.md](./API_REFERENCE.md) and [CRYPTO_AGILITY_V2.md](./docs/CRYPTO_AGILITY_V2.md) for V2, and [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md) for V3.
 
 ### 4.1 Legacy V1 MultiSigEnvelope (Root Object)
 
@@ -296,7 +296,7 @@ interface ExpectedSigner {
 
 ### 4.5 CBOR Payload Encoding (Container Version 2)
 
-Container version 2 encodes an envelope as CBOR using ordinary CBOR maps and byte strings (no CBOR record extensions). For the legacy V1 logical schema described in §§4.1–4.4, map keys use the field names shown there and nested objects and arrays retain their schema structure. V2 and V3 use their own logical models; V3 additionally requires the deterministic-CBOR profile in [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md).
+Container version 2 encodes an envelope as CBOR using ordinary CBOR maps and byte strings (no CBOR record extensions). For the legacy V1 logical schema described in §§4.1–4.4, map keys use the field names shown there and nested objects and arrays retain their schema structure. V2 and V3 use their own logical models; V3 additionally requires the deterministic-CBOR profile in [V3_PROTOCOL_SPEC.md](./docs/V3_PROTOCOL_SPEC.md).
 
 Binary values represented as Base64 or hexadecimal strings in the legacy V1 logical schema are encoded as native CBOR byte strings in container version 2. This includes fingerprints, public keys, signatures, content hashes, allowlist hashes, version-chain hashes, SignRoom session-context hashes, and seal hashes. Timestamps, content types, digest-scope strings, messages, and other textual fields remain CBOR text strings; numeric and boolean values retain their corresponding CBOR types. Optional fields remain absent when not set.
 

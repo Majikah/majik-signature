@@ -85,7 +85,7 @@ Certificate/CSR and PDF/PAdES workflows remain in their respective dependent pac
 
 ### Algorithm-level composite signatures
 
-Majik Signature includes RFC 10073 composite handlers as distinct algorithm IDs. The canonical standards guide contains the registered profiles, message construction, key/signature layouts, MajikPAdES integration, and independent reference vectors: [RFC 10073 composite handler guide](./ietf/composite-ml-dsa-65-ed25519.md).
+Majik Signature includes RFC 10073 composite handlers as distinct algorithm IDs. The canonical standards guide contains the registered profiles, message construction, key/signature layouts, MajikPAdES integration, and independent reference vectors: [RFC 10073 composite handler guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 **Your Majik Key determines which combinations you can use.** Every selected algorithm needs its corresponding private key in the supplied Majik Key, and the key must be unlocked. A new Majik Key always includes Ed25519 and ML-DSA-87; the other signing keys are optional. For an imported account, the available algorithms are the keypairs that were included when it was created or restored. Check with `key.hasKeys(algorithms)` before signing. Add missing keypairs with Majik Key's `addKeys()` workflow when you have the original recovery phrase and account passphrase.
 
@@ -274,33 +274,33 @@ The CLI uses V3 by default for single-file signing, verification, authenticated 
 
 ## Documentation
 
-- [V3 MJKSMAP manifest protocol](./MJKSMAP_V3_SPEC.md)
-- [V3 SignRoom protocol](./SIGNROOM_V3_SPEC.md)
-- [V3 revision, signing-order, and chain-anchor protocol](./V3_REVISION_ORDER_ANCHOR_SPEC.md)
+The root retains the primary project entry points. Detailed guides, architecture notes, and standards material are organized under `docs/`; start with the [documentation index](./docs/INDEX.md).
 
+- [V3 protocol specifications](./docs/V3_PROTOCOL_SPEC.md) — versioned V3 signature records, authenticated envelopes, MJKSMAP, SignRoom, revision chains, signing order, and chain-anchor workflows.
+- [MJKSIG format](./MJKSIG_SPEC.md) — signature-record transport and historical container framing.
+- [MJKSMAP format](./MJKSMAP_SPEC.md) — batch-manifest transport, logical schema, lookup, and verification semantics.
 
 | Document | Covers |
 | --- | --- |
-| [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
-| [API_REFERENCE.md](./API_REFERENCE.md) | Complete V3, V2, and V1 API contracts, options, types, serialization, formats, and error semantics. |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
-| [AGENTS.md](./AGENTS.md) | Repository-specific instructions for coding agents and automated contributors. |
-| [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
-| [MIGRATION_V2.md](./MIGRATION_V2.md) | Historical migration from the V1-default API to the V2 protocol. |
-| [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
-| [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) | V3 deterministic-CBOR signing payloads, policy commitments, authenticated seals, and wire-version separation. |
-| [MIGRATION_V3.md](./MIGRATION_V3.md) | V3-default 3.0.0 migration and non-destructive V1/V2 evidence preservation. |
-| [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) | V3 milestone coverage, compatibility invariants, and 3.0.0 release gates. |
-| [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
-| [TRUST_LIFECYCLE.md](./TRUST_LIFECYCLE.md) | Caller-configured V3 trust providers, identity/authorization separation, and current key lifecycle outcomes. |
-| [SECURITY_ASSURANCE.md](./SECURITY_ASSURANCE.md) | Deterministic parser fuzzing, coverage thresholds, dependency audit, SBOM artifacts, CodeQL, and optional browser smoke. |
-| [LONG_TERM_EVIDENCE_PRESERVATION.md](./LONG_TERM_EVIDENCE_PRESERVATION.md) | Application-owned archival evidence, trusted-time and trust snapshots, revision retention, and long-term re-verification boundaries. |
-| [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Shared `.mjksig` transport framing and legacy V1 payload details; current V3 logical schema is specified separately. |
-| [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |
-| [TSA_SPEC.md](./TSA_SPEC.md) | MajikTimestamp protocol, canonical payloads, and verification model. |
-| [TSA_POLICY.md](./TSA_POLICY.md) | Timestamp service trust-policy baseline and assurance boundaries. |
-| [ietf/README.md](./ietf/README.md) | Canonical index for RFC 10073, timestamp interoperability, standards references, and RFC preparation material. |
-| [CHANGELOG.md](./CHANGELOG.md) | Release history and notable changes. |
+| [Installation and developer guide](./docs/INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation and persistence, signing, verification, file workflows, and CLI use. |
+| [API reference](./API_REFERENCE.md) | Complete V3, V2, and V1 API contracts, options, types, serialization, formats, and error semantics. |
+| [CLI guide](./CLI_README.md) | Complete `mjksig` command reference, protocol routing, and automation guidance. |
+| [Migration guide](./docs/MIGRATION_GUIDE.md) | V1/V2/V3 migration guidance and safe preservation of historical artifacts. |
+| [Compatibility matrix](./docs/COMPATIBILITY_MATRIX.md) | V2 preservation, V3 compatibility boundaries, and release coverage. |
+| [V3 protocol specification](./docs/V3_PROTOCOL_SPEC.md) | V3 deterministic payloads, policy commitments, authenticated seals, SignRoom, MJKSMAP, revisions, signing order, and anchors. |
+| [Timestamp protocol](./docs/TSA_SPEC.md) | MajikTimestamp request, token, serialization, and verification model. |
+| [Timestamp policy and test vectors](./docs/TSA_POLICY_AND_TEST_VECTORS.md) | Timestamp-service trust policy, assurance boundaries, and canonical test inputs. |
+| [Trust and evidence preservation](./docs/TRUST_AND_EVIDENCE.md) | Caller-owned signer trust, lifecycle evaluation, trusted-time evidence, and long-term archival responsibilities. |
+| [Security assurance](./docs/SECURITY_ASSURANCE.md) | Parser fuzzing, coverage thresholds, dependency auditing, SBOM artifacts, CodeQL, and release-publishing controls. |
+| [Cryptographic agility notes](./docs/CRYPTO_AGILITY_V2.md) | Historical V2 algorithm and hash-agility design. |
+| [Versioned implementation contracts](./docs/architecture/versioned-implementation-contracts.md) | Shared protocol contracts, implementation descriptors, and registry architecture. |
+| [Format integration architecture](./docs/format-integration.md) | Integration boundaries with dependent file-format packages. |
+| [IETF workspace](./docs/ietf/README.md) | RFC 10073 composite signatures, timestamp interoperability, standards references, and submission material. |
+| [Repository instructions](./AGENTS.md) | Repository-specific instructions for maintainers and coding agents. |
+| [Contributing](./CONTRIBUTING.md) | Development setup, contribution workflow, and pull-request expectations. |
+| [Security policy](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
+| [Changelog](./CHANGELOG.md) | Release history and notable changes. |
+| [Documentation index](./docs/INDEX.md) | Directory of developer guides, protocol specifications, architecture notes, and standards material. |
 
 ---
 
@@ -320,7 +320,7 @@ This repository contains the **TypeScript SDK**, not the standalone desktop/web 
 
 ### [Majik Signature for Rust](https://github.com/Majikah/majik-signature-rs)
 
-[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![crates downloads](https://img.shields.io/crates/d/majik-signature?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature/1.6.0)](https://badge.socket.dev/cargo/package/majik-signature/1.6.0) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
+[![Crates.io](https://img.shields.io/crates/v/majik-signature?logo=rust)](https://crates.io/crates/majik-signature) ![crates downloads](https://img.shields.io/crates/d/majik-signature?logo=rust&color=D34516&label=Downloads) [![Socket Badge](https://badge.socket.dev/cargo/package/majik-signature/1.6.0)](https://badge.socket.dev/cargo/package/majik-signature/1.6.0) [![Documentation](https://docs.rs/majik-signature/badge.svg)](https://docs.rs/majik-signature) [![License](https://img.shields.io/badge/License-Apache_2.0-D34516.svg)](./LICENSE.md) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-D34516)
 
 A Rust SDK for applications built with Rust. It is designed to stay aligned with the TypeScript SDK's protocol behavior and core signing and verification capabilities, while exposing an idiomatic Rust API. See the [Rust SDK README](https://github.com/Majikah/majik-signature-rs#readme) and [API reference](https://github.com/Majikah/majik-signature-rs/blob/master/API_REFERENCE.md).
 

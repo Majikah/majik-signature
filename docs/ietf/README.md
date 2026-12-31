@@ -13,7 +13,7 @@ No Internet-Draft has been submitted, the IETF has not adopted this work, and no
 | [TSA_IETF_SUBMISSION.md](TSA_IETF_SUBMISSION.md) | Preparation checklist for a possible RFC Editor Independent Submission, including editorial, security, IPR, and IANA gates. |
 | [TSA_INTEROPERABILITY.md](TSA_INTEROPERABILITY.md) | Standards boundary between MajikTimestamp and RFC 3161 / RFC 5035 / RFC 5816. |
 | [composite-ml-dsa-65-ed25519.md](composite-ml-dsa-65-ed25519.md) | RFC 10073 composite signature profile, application contexts, encoding details, and independent reference vectors. |
-| [draft-fabian-majiktimestamp-00.xml](draft-fabian-majiktimestamp-00.xml) | RFCXML Version 3 authoring scaffold; not submission-ready. |
+| [../../ietf/draft-fabian-majiktimestamp-00.xml](../../ietf/draft-fabian-majiktimestamp-00.xml) | RFCXML Version 3 authoring scaffold; not submission-ready. |
 | [ISE-SUBMISSION-COVER-LETTER.md](ISE-SUBMISSION-COVER-LETTER.md) | Cover-letter template for the Independent Submissions Editor; do not send before a real draft is posted. |
 
 ## Related native protocol documents
@@ -21,9 +21,9 @@ No Internet-Draft has been submitted, the IETF has not adopted this work, and no
 The normative implementation-specific MajikTimestamp references remain outside this workspace:
 
 - [TSA_SPEC.md](../TSA_SPEC.md) — native MajikTimestamp data model, canonicalization, and verification.
-- [TSA_POLICY.md](../TSA_POLICY.md) — public operational trust-policy baseline and assurance boundaries.
-- [TSA_TEST_VECTORS.md](../TSA_TEST_VECTORS.md) — deterministic test-vector inventory and gaps.
-- [schemas/](../schemas/) — JSON structural schemas for the timestamp payloads.
+- [TSA_POLICY.md](../TSA_POLICY_AND_TEST_VECTORS.md) — public operational trust-policy baseline and assurance boundaries.
+- [TSA_TEST_VECTORS.md](../TSA_POLICY_AND_TEST_VECTORS.md) — deterministic test-vector inventory and gaps.
+- [schemas/](../../schemas/) — JSON structural schemas for the timestamp payloads.
 
 ## Authoring workflow
 

@@ -71,6 +71,7 @@ const RFC10073_LABELS: Readonly<Record<string, Uint8Array>> = Object.freeze({
   [COMPOSITE_ML_DSA_65_ED25519_KEY_ID]: COMPOSITE_LABEL,
   [COMPOSITE_ML_DSA_65_ECDSA_P256_KEY_ID]: COMPOSITE_P256_LABEL,
 });
+/** Supported RFC 10073 composite algorithm identifiers exposed by the Majik Signature integration. */
 export type RFC10073CompositeKeyId =
   | typeof COMPOSITE_ML_DSA_44_ED25519_KEY_ID
   | typeof COMPOSITE_ML_DSA_65_ED25519_KEY_ID
@@ -491,6 +492,7 @@ const ALGORITHMS: readonly SignatureHandler[] = Object.freeze([
 export class SignatureHandlerRegistry {
   readonly #handlers: ReadonlyMap<MajikKeyId, SignatureHandler>;
 
+  /** Creates an immutable registry and rejects duplicate or invalid signature algorithm identifiers. */
   constructor(handlers: readonly SignatureHandler[]) {
     const map = new Map<MajikKeyId, SignatureHandler>();
     for (const handler of handlers) {

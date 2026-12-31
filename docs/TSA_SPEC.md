@@ -89,7 +89,7 @@ The V3 token uses `version: 3` and `payloadVersion: 3`. V3 is not a V2 token wit
 
 ## 6. Data model
 
-The JSON Schemas in [schemas/majik-timestamp-v1.schema.json](schemas/majik-timestamp-v1.schema.json) and [schemas/majik-timestamp-v2.schema.json](schemas/majik-timestamp-v2.schema.json) provide structural schemas. Runtime validators MUST additionally enforce cryptographic constraints that JSON Schema cannot express, including algorithm-specific digest lengths, canonical encodings, signature validity, and digest recomputation.
+The JSON Schemas in [../schemas/majik-timestamp-v1.schema.json](../schemas/majik-timestamp-v1.schema.json) and [../schemas/majik-timestamp-v2.schema.json](../schemas/majik-timestamp-v2.schema.json) provide structural schemas. Runtime validators MUST additionally enforce cryptographic constraints that JSON Schema cannot express, including algorithm-specific digest lengths, canonical encodings, signature validity, and digest recomputation.
 
 ### 6.1 V1 timestamp record
 
@@ -118,7 +118,7 @@ interface MajikTSAPayload {
 }
 ```
 
-The V1 full signature record is defined by the V1 signature schema in `src/protocol/v1/types.ts`.
+The V1 full signature record is defined by the V1 signature schema in `../src/protocol/v1/types.ts`.
 
 ### 6.2 V2 timestamp record
 
@@ -188,7 +188,7 @@ interface MajikTimestampV3 {
 }
 ```
 
-The structural JSON schema is [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json). Runtime validation additionally checks canonical Base64, exact key sets, algorithm registry membership, policy/payload identity agreement, and cryptographic verification.
+The structural JSON schema is [schemas/majik-timestamp-v3.schema.json](../schemas/majik-timestamp-v3.schema.json). Runtime validation additionally checks canonical Base64, exact key sets, algorithm registry membership, policy/payload identity agreement, and cryptographic verification.
 
 The associated `MajikTSARequestV3` is created by the requester and contains `version: 3`, a generated `requestId`, an algorithm-tagged digest and scope, a 32-byte random nonce, and the subject signature's asserted `signedAt`. The TSA response MUST echo the request ID, nonce, digest descriptor, and scope unchanged. The request ID and nonce are included in the signed V3 TSA payload.
 
@@ -534,11 +534,11 @@ This table describes library capabilities, not a claim that every deployed servi
 
 ### Normative implementation references
 
-- [Majik Signature V1 types](src/protocol/v1/types.ts)
-- [Majik Signature V2 types](src/protocol/v2/types.ts)
-- [Majik TSA canonical payload builders](src/core/payload.ts)
-- [Majik Signature V2 verification](src/protocol/v2/signature.ts)
-- [Majik Signature specification](MJKSIG_SPEC.md)
+- [Majik Signature V1 types](../src/protocol/v1/types.ts)
+- [Majik Signature V2 types](../src/protocol/v2/types.ts)
+- [Majik TSA canonical payload builders](../src/core/payload.ts)
+- [Majik Signature V2 verification](../src/protocol/v2/signature.ts)
+- [Majik Signature specification](../MJKSIG_SPEC.md)
 - [Crypto agility V2 design](CRYPTO_AGILITY_V2.md)
 
 ### Standards references

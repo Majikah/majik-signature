@@ -136,6 +136,7 @@ export interface ImageVerificationResult {
 
 /** Base error for experimental image-stamp encoding, parsing, and verification operations. */
 export class MajikImageSignatureError extends Error {
+  /** Creates an image-signature error and optionally retains the underlying cause. */
   constructor(message: string, cause?: unknown) {
     super(message);
     this.name = "MajikImageSignatureError";
@@ -145,6 +146,7 @@ export class MajikImageSignatureError extends Error {
 
 /** Raised when an image does not have enough DCT coefficient capacity for the compact proof. */
 export class MajikImageCapacityError extends MajikImageSignatureError {
+  /** Describes the image dimensions and available/required payload capacity. */
   constructor(
     width: number,
     height: number,

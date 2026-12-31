@@ -74,6 +74,7 @@ export interface TrustProviderRequest {
  * application's control. Return undefined when no authoritative record exists.
  */
 export interface TrustProvider {
+  /** Performs the resolve signer operation for this V3 implementation. */
   resolveSigner(
     request: TrustProviderRequest,
   ): TrustedSignerResolution | null | undefined | Promise<TrustedSignerResolution | null | undefined>;
@@ -87,8 +88,10 @@ export interface TrustEvaluationContext {
   verificationTime?: string;
 }
 
+/** Overall trust result assigned by the caller-configured trust evaluation process. */
 export type TrustEvaluationStatus = "trusted" | "untrusted" | "unknown";
 
+/** Stable reason identifiers explaining why a signer or key trust evaluation produced its outcome. */
 export type TrustReasonCode =
   | "provider-not-found"
   | "provider-response-invalid"

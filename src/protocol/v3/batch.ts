@@ -275,6 +275,7 @@ async function hashSourceAlgorithms(
   const distinct = [...new Set(algorithms)];
   if (distinct.length === 0) throw new TypeError("At least one V3 MJKSMAP hash algorithm is required");
   const chunkSize = options.chunkSize ?? DEFAULT_HASH_CHUNK_SIZE;
+  /** Performs the validate hash chunk size operation for this V3 implementation. */
   validateHashChunkSize(chunkSize);
   for (const [field, value] of [["totalBytes", options.totalBytes], ["maxBytes", options.maxBytes]] as const) {
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
@@ -338,6 +339,7 @@ function resolveFromHashes(
   return { status: "not_found" };
 }
 
+/** Public V3 implementation responsible for majik signature batch v3 operations. */
 export class MajikSignatureBatchV3 {
   /** Sign every file with a V3 envelope and authenticate the path/digest manifest. */
   static async signMap(

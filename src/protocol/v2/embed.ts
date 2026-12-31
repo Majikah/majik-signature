@@ -885,6 +885,7 @@ function chainVerificationFromFileResult(
   };
 }
 
+/** V2 file-format facade for embedded signatures, detached envelopes, and legacy file workflows. */
 export class MajikSignatureEmbedV2 {
   /** Static-only utility class; use its operations or the explicit v1/v2 handlers. */
   private constructor() {}
@@ -1804,6 +1805,7 @@ export class MajikSignatureEmbedV2 {
     return envelope?.getSignatories(filter) ?? null;
   }
 
+  /** Returns the expected signers who have already signed the embedded V2 envelope. */
   static async getSignedSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1811,6 +1813,7 @@ export class MajikSignatureEmbedV2 {
     return MajikSignatureEmbedV2.getSignatories(file, options, "signed");
   }
 
+  /** Returns the expected signers who have not yet signed the embedded V2 envelope. */
   static async getPendingSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1818,6 +1821,7 @@ export class MajikSignatureEmbedV2 {
     return MajikSignatureEmbedV2.getSignatories(file, options, "pending");
   }
 
+  /** Returns all expected signers represented by the embedded V2 envelope. */
   static async getAllSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1843,6 +1847,7 @@ export class MajikSignatureEmbedV2 {
     return envelope?.getEnvelopeInfo() ?? null;
   }
 
+  /** Reports whether the embedded V2 envelope represents a multi-signature workflow. */
   static async isMultiSig(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1890,6 +1895,7 @@ export class MajikSignatureEmbedV2 {
     };
   }
 
+  /** Verifies the integrity of the V2 seal embedded in the file. */
   static async verifySeal(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1911,6 +1917,7 @@ export class MajikSignatureEmbedV2 {
       : null;
   }
 
+  /** Reports whether the embedded V2 envelope contains a seal. */
   static async isSealed(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1946,6 +1953,7 @@ export class MajikSignatureEmbedV2 {
     return MAJIK_NOTARY_MEMO_DOMAIN + hex.toLowerCase();
   }
 
+  /** Checks whether the embedded V2 envelope has a seal that can be anchored. */
   static async canAnchor(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -1994,6 +2002,7 @@ export class MajikSignatureEmbedV2 {
     return envelope?.toJSON().chainAnchors ?? [];
   }
 
+  /** Returns the identifiers of registered V2 file-format handlers. */
   static listHandlers(): string[] {
     return REGISTRY.listHandlers();
   }

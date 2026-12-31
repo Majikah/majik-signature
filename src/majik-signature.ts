@@ -180,6 +180,7 @@ function isExpectedSignerV2(value: unknown,
   if (!isPlainDataRecord(value)) return false;
   const signerId = getOwnDataProperty(value, "signerId");
   const keys = getOwnDataProperty(value, "keys");
+  /** Performs the return operation for this V3 implementation. */
   return (
     typeof signerId === "string" &&
     isDenseDataArray(keys, 32) &&
@@ -360,21 +361,20 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFileDetachedChain(file, envelope, options);
   }
 
+  /** Normalizes the expected participant order into the V2 signer descriptor form. */
   static normalizeExpectedOrder(
     expectedOrder: readonly (MajikKey | ExpectedSignerV2)[],
   ): ExpectedSignerV2[] {
     return MajikSignature.v2.normalizeExpectedOrder(expectedOrder);
   }
 
-  /**
-   * Verify a V2 signature commitment without the original content bytes.
-   * The expected signer must be supplied from an independently trusted source.
-   */
+  /** Verify a V3 signature commitment without the original content bytes. */
   static verifyCommitment(
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
+  /** Verify a V2 signature commitment using an independently trusted signer descriptor. */
   static verifyCommitment(
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
@@ -386,6 +386,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     now?: Date,
   ): RevisionCommitmentResult;
+  /** Dispatches commitment-only verification to the handler matching the record's declared protocol version. */
   static verifyCommitment(
     signature: SignatureInput,
     signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
@@ -439,25 +440,14 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     options?: { expectedSessionContextHash?: string; now?: Date },
   ): RevisionCommitmentResult;
+  /** Verify a V3 signature commitment against an algorithm-tagged digest. */
   static verifyDigest(
     expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
-  static verifyDigest(
-    expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
-    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
-    expectedSigner: ExpectedSignerV2,
-    options?: VerifyOptionsV2,
-  ): Promise<VerificationResultV2 & { commitmentOnly: true }>;
-  /** Verify a legacy V1 record against a Base64 SHA-256 digest. */
-  static verifyDigest(
-    expectedContentHash: string,
-    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
-    publicKeys: MajikSignerPublicKeys,
-    options?: { expectedSessionContextHash?: string; now?: Date },
-  ): RevisionCommitmentResult;
+  /** Dispatches digest-based verification to the handler matching the record's declared protocol version. */
   static verifyDigest(
     expectedContentHash:
       | string
@@ -520,6 +510,7 @@ export class MajikSignature {
     key: MajikKey,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3>;
+  /** Verify a V2 signature using the public keys carried by a MajikKey. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -532,6 +523,7 @@ export class MajikSignature {
     signature: MajikSignatureRecordV1 | MajikSignatureJSON,
     key: MajikKey,
   ): VerificationResult;
+  /** Dispatches verification using a Majik Key's public keys to the handler matching the record's declared protocol version. */
   static verifyWithKey(
     content: Uint8Array | string,
     signature: SignatureInput,
@@ -562,26 +554,32 @@ export class MajikSignature {
     );
   }
 
+  /** Extracts the V2 signature envelope from a supported embedded file. */
   static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.extractFrom(file, options);
   }
 
+  /** Returns file bytes with the embedded V2 signature metadata removed. */
   static stripFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.stripFrom(file, options);
   }
 
+  /** Reports whether a supported file contains an embedded V2 signature. */
   static isSigned(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.isSigned(file, options);
   }
 
+  /** Reports whether a supported file contains signature metadata. */
   static hasSignature(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.hasSignature(file, options);
   }
 
+  /** Returns the signer allowlist stored in the embedded V2 envelope. */
   static getAllowlist(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.getAllowlist(file, options);
   }
 
+  /** Returns signer details and signing status for an embedded V2 envelope. */
   static getSignatories(
     file: FileLike,
     options: { mimeType?: string; forceFallback?: boolean } = {},
@@ -590,30 +588,37 @@ export class MajikSignature {
     return MajikSignature.v2.getSignatories(file, options, filter);
   }
 
+  /** Returns the signers that have already signed the embedded V2 envelope. */
   static getSignedSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.getSignedSignatories(file, options);
   }
 
+  /** Returns the signers still required by the embedded V2 envelope. */
   static getPendingSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.getPendingSignatories(file, options);
   }
 
+  /** Returns all signers represented by the embedded V2 envelope. */
   static getAllSignatories(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.getAllSignatories(file, options);
   }
 
+  /** Returns the issuer information stored in an embedded V2 envelope. */
   static getIssuer(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<SignatoryInfoV2 | null> {
     return MajikSignature.v2.getIssuer(file, options);
   }
 
+  /** Returns a summary of the embedded V2 envelope, or null when no envelope is present. */
   static getEnvelopeInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<EnvelopeInfoV2 | null> {
     return MajikSignature.v2.getEnvelopeInfo(file, options);
   }
 
+  /** Reports whether the embedded V2 envelope represents a multi-signature workflow. */
   static isMultiSig(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.isMultiSig(file, options);
   }
 
+  /** Checks whether the supplied signer may add a signature to the embedded V2 envelope. */
   static canSign(
     file: FileLike,
     signer: MajikKey | ExpectedSignerV2,
@@ -656,32 +661,39 @@ export class MajikSignature {
     return MajikSignature.v2.verifySeal(file, options);
   }
 
+  /** Returns the historical V2 seal information, or null when the file has no V2 seal. */
   static getSealInfo(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<SealInfoV2 | null> {
     return MajikSignature.v2.getSealInfo(file, options);
   }
 
+  /** Reports whether the file carries a historical V2 seal. */
   static isSealed(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.isSealed(file, options);
   }
 
+  /** Builds the memo string used to identify a V2 seal commitment in an external anchor. */
   static buildChainAnchorMemo(
     sealHash: string | import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
   ): string {
     return MajikSignature.v2.buildChainAnchorMemo(sealHash);
   }
 
+  /** Checks whether the file has the V2 seal information required for external anchoring. */
   static canAnchor(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.canAnchor(file, options);
   }
 
+  /** Registers external anchor evidence against the V2 seal associated with the file. */
   static registerChainAnchor(file: FileLike, anchor: ChainAnchorV2, options: { mimeType?: string; forceFallback?: boolean } = {}) {
     return MajikSignature.v2.registerChainAnchor(file, anchor, options);
   }
 
+  /** Returns the external chain-anchor records associated with a V2 file seal. */
   static getChainAnchors(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}): Promise<ChainAnchorV2[]> {
     return MajikSignature.v2.getChainAnchors(file, options);
   }
 
+  /** Returns the identifiers of registered V2 file-format handlers. */
   static listHandlers(): string[] {
     return MajikSignature.v2.listHandlers();
   }
@@ -802,17 +814,14 @@ export class MajikSignature {
     return MajikSignature.v2.signStream(source, key, options);
   }
 
-  /**
-   * Verify a record using its explicitly declared version.
-   * V2 requires an ExpectedSignerV2 key set; V1 requires MajikSignerPublicKeys.
-   * The supplied public keys are trust inputs selected by the caller.
-   */
+  /** Verify a V3 record against an expected signer descriptor from a trusted source. */
   static verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3,
   ): Promise<VerificationResultV3>;
+  /** Verify a V2 record against an expected signer descriptor from a trusted source. */
   static verify(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -826,6 +835,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     now?: Date,
   ): VerificationResult;
+  /** Dispatches content verification to the handler matching the record's declared protocol version; it never retries under another version. */
   static verify(
     content: Uint8Array | string,
     signature: SignatureInput,
@@ -868,16 +878,14 @@ export class MajikSignature {
     );
   }
 
-  /**
-   * Verify streamed content against a versioned record without buffering the source.
-   * The signer argument follows the same version-specific trust contract as verify().
-   */
+  /** Verify streamed content against a V3 record without buffering the source. */
   static verifyStream(
     source: StreamingByteSource,
     signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
     expectedSigner: ExpectedSignerV3,
     options?: VerifyOptionsV3 & { streaming?: StreamingHashOptions },
   ): Promise<VerificationResultV3>;
+  /** Verify streamed content against a V2 record without buffering the source. */
   static verifyStream(
     source: StreamingByteSource,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -891,6 +899,7 @@ export class MajikSignature {
     publicKeys: MajikSignerPublicKeys,
     options?: { now?: Date; streaming?: StreamingHashOptions },
   ): Promise<VerificationResult>;
+  /** Dispatches streaming verification to the handler matching the record's declared protocol version. */
   static verifyStream(
     source: StreamingByteSource,
     signature: SignatureInput,
@@ -1042,10 +1051,7 @@ export class MajikSignature {
     );
   }
 
-  /**
-   * Rehydrate a compact signature after resolving the signer's public keys
-   * from a trusted source. Compact version selects the protocol explicitly.
-   */
+  /** Rehydrate a compact V2 signature after resolving its signer keys from a trusted source. */
   static fromCompact(
     compact: MajikSignatureCompactV2JSON,
     expectedSigner: ExpectedSignerV2,
@@ -1055,6 +1061,7 @@ export class MajikSignature {
     compact: MajikSignatureCompactJSON,
     publicKeys: Pick<MajikSignerPublicKeys, "edPublicKey" | "mlDsaPublicKey">,
   ): MajikSignatureRecordV1;
+  /** Dispatches compact-record rehydration to the explicitly declared legacy protocol version. */
   static fromCompact(
     compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
     trustedKeys:
@@ -1094,6 +1101,7 @@ export class MajikSignature {
     compact: MajikSignatureCompactJSON,
     publicKeys: MajikSignerPublicKeys,
   ): VerificationResult;
+  /** Dispatches compact-record verification to the matching legacy protocol handler. */
   static verifyCompact(
     content: Uint8Array | string,
     compact: MajikSignatureCompactV2JSON | MajikSignatureCompactJSON,
@@ -1181,6 +1189,7 @@ export class MajikSignature {
     return MajikSignature.v2.signFile(file, key, options);
   }
 
+  /** Creates a V3 signature for the supplied input using the provided signer and options. */
   static signFileDetachedV2(
     file: FileLike,
     key: MajikKey,
@@ -1189,6 +1198,7 @@ export class MajikSignature {
     return MajikSignature.v2.signFileDetached(file, key, options);
   }
 
+  /** Verifies the  file v2 using the supplied V3 verification requirements. */
   static verifyFileV2(
     file: FileLike,
     options: VerifyFileV2Options = {},
@@ -1196,6 +1206,7 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFile(file, options);
   }
 
+  /** Verifies the  file detached v2 using the supplied V3 verification requirements. */
   static verifyFileDetachedV2(
     file: FileLike,
     envelope: EnvelopeInputV2,

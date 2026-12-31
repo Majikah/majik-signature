@@ -13,14 +13,22 @@ import type {
 import { base64ToBytes, bytesToBase64, MajikHash, type MajikHashJSON } from "./hash/index.js";
 import { encodeDeterministicCBOR } from "./cbor/deterministic.js";
 
+/** Domain separator for V3 per-signer signature payloads. Its exact value is part of the V3 wire protocol and must not be changed. */
 export const MAJIK_SIGNATURE_V3_DOMAIN = "majik-signature-v3:" as const;
+/** Domain separator for the canonical V3 issuer-policy commitment. */
 export const MAJIK_ENVELOPE_POLICY_V3_DOMAIN = "majik-envelope-policy-v3:" as const;
+/** Domain separator for the canonical V3 authenticated-seal payload. */
 export const MAJIK_ENVELOPE_SEAL_V3_DOMAIN = "majik-envelope-seal-v3:" as const;
+/** Domain separator for the V3 envelope snapshot that an authenticated seal covers. */
 export const MAJIK_ENVELOPE_SNAPSHOT_V3_DOMAIN = "majik-envelope-snapshot-v3:" as const;
+/** Domain separator for V3 signature-record attestations that may be added without changing the original content-signing payload. */
 export const MAJIK_SIGNATURE_ATTESTATION_V3_DOMAIN = "majik-signature-attestation-v3:" as const;
+/** Domain separator for V3 timestamp-authority signed payloads. */
 export const MAJIK_TSA_V3_DOMAIN = "majikah-tsa-v3:" as const;
+/** Domain separator for the V3 timestamp-authority policy commitment. */
 export const MAJIK_TSA_POLICY_V3_DOMAIN = "majikah-tsa-policy-v3:" as const;
 
+/** Inputs committed by the canonical V3 signature payload, including the signer identity, algorithm list, and content hash. */
 export interface PayloadFieldsV3 {
   signerId: MajikKeyFingerprint;
   algorithms: readonly string[];
@@ -251,7 +259,9 @@ export function buildTSACanonicalBytesV3(payload: MajikTSAPayloadV3): Uint8Array
   return result;
 }
 
+/** Domain separator for the canonical V3 MJKSMAP manifest-root payload. */
 export const MAJIK_MJKSMAP_MANIFEST_V3_DOMAIN = "majikah-mjksmap-manifest-v3:" as const;
+/** Domain separator for V3 SignRoom session-context commitments. */
 export const MAJIK_SIGNROOM_CONTEXT_V3_DOMAIN = "majikah-signroom-context-v3:" as const;
 
 /**

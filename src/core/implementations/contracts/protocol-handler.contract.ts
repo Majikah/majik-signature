@@ -11,70 +11,84 @@ import type { ProtocolVersion } from "./protocol-version.contract.js";
 
 export type { ProtocolVersion } from "./protocol-version.contract.js";
 
+/** Named input for a protocol-specific message-signing operation, including the content, unlocked Majik Key, and optional signing settings. */
 export interface ProtocolSignInput<TOptions> {
   content: Uint8Array | string;
   key: MajikKey;
   options?: TOptions;
 }
+/** Named input for a protocol-specific streaming-sign operation. The source is consumed according to the streaming-source contract. */
 export interface ProtocolSignStreamInput<TOptions> {
   source: StreamingByteSource;
   key: MajikKey;
   options?: TOptions;
 }
+/** Named input for protocol-specific verification, including the exact content, parsed signature, trusted signer descriptor, and optional verification settings. */
 export interface ProtocolVerifyInput<TSignatureInput, TSigner, TOptions> {
   content: Uint8Array | string;
   signature: TSignatureInput;
   signer: TSigner;
   options?: TOptions;
 }
+/** Named input for protocol-specific verification of a one-shot streaming content source. */
 export interface ProtocolVerifyStreamInput<TSignatureInput, TSigner, TOptions> {
   source: StreamingByteSource;
   signature: TSignatureInput;
   signer: TSigner;
   options?: TOptions;
 }
+/** Input used to derive a protocol-version-specific expected-signer descriptor from a Majik Key. */
 export interface ProtocolExpectedSignerInput {
   key: MajikKey;
   algorithms?: readonly string[];
 }
+/** Input used to extract public verification-key material from an unlocked Majik Key. */
 export interface ProtocolPublicKeysInput {
   key: MajikKey;
 }
+/** Named input for verifying a protocol record using public keys obtained from a Majik Key. */
 export interface ProtocolVerifyWithKeyInput<TSignatureInput> {
   content: Uint8Array | string;
   signature: TSignatureInput;
   key: MajikKey;
 }
+/** Input for a protocol-specific embedded-file signing operation. */
 export interface ProtocolFileSignInput<TFile, TOptions> {
   file: TFile;
   key: MajikKey;
   options?: TOptions;
 }
+/** Input for protocol-specific detached file signing, which keeps the file bytes separate from the signature envelope. */
 export interface ProtocolFileDetachedSignInput<TFile, TOptions> {
   file: TFile;
   key: MajikKey;
   options?: TOptions;
 }
+/** Common file input shared by protocol-specific file inspection and verification capabilities. */
 export interface ProtocolFileInput<TFile, TOptions = undefined> {
   file: TFile;
   options?: TOptions;
 }
+/** Input for applying a protocol-specific authenticated or integrity seal to a file. */
 export interface ProtocolSealFileInput<TFile, TSealer, TOptions> {
   file: TFile;
   sealer: TSealer;
   options?: TOptions;
 }
+/** Input for issuing a protocol-specific timestamp token over a validated request. */
 export interface ProtocolSignTSAInput<TRequest, TTsa, TOptions> {
   request: TRequest;
   key: MajikKey;
   tsa: TTsa;
   options?: TOptions;
 }
+/** Input for signing a file with protocol-specific session context. */
 export interface ProtocolSignSessionFileInput<TFile, TOptions> {
   file: TFile;
   key: MajikKey;
   options: TOptions;
 }
+/** Input for verifying a session-bound file and its detached or embedded envelope. */
 export interface ProtocolVerifySessionFileInput<TFile, TEnvelope, TOptions> {
   file: TFile;
   envelope: TEnvelope;

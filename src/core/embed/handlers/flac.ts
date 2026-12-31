@@ -43,6 +43,7 @@ class DuplicateMajikFlacBlockError extends Error {
   }
 }
 
+/** Format handler that embeds and extracts signature metadata in FLAC audio metadata blocks. */
 export class FlacHandler implements FormatHandler {
   readonly name = "FLAC";
   readonly supportedMimeTypes = ["audio/flac", "audio/x-flac"] as const;
