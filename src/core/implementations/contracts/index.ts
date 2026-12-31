@@ -11,7 +11,10 @@ export type {
   MajikSignatureMapContract,
   MajikSignatureMapFactoryContract,
 } from "./map.contract.js";
-export type { MajikSignatureEmbedImplementationContract } from "./embed.contract.js";
+export type {
+  MajikSignatureEmbedImplementationContract,
+  MajikSignatureLegacyEmbedImplementationContract,
+} from "./embed.contract.js";
 export type {
   MajikSignatureBatchImplementationContract,
   MajikSignatureStreamingBatchContract,
