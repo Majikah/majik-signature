@@ -158,8 +158,6 @@ export class Mp4Handler implements FormatHandler {
       if (error instanceof DuplicateMajikMp4BoxError) throw error;
       return null;
     }
-      return null;
-    }
   }
 
   /** Remove the Majik metadata box and recognized fallback trailer while preserving other boxes. */
