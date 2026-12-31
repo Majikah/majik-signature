@@ -2,6 +2,19 @@
 
 This document describes the repository's repeatable security-assurance checks. It complements [SECURITY.md](./SECURITY.md); passing these automated checks is not a cryptographic audit or proof that the implementation is vulnerability-free.
 
+
+## Latest validated CI evidence
+
+Recorded for commit `5ea9e044f967230bc2990f860653eaa94155a5e9` on 2026-12-31:
+
+- [Main CI run](https://github.com/Majikah/majik-signature/actions/runs/52977982405): all five jobs passed, covering Node 22.12 and Node 24 typecheck/lint/test/build, both installed-package consumer checks, and the security-sensitive coverage job.
+- Coverage suite: 45 test files passed; 984 tests passed and 7 skipped. Scoped coverage: 83.38% lines, 82.20% statements, 97.48% functions, and 76.78% branches. The configured aggregate and per-file thresholds passed.
+- [Coverage artifact](https://github.com/Majikah/majik-signature/actions/runs/52977982405/artifacts/18335412567): `parser-coverage-node-22`, containing `coverage-summary.json` and `lcov.info`.
+- [Dependency assurance run](https://github.com/Majikah/majik-signature/actions/runs/52977982323): audit/SBOM workflow passed and uploaded [the dependency-assurance artifact](https://github.com/Majikah/majik-signature/actions/runs/52977982323/artifacts/18333863928).
+- The captured audit reported two moderate, zero high, and zero critical findings. The moderate TypeDoc/minimatch findings remain documented and are not being hidden by a breaking dependency override.
+
+These results validate this source commit. Subsequent documentation-only commits may trigger fresh CI; they do not retroactively change the recorded test result.
+
 ## Deterministic parser fuzzing
 
 The full Vitest suite includes `test/parser-fuzz.test.ts`. The separate command is:
