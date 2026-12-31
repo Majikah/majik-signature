@@ -21,6 +21,13 @@ const CRITICAL_FILES = [
   "src/protocol/v2/signature.ts",
   "src/protocol/v2/envelope.ts",
   "src/protocol/v2/batch.ts",
+  "src/core/cbor/deterministic.ts",
+  "src/core/payload-v3.ts",
+  "src/protocol/v3/signature.ts",
+  "src/protocol/v3/envelope.ts",
+  "src/protocol/v3/handler.ts",
+  "src/protocol/v3/migration.ts",
+  "src/protocol/v3/embed.ts",
 ];
 
 const errors = [];

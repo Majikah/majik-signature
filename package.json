@@ -63,6 +63,11 @@
       "types": "./dist/utils.d.ts",
       "import": "./dist/utils.js",
       "default": "./dist/utils.js"
+    },
+    "./v3": {
+      "types": "./dist/protocol/v3/index.d.ts",
+      "import": "./dist/protocol/v3/index.js",
+      "default": "./dist/protocol/v3/index.js"
     }
   },
   "bin": {

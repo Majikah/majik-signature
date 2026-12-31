@@ -10,7 +10,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import type { StreamingByteSource } from "../core/streaming/types.js";
 
 /** Logical signature-protocol version implemented by a handler. */
-export type ProtocolVersion = 1 | 2;
+export type ProtocolVersion = 1 | 2 | 3;
 
 /** Named arguments for signing in-memory content with a protocol handler. */
 export interface ProtocolSignInput<TOptions> {

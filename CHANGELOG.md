@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Planned V3 / 3.0.0 work in this branch
+
+- Add the explicit V3 protocol namespace and `@majikah/majik-signature/v3` package export while retaining V2 as the 2.x root default.
+- Add deterministic-CBOR encoding/decoding for the defined V3 value profile and use it for V3 signing payloads, envelope policy commitments, snapshot hashes, V3 CBOR records/envelopes, and MJKSIG V3 envelopes.
+- Add V3 record signing/verification with a mandatory `policyHash`; issuer policy schema v3; co-signer commitments that require every participant to sign the same issuer policy hash; required-signer and distinct-identity quorum evaluation.
+- Replace hash-only sealing in the V3 path with a signer-authenticated V3 seal over a domain-separated envelope snapshot; expose cryptographic and trusted-sealer results separately.
+- Add V3 embedded/detached file workflows for the existing format-handler registry and fail closed on V1/V2 embedded artifacts rather than rewriting them.
+- Add non-destructive V1/V2 artifact byte-preservation evidence; this helper checks source-byte integrity only and does not verify or reissue legacy signatures.
+- Keep V3 MJKSMAP, SignRoom, TSA, archive-revision, anchoring, and CLI workflows explicitly on their existing V1/V2 implementations until separately specified and tested.
+- Target package major release 3.0.0 after the full compatibility and release gates pass; package metadata is not bumped as part of protocol implementation.
+
 - Restrict GitHub OIDC `id-token: write` to the npm publish job, pin workflow actions to immutable commit SHAs, and isolate Slack notifications from publishing permissions. The `npm` GitHub environment and matching npm trusted-publisher environment binding must be configured by repository/package administrators before release.
 - Reject duplicate Majik-owned metadata blocks in JPEG, PNG, FLAC, MP3, MP4 and WAV during extraction and stripping; add format-specific duplicate-container regression tests.
 - Report V2 file verification's `cryptographicallyValid` and `trusted` outcomes separately, with per-signature trust metadata and an opt-in `requireTrustedSigners` requirement that overrides embedded-key fallback.

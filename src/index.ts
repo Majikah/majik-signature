@@ -16,20 +16,27 @@ export { MajikSignatureV1 } from "./protocol/v1/handler.js";
 export { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 export * as V1 from "./protocol/v1/index.js";
 export * as V2 from "./protocol/v2/index.js";
+export * as V3 from "./protocol/v3/index.js";
 export * as Experimental from "./experimental/index.js";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 /** Public signature, envelope, batch, and verification data contracts. */
 export type * from "./protocol/v1/types.js";
 export type * from "./protocol/v2/types.js";
+export type * from "./protocol/v3/types.js";
+export type * from "./protocol/v3/embed.js";
 export type * from "./protocol/v2/batch.js";
 export type * from "./protocol/v2/order.js";
 
 export { MajikSignatureV2 } from "./protocol/v2/handler.js";
+export { MajikSignatureV3 } from "./protocol/v3/handler.js";
 export { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
 export { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
+export { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
 export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 export { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
+export { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
+export { MajikSignatureEmbedV3 } from "./protocol/v3/embed.js";
 export type { SealVerificationV2 } from "./protocol/v2/envelope.js";
 export type {
   SignOptionsV2,
@@ -97,6 +104,7 @@ export type * from "./anchor/types.js";
 
 // ── CBOR ─────────────────────────────────────────────────────────────────
 export * from "./core/cbor/index.js";
+export * from "./core/payload-v3.js";
 
 // ── Low-level utilities (opt-in) ──────────────────────────────────────────────
 // These are exported for consumers who want to build on top of the primitives
@@ -179,3 +187,7 @@ export { MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "./pr
 
 // ── Streaming content hashing ────────────────────────────────────────────────
 export * from "./core/hash/streaming/index.js";
+
+// V3 non-destructive legacy artifact preservation.
+export { preserveLegacyArtifactForV3, verifyLegacyArtifactEvidenceV3 } from "./protocol/v3/migration.js";
+export type { LegacyArtifactEncodingV3, LegacyArtifactEvidenceV3, LegacyMigrationVerificationV3 } from "./protocol/v3/migration.js";

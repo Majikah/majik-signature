@@ -121,3 +121,8 @@ This checklist distinguishes **preserved compatibility** from **V2-native
 API parity**. A V1-only helper is not deleted; it remains callable through
 `MajikSignature.v1` until an explicit V2-native equivalent is designed,
 implemented, and regression-tested.
+
+
+## V3 and the planned 3.0.0 transition
+
+V3 is developed as an explicit, opt-in protocol during the current 2.x line. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md). V1/V2 artifacts remain handled by their original versioned implementations; V3 migration evidence preserves exact legacy bytes and does not reissue signatures.

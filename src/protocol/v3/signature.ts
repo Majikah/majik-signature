@@ -1,0 +1,491 @@
+/**
+ * Immutable V3 signature record.
+ *
+ * V3 signatures bind the algorithm/key set and a mandatory issuer policy hash
+ * into a deterministic-CBOR payload. Legacy V1/V2 records are never normalized
+ * into this class because their original payload bytes are protocol-significant.
+ */
+import type { KeyId, MajikKey, MajikKeyFingerprint } from "@majikah/majik-key";
+import {
+  DEFAULT_SIGNATURE_ALGORITHMS,
+  resolveSignatureAlgorithms,
+} from "../../core/signature/index.js";
+import { SignatureValidator } from "../../core/signature/validator.js";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  HASH_ALGORITHM_ID,
+  MajikHash,
+  type HashAlgorithmId,
+} from "../../core/hash/index.js";
+import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
+import { MAX_ALGORITHM_ID_CHARS, MAX_CONTENT_TYPE_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_TIMESTAMP_CHARS } from "../../core/constants.js";
+import { buildSigningPayloadV3 } from "../../core/payload-v3.js";
+import { encodeDeterministicCBOR, decodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
+import type {
+  ExpectedSignerV3,
+  MajikSignatureV3JSON,
+  SignatureEntryV3,
+  SignerKeyEntryV3,
+  SignOptionsV3,
+  VerificationResultV3,
+  VerifyOptionsV3,
+} from "./types.js";
+
+const V3_RECORD_TOKEN = Symbol("Majik Signature V3 record");
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return isPlainDataRecord(value);
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function decodeCanonicalBase64(value: unknown, field: string, expectedBytes?: number): Uint8Array {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new TypeError(`${field} must be a non-empty Base64 string`);
+  }
+  if (expectedBytes !== undefined && value.length !== Math.ceil(expectedBytes / 3) * 4) {
+    throw new TypeError(`${field} must encode exactly ${expectedBytes} bytes`);
+  }
+  const bytes = base64ToBytes(value);
+  if (bytesToBase64(bytes) !== value || (expectedBytes !== undefined && bytes.byteLength !== expectedBytes)) {
+    throw new TypeError(`${field} must use canonical Base64 encoding`);
+  }
+  return bytes;
+}
+
+function validTimestamp(value: unknown, field: string): asserts value is string {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_TIMESTAMP_CHARS ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(Date.parse(value)).toISOString() !== value
+  ) {
+    throw new TypeError(`${field} must be a canonical ISO 8601 timestamp`);
+  }
+}
+
+function assertExactKeys(value: Record<string, unknown>, allowed: readonly string[], field: string): void {
+  const accepted = new Set(allowed);
+  const extra = Object.keys(value).filter((key) => !accepted.has(key));
+  if (extra.length) throw new TypeError(`${field} contains unsupported field(s): ${extra.join(", ")}`);
+}
+
+function expectedSignerMatches(record: MajikSignatureV3JSON, expected: ExpectedSignerV3): boolean {
+  try {
+    if (!isRecord(expected) || expected.signerId !== record.signerId ||
+        !isDenseDataArray(expected.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) ||
+        expected.keys.length !== record.keys.length) {
+      return false;
+    }
+    assertExactKeys(expected as unknown as Record<string, unknown>, ["signerId", "keys"], "expectedSigner");
+    decodeCanonicalBase64(expected.signerId, "expectedSigner.signerId", 32);
+    const keyEntries = expected.keys.map((entry, index) => {
+      if (!isRecord(entry) || typeof entry.id !== "string" || typeof entry.publicKey !== "string") {
+        throw new TypeError(`expectedSigner.keys[${index}] is malformed`);
+      }
+      assertExactKeys(entry as unknown as Record<string, unknown>, ["id", "publicKey"], `expectedSigner.keys[${index}]`);
+      SignatureValidator.validatePublicKey(entry.id, entry.publicKey, `expectedSigner.keys[${index}].publicKey`);
+      decodeCanonicalBase64(entry.publicKey, `expectedSigner.keys[${index}].publicKey`);
+      return [entry.id, entry.publicKey] as const;
+    });
+    if (new Set(keyEntries.map(([id]) => id)).size !== keyEntries.length) return false;
+    const byId = new Map(keyEntries);
+    return record.keys.every((entry) => byId.get(entry.id) === entry.publicKey);
+  } catch {
+    return false;
+  }
+}
+
+function toHashCBOR(value: import("../../core/hash/majik-hash.js").MajikHashJSON): unknown {
+  return MajikHash.fromJSON(value).toCBOR();
+}
+
+function hashFromCBOR(value: unknown): import("../../core/hash/majik-hash.js").MajikHashJSON {
+  return MajikHash.fromCBOR(value).toJSON();
+}
+
+function signatureToCBORModel(value: MajikSignatureV3JSON): Record<string, unknown> {
+  return {
+    version: 3,
+    payloadVersion: 3,
+    signerId: decodeCanonicalBase64(value.signerId, "signerId", 32),
+    keys: value.keys.map((entry) => ({
+      id: entry.id,
+      publicKey: decodeCanonicalBase64(entry.publicKey, `keys[${entry.id}].publicKey`),
+    })),
+    contentHash: toHashCBOR(value.contentHash),
+    ...(value.contentType !== undefined ? { contentType: value.contentType } : {}),
+    timestamp: value.timestamp,
+    signatures: value.signatures.map((entry) => ({
+      alg: entry.alg,
+      signature: decodeCanonicalBase64(entry.signature, `signatures[${entry.alg}].signature`),
+    })),
+    policyHash: toHashCBOR(value.policyHash),
+    ...(value.validUntil !== undefined ? { validUntil: value.validUntil } : {}),
+    ...(value.versionChainHash !== undefined ? { versionChainHash: toHashCBOR(value.versionChainHash) } : {}),
+    ...(value.sessionContextHash !== undefined ? { sessionContextHash: toHashCBOR(value.sessionContextHash) } : {}),
+  };
+}
+
+function signatureFromCBORModel(input: unknown): MajikSignatureV3JSON {
+  if (!isRecord(input) || input.version !== 3 || input.payloadVersion !== 3 ||
+      !(input.signerId instanceof Uint8Array) || !isDenseDataArray(input.keys, MAX_SIGNATURE_ALGORITHMS_PER_RECORD) || !isDenseDataArray(input.signatures, MAX_SIGNATURE_ALGORITHMS_PER_RECORD)) {
+    throw new TypeError("V3 CBOR signature record is malformed");
+  }
+  assertExactKeys(input, [
+    "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
+    "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
+    "sessionContextHash",
+  ], "V3 CBOR signature record");
+  const keys: SignerKeyEntryV3[] = input.keys.map((item, index) => {
+    if (!isRecord(item) || typeof item.id !== "string" || !(item.publicKey instanceof Uint8Array)) {
+      throw new TypeError(`V3 CBOR keys[${index}] is malformed`);
+    }
+    assertExactKeys(item, ["id", "publicKey"], `keys[${index}]`);
+    return { id: item.id as KeyId, publicKey: bytesToBase64(item.publicKey) };
+  });
+  const signatures: SignatureEntryV3[] = input.signatures.map((item, index) => {
+    if (!isRecord(item) || typeof item.alg !== "string" || !(item.signature instanceof Uint8Array)) {
+      throw new TypeError(`V3 CBOR signatures[${index}] is malformed`);
+    }
+    assertExactKeys(item, ["alg", "signature"], `signatures[${index}]`);
+    return { alg: item.alg as KeyId, signature: bytesToBase64(item.signature) };
+  });
+  return MajikSignatureRecordV3.fromJSON({
+    version: 3,
+    payloadVersion: 3,
+    signerId: bytesToBase64(input.signerId),
+    keys,
+    contentHash: hashFromCBOR(input.contentHash),
+    ...(input.contentType !== undefined ? { contentType: input.contentType as string } : {}),
+    timestamp: input.timestamp as string,
+    signatures,
+    policyHash: hashFromCBOR(input.policyHash),
+    ...(input.validUntil !== undefined ? { validUntil: input.validUntil as string } : {}),
+    ...(input.versionChainHash !== undefined ? { versionChainHash: hashFromCBOR(input.versionChainHash) } : {}),
+    ...(input.sessionContextHash !== undefined ? { sessionContextHash: hashFromCBOR(input.sessionContextHash) } : {}),
+  });
+}
+
+export class MajikSignatureRecordV3 {
+  readonly #data: MajikSignatureV3JSON;
+
+  private constructor(data: MajikSignatureV3JSON, token: typeof V3_RECORD_TOKEN) {
+    if (token !== V3_RECORD_TOKEN) throw new TypeError("Use V3 sign() or fromJSON() to create records");
+    this.#data = Object.freeze({
+      ...data,
+      keys: Object.freeze(data.keys.map((entry) => Object.freeze({ ...entry }))) as unknown as SignerKeyEntryV3[],
+      signatures: Object.freeze(data.signatures.map((entry) => Object.freeze({ ...entry }))) as unknown as SignatureEntryV3[],
+    });
+    Object.freeze(this);
+  }
+
+  get version(): 3 { return 3; }
+  get payloadVersion(): 3 { return 3; }
+  get signerId(): MajikKeyFingerprint { return this.#data.signerId; }
+  get keys(): readonly SignerKeyEntryV3[] { return this.#data.keys; }
+  get algorithms(): readonly KeyId[] { return this.#data.signatures.map((entry) => entry.alg); }
+  get contentHash(): MajikHash { return MajikHash.fromJSON(this.#data.contentHash); }
+  get contentType(): string | undefined { return this.#data.contentType; }
+  get timestamp(): string { return this.#data.timestamp; }
+  get signatures(): readonly SignatureEntryV3[] { return this.#data.signatures; }
+  get policyHash(): MajikHash { return MajikHash.fromJSON(this.#data.policyHash); }
+  get validUntil(): string | undefined { return this.#data.validUntil; }
+  get versionChainHash(): MajikHash | undefined {
+    return this.#data.versionChainHash ? MajikHash.fromJSON(this.#data.versionChainHash) : undefined;
+  }
+  get sessionContextHash(): MajikHash | undefined {
+    return this.#data.sessionContextHash ? MajikHash.fromJSON(this.#data.sessionContextHash) : undefined;
+  }
+
+  static isRecordInstance(value: unknown): value is MajikSignatureRecordV3 {
+    return value instanceof MajikSignatureRecordV3;
+  }
+
+  static expectedSignerFromKey(key: MajikKey, algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS): ExpectedSignerV3 {
+    const handlers = resolveSignatureAlgorithms(algorithms);
+    return {
+      signerId: key.fingerprint,
+      keys: handlers.map((handler) => ({
+        id: handler.keyId,
+        publicKey: bytesToBase64(key.getPublicKey(handler.keyId)),
+      })).sort((a, b) => compareText(a.id, b.id)),
+    };
+  }
+
+  static async sign(content: Uint8Array | string, key: MajikKey, options: SignOptionsV3): Promise<MajikSignatureRecordV3> {
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("V3 signing content must be bytes or UTF-8 text");
+    const hash = MajikHash.digest(bytes, options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256);
+    return this.signHash(hash, key, options);
+  }
+
+  static async signHash(contentHash: MajikHash, key: MajikKey, options: SignOptionsV3): Promise<MajikSignatureRecordV3> {
+    if (!(contentHash instanceof MajikHash)) throw new TypeError("signHash() requires a validated MajikHash");
+    if (!(options.policyHash instanceof MajikHash)) {
+      throw new TypeError("V3 signatures require a validated policyHash");
+    }
+    if (options.hashAlgorithm !== undefined && options.hashAlgorithm !== contentHash.alg) {
+      throw new TypeError("hashAlgorithm must match contentHash.alg");
+    }
+    if (!key || typeof key.getKeypair !== "function" || key.isLocked) {
+      throw new Error("An unlocked MajikKey is required for V3 signing");
+    }
+
+    const handlers = [...resolveSignatureAlgorithms(options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS)]
+      .sort((a, b) => compareText(a.keyId, b.keyId));
+    const timestamp = options.timestamp ?? new Date().toISOString();
+    validTimestamp(timestamp, "timestamp");
+    if (options.validUntil !== undefined) validTimestamp(options.validUntil, "validUntil");
+
+    const keys: SignerKeyEntryV3[] = [];
+    const secrets: Uint8Array[] = [];
+    try {
+      for (const handler of handlers) {
+        const pair = key.getKeypair(handler.keyId);
+        if (pair.purpose !== "signature" || pair.algorithm !== handler.keyId) {
+          throw new TypeError(`MajikKeypair purpose/ID mismatch for ${handler.keyId}`);
+        }
+        keys.push({ id: handler.keyId, publicKey: bytesToBase64(Uint8Array.from(pair.public)) });
+        secrets.push(Uint8Array.from(pair.private));
+      }
+      const payload = buildSigningPayloadV3({
+        signerId: key.fingerprint,
+        algorithms: handlers.map((entry) => entry.keyId),
+        keys,
+        timestamp,
+        contentHash: contentHash.toJSON(),
+        ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
+        policyHash: options.policyHash.toJSON(),
+        ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.versionChainHash !== undefined ? { versionChainHash: options.versionChainHash.toJSON() } : {}),
+        ...(options.sessionContextHash !== undefined ? { sessionContextHash: options.sessionContextHash.toJSON() } : {}),
+      });
+      const signatures: SignatureEntryV3[] = [];
+      for (let index = 0; index < handlers.length; index++) {
+        const signature = await handlers[index].sign({ message: payload, privateKey: secrets[index] });
+        signatures.push({ alg: handlers[index].keyId, signature: bytesToBase64(signature) });
+      }
+      return this.fromJSON({
+        version: 3,
+        payloadVersion: 3,
+        signerId: key.fingerprint,
+        keys,
+        contentHash: contentHash.toJSON(),
+        ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
+        timestamp,
+        signatures,
+        policyHash: options.policyHash.toJSON(),
+        ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+        ...(options.versionChainHash !== undefined ? { versionChainHash: options.versionChainHash.toJSON() } : {}),
+        ...(options.sessionContextHash !== undefined ? { sessionContextHash: options.sessionContextHash.toJSON() } : {}),
+      });
+    } finally {
+      for (const secret of secrets) secret.fill(0);
+    }
+  }
+
+  static fromJSON(input: unknown): MajikSignatureRecordV3 {
+    if (this.isRecordInstance(input)) return input;
+    if (!isRecord(input) || input.version !== 3 || input.payloadVersion !== 3 ||
+        typeof input.signerId !== "string" || !Array.isArray(input.keys) || !Array.isArray(input.signatures)) {
+      throw new TypeError("Invalid Majik Signature V3 JSON record");
+    }
+    assertExactKeys(input, [
+      "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
+      "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
+      "sessionContextHash",
+    ], "V3 signature record");
+    validTimestamp(input.timestamp, "timestamp");
+    if (input.validUntil !== undefined) validTimestamp(input.validUntil, "validUntil");
+    const signerBytes = decodeCanonicalBase64(input.signerId, "signerId", 32);
+    if (signerBytes.byteLength !== 32) throw new TypeError("signerId must encode 32 bytes");
+    const contentHash = MajikHash.fromJSON(input.contentHash);
+    const policyHash = MajikHash.fromJSON(input.policyHash);
+    const versionChainHash = input.versionChainHash === undefined ? undefined : MajikHash.fromJSON(input.versionChainHash);
+    const sessionContextHash = input.sessionContextHash === undefined ? undefined : MajikHash.fromJSON(input.sessionContextHash);
+    if (input.contentType !== undefined &&
+        (typeof input.contentType !== "string" || input.contentType.length > MAX_CONTENT_TYPE_CHARS)) {
+      throw new TypeError("contentType is malformed or oversized");
+    }
+    if (input.keys.length === 0 || input.keys.length > MAX_SIGNATURE_ALGORITHMS_PER_RECORD ||
+        input.keys.length !== input.signatures.length) {
+      throw new TypeError("V3 key/signature sets must be non-empty, bounded, and equal in length");
+    }
+    const keys: SignerKeyEntryV3[] = input.keys.map((value, index) => {
+      if (!isRecord(value)) throw new TypeError(`keys[${index}] must be a plain object`);
+      assertExactKeys(value, ["id", "publicKey"], `keys[${index}]`);
+      if (typeof value.id !== "string" || value.id.length === 0 || value.id.length > MAX_ALGORITHM_ID_CHARS ||
+          typeof value.publicKey !== "string") {
+        throw new TypeError(`keys[${index}] is malformed`);
+      }
+      SignatureValidator.validatePublicKey(value.id, value.publicKey, `keys[${index}].publicKey`);
+      decodeCanonicalBase64(value.publicKey, `keys[${index}].publicKey`);
+      return { id: value.id as KeyId, publicKey: value.publicKey };
+    });
+    const signatures: SignatureEntryV3[] = input.signatures.map((value, index) => {
+      if (!isRecord(value)) throw new TypeError(`signatures[${index}] must be a plain object`);
+      assertExactKeys(value, ["alg", "signature"], `signatures[${index}]`);
+      if (typeof value.alg !== "string" || value.alg.length === 0 || value.alg.length > MAX_ALGORITHM_ID_CHARS ||
+          typeof value.signature !== "string") {
+        throw new TypeError(`signatures[${index}] is malformed`);
+      }
+      SignatureValidator.validateSignature(value.alg, value.signature, `signatures[${index}].signature`);
+      decodeCanonicalBase64(value.signature, `signatures[${index}].signature`);
+      return { alg: value.alg as KeyId, signature: value.signature };
+    });
+    const ids = keys.map((entry) => entry.id);
+    const signatureIds = signatures.map((entry) => entry.alg);
+    if (new Set(ids).size !== ids.length || new Set(signatureIds).size !== signatureIds.length ||
+        ids.some((id) => !signatureIds.includes(id)) || signatureIds.some((id) => !ids.includes(id))) {
+      throw new TypeError("V3 key and signature algorithm IDs must match uniquely");
+    }
+    if (ids.some((id, index) => index > 0 && compareText(ids[index - 1], id) >= 0) ||
+        signatureIds.some((id, index) => index > 0 && compareText(signatureIds[index - 1], id) >= 0)) {
+      throw new TypeError("V3 key and signature entries must be sorted by KeyId");
+    }
+    if (typeof input.contentType === "string" && input.contentType.length > MAX_CONTENT_TYPE_CHARS) {
+      throw new TypeError("contentType is oversized");
+    }
+    return new MajikSignatureRecordV3({
+      version: 3,
+      payloadVersion: 3,
+      signerId: bytesToBase64(signerBytes) as MajikKeyFingerprint,
+      keys,
+      contentHash: contentHash.toJSON(),
+      ...(input.contentType !== undefined ? { contentType: input.contentType as string } : {}),
+      timestamp: input.timestamp,
+      signatures,
+      policyHash: policyHash.toJSON(),
+      ...(input.validUntil !== undefined ? { validUntil: input.validUntil as string } : {}),
+      ...(versionChainHash ? { versionChainHash: versionChainHash.toJSON() } : {}),
+      ...(sessionContextHash ? { sessionContextHash: sessionContextHash.toJSON() } : {}),
+    }, V3_RECORD_TOKEN);
+  }
+
+  static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV3 {
+    return signatureFromCBORModel(decodeDeterministicCBOR(input));
+  }
+
+  toJSON(): MajikSignatureV3JSON {
+    return {
+      version: 3,
+      payloadVersion: 3,
+      signerId: this.#data.signerId,
+      keys: this.#data.keys.map((entry) => ({ ...entry })),
+      contentHash: { ...this.#data.contentHash },
+      ...(this.#data.contentType !== undefined ? { contentType: this.#data.contentType } : {}),
+      timestamp: this.#data.timestamp,
+      signatures: this.#data.signatures.map((entry) => ({ ...entry })),
+      policyHash: { ...this.#data.policyHash },
+      ...(this.#data.validUntil !== undefined ? { validUntil: this.#data.validUntil } : {}),
+      ...(this.#data.versionChainHash ? { versionChainHash: { ...this.#data.versionChainHash } } : {}),
+      ...(this.#data.sessionContextHash ? { sessionContextHash: { ...this.#data.sessionContextHash } } : {}),
+    };
+  }
+
+  toCBOR(): Uint8Array {
+    return encodeDeterministicCBOR(signatureToCBORModel(this.toJSON()));
+  }
+
+  static async verify(
+    content: Uint8Array | string,
+    input: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3> {
+    const record = this.fromJSON(input);
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    if (!(bytes instanceof Uint8Array)) throw new TypeError("V3 verification content must be bytes or UTF-8 text");
+    const currentTime = options.now ?? new Date();
+    if (!Number.isFinite(currentTime.getTime())) throw new TypeError("now must be a valid Date");
+    const expired = record.validUntil !== undefined && currentTime.getTime() > Date.parse(record.validUntil);
+    const base = {
+      signerId: record.signerId,
+      contentHash: record.contentHash.toJSON(),
+      policyHash: record.policyHash.toJSON(),
+      algorithms: record.algorithms,
+      timestamp: record.timestamp,
+      ...(record.contentType !== undefined ? { contentType: record.contentType } : {}),
+    };
+    if (!expectedSignerMatches(record.toJSON(), expectedSigner)) {
+      return { ...base, valid: false, reason: "Expected signer identity or public keys do not match the V3 record" };
+    }
+    const computed = MajikHash.digest(bytes, record.contentHash.alg);
+    if (!computed.equals(record.contentHash)) {
+      return { ...base, valid: false, reason: "Content hash does not match the V3 signature record" };
+    }
+    if (expired) return { ...base, valid: false, expired: true, reason: "V3 signature has expired" };
+    const payload = buildSigningPayloadV3({
+      signerId: record.signerId,
+      algorithms: record.algorithms,
+      keys: record.keys,
+      timestamp: record.timestamp,
+      contentHash: record.contentHash.toJSON(),
+      ...(record.contentType !== undefined ? { contentType: record.contentType } : {}),
+      policyHash: record.policyHash.toJSON(),
+      ...(record.validUntil !== undefined ? { validUntil: record.validUntil } : {}),
+      ...(record.versionChainHash ? { versionChainHash: record.versionChainHash.toJSON() } : {}),
+      ...(record.sessionContextHash ? { sessionContextHash: record.sessionContextHash.toJSON() } : {}),
+    });
+    for (const entry of record.signatures) {
+      const key = record.keys.find((candidate) => candidate.id === entry.alg);
+      if (!key) return { ...base, valid: false, reason: `Missing public key for ${entry.alg}` };
+      const valid = await SignatureValidator.verify({
+        keyId: entry.alg,
+        message: payload,
+        signature: entry.signature,
+        publicKey: key.publicKey,
+      });
+      if (!valid) return { ...base, valid: false, reason: `Invalid ${entry.alg} signature` };
+    }
+    return { ...base, valid: true };
+  }
+
+  static async verifyHash(
+    contentHash: MajikHash,
+    input: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3> {
+    const record = this.fromJSON(input);
+    if (!(contentHash instanceof MajikHash) || !record.contentHash.equals(contentHash)) {
+      return {
+        valid: false,
+        signerId: record.signerId,
+        contentHash: record.contentHash.toJSON(),
+        policyHash: record.policyHash.toJSON(),
+        algorithms: record.algorithms,
+        timestamp: record.timestamp,
+        reason: "Supplied digest does not match the V3 signature record",
+      };
+    }
+    // The payload signs the digest, so a small helper verifies the same preimage.
+    const currentTime = options.now ?? new Date();
+    if (!Number.isFinite(currentTime.getTime())) throw new TypeError("now must be a valid Date");
+    if (!expectedSignerMatches(record.toJSON(), expectedSigner)) {
+      return { valid: false, signerId: record.signerId, timestamp: record.timestamp, reason: "Expected signer does not match" };
+    }
+    if (record.validUntil !== undefined && currentTime.getTime() > Date.parse(record.validUntil)) {
+      return { valid: false, signerId: record.signerId, timestamp: record.timestamp, expired: true, reason: "V3 signature has expired" };
+    }
+    const payload = buildSigningPayloadV3({
+      signerId: record.signerId, algorithms: record.algorithms, keys: record.keys,
+      timestamp: record.timestamp, contentHash: record.contentHash.toJSON(),
+      ...(record.contentType !== undefined ? { contentType: record.contentType } : {}),
+      policyHash: record.policyHash.toJSON(),
+      ...(record.validUntil !== undefined ? { validUntil: record.validUntil } : {}),
+      ...(record.versionChainHash ? { versionChainHash: record.versionChainHash.toJSON() } : {}),
+      ...(record.sessionContextHash ? { sessionContextHash: record.sessionContextHash.toJSON() } : {}),
+    });
+    for (const entry of record.signatures) {
+      const key = record.keys.find((candidate) => candidate.id === entry.alg)!;
+      const valid = await SignatureValidator.verify({ keyId: entry.alg, message: payload, signature: entry.signature, publicKey: key.publicKey });
+      if (!valid) return { valid: false, signerId: record.signerId, timestamp: record.timestamp, reason: `Invalid ${entry.alg} signature` };
+    }
+    return { valid: true, signerId: record.signerId, contentHash: record.contentHash.toJSON(), policyHash: record.policyHash.toJSON(), algorithms: record.algorithms, timestamp: record.timestamp };
+  }
+}

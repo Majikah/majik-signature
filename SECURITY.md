@@ -24,11 +24,12 @@ registered signature algorithms. Its security boundary is the relationship
 between the exact bytes being verified, the signature record, the declared
 algorithm set, and the public keys the calling application has chosen to trust.
 
-The V2 default signing profile is hybrid Ed25519 + ML-DSA-87. V2 supports
-algorithm agility through an explicit signature-handler registry; it does not
-silently substitute an algorithm when a requested ID is unsupported or
-ineligible for signatures. V1 remains available for compatibility and is
-handled through explicit version dispatch.
+The current root-default signing profile is V2 hybrid Ed25519 + ML-DSA-87. V2
+supports algorithm agility through an explicit signature-handler registry; it
+does not silently substitute an algorithm when a requested ID is unsupported
+or ineligible for signatures. V1 remains available for compatibility and is
+handled through explicit version dispatch. V3 is an explicit opt-in protocol
+under development for the planned 3.0.0 release.
 
 ### What successful verification means
 
@@ -268,3 +269,27 @@ application-level penetration test.
    after signature verification succeeds.
 6. Keep the package and cryptographic dependencies updated, and run the
    project's typecheck, security lint, and complete test suite in CI.
+
+
+## V3-specific security properties
+
+V3 uses a strict deterministic-CBOR profile for cryptographic payloads and
+requires a mandatory issuer policy hash in every V3 signature record. Each
+co-signer therefore signs the same policy commitment. The envelope parser
+checks policy-hash consistency, allowlist/key binding, required signer
+constraints, and quorum limits before verification.
+
+A V3 envelope seal includes a dedicated V3 signature from a participant over a
+domain-separated seal payload. Recomputing the snapshot digest alone is not
+sufficient. Cryptographic seal validity and caller-trusted sealer identity
+remain separate results; applications must supply an independently trusted
+`expectedSealer` when they require identity trust.
+
+The V3 legacy-preservation helper retains exact V1/V2 artifact bytes and a
+source digest. It does not verify, re-sign, or upgrade those signatures. Use
+the historical version-specific verifier for the preserved artifact. V3 does
+not silently retry a failed V1/V2 or V3 verification as another version.
+
+See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) for the precise payload and
+wire rules, and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) for
+current workflow coverage and release gates.

@@ -1,0 +1,243 @@
+/**
+ * Explicit V3 protocol facade.
+ *
+ * V3 record signing always requires an envelope-policy commitment. Use
+ * createEnvelope() for the issuer's first signature and coSign() for every
+ * subsequent participant so all signers authenticate the same policy hash.
+ */
+import type { KeyId, MajikKey } from "@majikah/majik-key";
+
+import {
+  DEFAULT_SIGNATURE_ALGORITHMS,
+  resolveSignatureAlgorithms,
+} from "../../core/signature/index.js";
+import { HASH_ALGORITHM_ID, MajikHash, type HashAlgorithmId } from "../../core/hash/index.js";
+import { MajikSignatureRecordV3 } from "./signature.js";
+import { MajikSignatureEnvelopeV3 } from "./envelope.js";
+import { MajikSignatureEmbedV3 } from "./embed.js";
+import type {
+  EnvelopeInputV3,
+  SignFileV3Options,
+  SignFileV3Result,
+  SignFileDetachedV3Result,
+  VerifyFileV3Options,
+  FileVerificationV3,
+} from "./embed.js";
+import type { FileLike } from "../v1/types.js";
+import type {
+  EnvelopePolicyOptionsV3,
+  ExpectedSignerV3,
+  MajikSignatureV3JSON,
+  SignOptionsV3,
+  VerificationResultV3,
+  VerifyOptionsV3,
+  VerifyEnvelopeOptionsV3,
+  EnvelopeVerificationV3,
+} from "./types.js";
+
+export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
+  issuerAlgorithms?: readonly KeyId[];
+  hashAlgorithm?: HashAlgorithmId;
+  timestamp?: string;
+  contentType?: string;
+  validUntil?: string;
+}
+
+export class MajikSignatureV3 {
+  readonly version = 3 as const;
+
+  static readonly Signature = MajikSignatureRecordV3;
+  static readonly Envelope = MajikSignatureEnvelopeV3;
+
+  sign(
+    content: Uint8Array | string,
+    key: MajikKey,
+    options: SignOptionsV3,
+  ): Promise<MajikSignatureRecordV3> {
+    return MajikSignatureRecordV3.sign(content, key, options);
+  }
+
+  verify(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3> {
+    return MajikSignatureRecordV3.verify(content, signature, expectedSigner, options);
+  }
+
+  /** Verify a V3 signature against its signed digest without re-reading content bytes. */
+  async verifyCommitment(
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3 & { commitmentOnly: true }> {
+    const record = MajikSignatureRecordV3.fromJSON(signature);
+    const result = await MajikSignatureRecordV3.verifyHash(
+      record.contentHash,
+      record,
+      expectedSigner,
+      options,
+    );
+    return { ...result, commitmentOnly: true };
+  }
+
+  /** Verify a V3 record against a caller-supplied algorithm-tagged digest. */
+  async verifyDigest(
+    expectedContentHash: import("../../core/hash/index.js").MajikHash | import("../../core/hash/index.js").MajikHashJSON,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3 & { commitmentOnly: true }> {
+    const digest = expectedContentHash instanceof MajikHash
+      ? expectedContentHash
+      : MajikHash.fromJSON(expectedContentHash);
+    if (!(digest instanceof MajikHash)) {
+      throw new TypeError("V3 digest verification requires a validated MajikHash or MajikHashJSON");
+    }
+    const record = MajikSignatureRecordV3.fromJSON(signature);
+    const result = await MajikSignatureRecordV3.verifyHash(digest, record, expectedSigner, options);
+    return { ...result, commitmentOnly: true };
+  }
+
+  verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    key: MajikKey,
+    options: VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV3> {
+    const record = MajikSignatureRecordV3.fromJSON(signature);
+    const expected = MajikSignatureRecordV3.expectedSignerFromKey(key, record.algorithms);
+    return MajikSignatureRecordV3.verify(content, record, expected, options);
+  }
+
+  expectedSignerFromKey(
+    key: MajikKey,
+    algorithms: readonly KeyId[] = DEFAULT_SIGNATURE_ALGORITHMS,
+  ): ExpectedSignerV3 {
+    return MajikSignatureRecordV3.expectedSignerFromKey(key, algorithms);
+  }
+
+  fromJSON(input: unknown): MajikSignatureRecordV3 {
+    return MajikSignatureRecordV3.fromJSON(input);
+  }
+
+  fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureRecordV3 {
+    return MajikSignatureRecordV3.fromCBOR(input);
+  }
+
+  /**
+   * Create a new envelope and its issuer signature as one operation. The
+   * returned envelope has the issuer policy hash committed by its first record.
+   */
+  async createEnvelope(
+    content: Uint8Array | string,
+    issuer: MajikKey,
+    options: CreateEnvelopeV3Options,
+  ): Promise<MajikSignatureEnvelopeV3> {
+    const algorithms = [...resolveSignatureAlgorithms(
+      options.issuerAlgorithms ?? DEFAULT_SIGNATURE_ALGORITHMS,
+    )].map((entry) => entry.keyId);
+    const selectedHash = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    const policy = MajikSignatureEnvelopeV3.empty({
+      signers: options.signers,
+      algorithms: options.algorithms,
+      ...(options.requiredSigners !== undefined ? { requiredSigners: options.requiredSigners } : {}),
+      ...(options.quorum !== undefined ? { quorum: options.quorum } : {}),
+    }, issuer.fingerprint, algorithms);
+    const commitment = policy.createPolicyHash(selectedHash);
+    const signature = await MajikSignatureRecordV3.sign(content, issuer, {
+      algorithms,
+      hashAlgorithm: selectedHash,
+      policyHash: commitment,
+      ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
+      ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
+      ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+    });
+    return policy.withSignature(signature);
+  }
+
+  /** Add a participant signature while retaining the issuer's policy commitment. */
+  async coSign(
+    content: Uint8Array | string,
+    envelope: MajikSignatureEnvelopeV3,
+    signer: MajikKey,
+    options: {
+      algorithms?: readonly KeyId[];
+      hashAlgorithm?: HashAlgorithmId;
+      timestamp?: string;
+      contentType?: string;
+      validUntil?: string;
+    } = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
+      throw new TypeError("coSign() requires a V3 envelope");
+    }
+    if (envelope.isSealed) throw new TypeError("Cannot co-sign a sealed V3 envelope");
+    const algorithms = [...resolveSignatureAlgorithms(
+      options.algorithms ?? envelope.policy.issuerAlgorithms,
+    )].map((entry) => entry.keyId);
+    const expectedSigner = MajikSignatureRecordV3.expectedSignerFromKey(signer, algorithms);
+    envelope.assertCanSign(expectedSigner, algorithms);
+    const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256;
+    const record = await MajikSignatureRecordV3.sign(content, signer, {
+      algorithms,
+      hashAlgorithm,
+      policyHash: envelope.createPolicyHash(envelope.signatures[0]?.policyHash.alg ?? HASH_ALGORITHM_ID.SHA_256),
+      ...(options.timestamp !== undefined ? { timestamp: options.timestamp } : {}),
+      ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
+      ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
+    });
+    return envelope.withSignature(record);
+  }
+
+  verifyEnvelope(
+    envelope: MajikSignatureEnvelopeV3,
+    options: VerifyEnvelopeOptionsV3 = {},
+  ): Promise<EnvelopeVerificationV3> {
+    return envelope.verify(options);
+  }
+
+  sealEnvelope(
+    envelope: MajikSignatureEnvelopeV3,
+    sealer: MajikKey,
+    options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId } = {},
+  ): Promise<MajikSignatureEnvelopeV3> {
+    return envelope.withSeal(sealer, options);
+  }
+
+  verifySeal(
+    envelope: MajikSignatureEnvelopeV3,
+    expectedSealer?: ExpectedSignerV3,
+  ) {
+    return envelope.verifySeal(expectedSealer);
+  }
+
+  signFile(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileV3Result> {
+    return MajikSignatureEmbedV3.signFile(file, key, options);
+  }
+
+  signFileDetached(file: FileLike, key: MajikKey, options: SignFileV3Options = {}): Promise<SignFileDetachedV3Result> {
+    return MajikSignatureEmbedV3.signFileDetached(file, key, options);
+  }
+
+  verifyFile(file: FileLike, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
+    return MajikSignatureEmbedV3.verifyFile(file, options);
+  }
+
+  verifyFileDetached(file: FileLike, envelope: EnvelopeInputV3, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
+    return MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
+  }
+
+  sealFile(file: FileLike, sealer: MajikKey, options: { timestamp?: string; hashAlgorithm?: HashAlgorithmId; mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignatureEmbedV3.sealFile(file, sealer, options);
+  }
+
+  verifySealFile(file: FileLike, options: { mimeType?: string; forceFallback?: boolean; expectedSealer?: ExpectedSignerV3 } = {}) {
+    return MajikSignatureEmbedV3.verifySealFile(file, options);
+  }
+
+  extractEnvelope(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
+    return MajikSignatureEmbedV3.extractEnvelope(file, options);
+  }
+}

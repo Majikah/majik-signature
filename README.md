@@ -20,7 +20,7 @@ Sign raw content or streams, embed signatures into supported file formats, or ke
 
 ## Overview
 
-The package-root `MajikSignature` facade uses **V2 for new signing operations**. Use `MajikSignature.v1` or the `/v1` package entry point only when a workflow explicitly needs legacy V1 behavior. Verification dispatches from the record's declared protocol version and never retries a failed V2 verification as V1.
+The package-root `MajikSignature` facade remains **V2-default during the 2.x line**. V3 is available explicitly through `MajikSignature.v3` and the `/v3` package entry point while the planned 3.0.0 release is prepared. Record parsing and verification dispatch from the declared version (V1, V2, or V3) and never retry a failed verification as another protocol. V1 and V2 payload bytes and seal semantics remain unchanged.
 
 | Capability | What it provides |
 | --- | --- |
@@ -243,6 +243,9 @@ The CLI uses V2 by default. Use `--v1` only when you intentionally need a legacy
 | [CLI_README.md](./CLI_README.md) | Complete `mjksig` command reference and automation guidance. |
 | [MIGRATION_V2.md](./MIGRATION_V2.md) | Moving from the legacy V1 API to the V2-default facade. |
 | [V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md) | Pre-2.0.0 feature preservation, V2 parity, and tracked remaining V2 work. |
+| [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md) | V3 deterministic-CBOR signing payloads, policy commitments, authenticated seals, and wire-version separation. |
+| [MIGRATION_V3.md](./MIGRATION_V3.md) | Opt-in V3 use and non-destructive V1/V2 evidence preservation. |
+| [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md) | V3 milestone coverage, compatibility invariants, and 3.0.0 release gates. |
 | [SECURITY.md](./SECURITY.md) | Security model, untrusted-input handling, key trust, and vulnerability reporting. |
 | [MJKSIG_SPEC.md](./MJKSIG_SPEC.md) | Detached signature envelope and `.mjksig` container specification. |
 | [MJKSMAP_SPEC.md](./MJKSMAP_SPEC.md) | Batch manifest schema, binary format, lookup, and verification semantics. |

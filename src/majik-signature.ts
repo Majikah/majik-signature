@@ -35,6 +35,8 @@ import { MajikSignatureV1 } from "./protocol/v1/handler.js";
 import { MajikSignatureRecordV1 } from "./protocol/v1/signature.js";
 import { MajikSignatureV2 } from "./protocol/v2/handler.js";
 import { MajikSignatureRecordV2 } from "./protocol/v2/signature.js";
+import { MajikSignatureRecordV3 } from "./protocol/v3/signature.js";
+import { MajikSignatureV3 as MajikSignatureV3Handler } from "./protocol/v3/handler.js";
 import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
 import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
 import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
@@ -95,6 +97,13 @@ import type {
 } from "./protocol/v2/embed.js";
 import type { SignatureOrderResultV2 } from "./protocol/v2/order.js";
 import type {
+  ExpectedSignerV3,
+  MajikSignatureV3JSON,
+  VerificationResultV3,
+  VerifyOptionsV3,
+} from "./protocol/v3/types.js";
+import { hashSource } from "./core/streaming/sha256-stream.js";
+import type {
   StreamingByteSource,
   StreamingHashOptions,
 } from "./core/hash/streaming/types.js";
@@ -104,19 +113,22 @@ export type SignatureInput =
   | MajikSignatureRecordV1
   | MajikSignatureJSON
   | MajikSignatureRecordV2
-  | MajikSignatureV2JSON;
+  | MajikSignatureV2JSON
+  | MajikSignatureRecordV3
+  | MajikSignatureV3JSON;
 
 function declaredWireVersion(value: unknown): number | undefined {
   if (MajikSignatureRecordV1.isRecordInstance(value)) return 1;
   if (MajikSignatureRecordV2.isRecordInstance(value)) return 2;
+  if (MajikSignatureRecordV3.isRecordInstance(value)) return 3;
   if (!isPlainDataRecord(value)) return undefined;
   const version = getOwnDataProperty(value, "version");
   return typeof version === "number" ? version : undefined;
 }
 
-function assertSupportedWireVersion(value: unknown): 1 | 2 {
+function assertSupportedWireVersion(value: unknown): 1 | 2 | 3 {
   const version = declaredWireVersion(value);
-  if (version !== 1 && version !== 2) {
+  if (version !== 1 && version !== 2 && version !== 3) {
     throw new TypeError(
       version === undefined
         ? "Signature schema version is required"
@@ -126,8 +138,7 @@ function assertSupportedWireVersion(value: unknown): 1 | 2 {
   return version;
 }
 
-function isExpectedSignerV2(
-  value: ExpectedSignerV2 | MajikSignerPublicKeys,
+function isExpectedSignerV2(value: unknown,
 ): value is ExpectedSignerV2 {
   if (!isPlainDataRecord(value)) return false;
   const signerId = getOwnDataProperty(value, "signerId");
@@ -137,6 +148,13 @@ function isExpectedSignerV2(
     isDenseDataArray(keys, 32) &&
     keys.length > 0
   );
+}
+
+function isExpectedSignerV3(value: unknown): value is ExpectedSignerV3 {
+  if (!isPlainDataRecord(value)) return false;
+  const signerId = getOwnDataProperty(value, "signerId");
+  const keys = getOwnDataProperty(value, "keys");
+  return typeof signerId === "string" && isDenseDataArray(keys, 32) && keys.length > 0;
 }
 
 /**
@@ -151,6 +169,8 @@ export class MajikSignature {
   static readonly v1 = Object.freeze(new MajikSignatureV1());
   /** Explicit current v2 handler. */
   static readonly v2 = Object.freeze(new MajikSignatureV2());
+  /** Explicit V3 handler; V2 remains the default until the 3.0.0 release. */
+  static readonly v3 = Object.freeze(new MajikSignatureV3Handler());
 
   /** Latest V2 signature-record model; use v1.Signature for legacy V1 records. */
   static readonly Signature = MajikSignatureRecordV2;
@@ -282,6 +302,11 @@ export class MajikSignature {
    * The expected signer must be supplied from an independently trusted source.
    */
   static verifyCommitment(
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options?: VerifyOptionsV3,
+  ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
+  static verifyCommitment(
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2,
@@ -294,23 +319,31 @@ export class MajikSignature {
   ): RevisionCommitmentResult;
   static verifyCommitment(
     signature: SignatureInput,
-    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
-    optionsOrNow: VerifyOptionsV2 | Date = {},
-  ): Promise<VerificationResultV2> | RevisionCommitmentResult {
+    signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
+    optionsOrNow: VerifyOptionsV2 | VerifyOptionsV3 | Date = {},
+  ): Promise<VerificationResultV2 | (VerificationResultV3 & { commitmentOnly: true })> | RevisionCommitmentResult {
     const version = assertSupportedWireVersion(signature);
+    if (version === 3) {
+      if (!isExpectedSignerV3(signer)) {
+        throw new TypeError("V3 commitment verification requires an ExpectedSignerV3 key set");
+      }
+      return MajikSignature.v3.verifyCommitment(
+        signature as MajikSignatureRecordV3 | MajikSignatureV3JSON,
+        signer,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow as VerifyOptionsV3,
+      );
+    }
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {
-        throw new TypeError(
-          "V2 commitment verification requires an ExpectedSignerV2 key set",
-        );
+        throw new TypeError("V2 commitment verification requires an ExpectedSignerV2 key set");
       }
       return MajikSignature.v2.Signature.verifyCommitment(
         signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
         signer,
-        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow as VerifyOptionsV2,
       );
     }
-    if (isExpectedSignerV2(signer)) {
+    if (isExpectedSignerV2(signer) || isExpectedSignerV3(signer)) {
       throw new TypeError("V1 commitment verification requires MajikSignerPublicKeys");
     }
     return MajikSignature.v1.Signature.verifyCommitment(
@@ -338,25 +371,57 @@ export class MajikSignature {
     options?: { expectedSessionContextHash?: string; now?: Date },
   ): RevisionCommitmentResult;
   static verifyDigest(
+    expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options?: VerifyOptionsV3,
+  ): Promise<VerificationResultV3 & { commitmentOnly: true }>;
+  static verifyDigest(
+    expectedContentHash: import("./core/hash/index.js").MajikHash | import("./core/hash/index.js").MajikHashJSON,
+    signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
+    expectedSigner: ExpectedSignerV2,
+    options?: VerifyOptionsV2,
+  ): Promise<VerificationResultV2 & { commitmentOnly: true }>;
+  /** Verify a legacy V1 record against a Base64 SHA-256 digest. */
+  static verifyDigest(
+    expectedContentHash: string,
+    signature: MajikSignatureRecordV1 | MajikSignatureJSON,
+    publicKeys: MajikSignerPublicKeys,
+    options?: { expectedSessionContextHash?: string; now?: Date },
+  ): RevisionCommitmentResult;
+  static verifyDigest(
     expectedContentHash:
       | string
       | import("./core/hash/index.js").MajikHash
       | import("./core/hash/index.js").MajikHashJSON,
     signature: SignatureInput,
-    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
     options:
       | VerifyOptionsV2
+      | VerifyOptionsV3
       | { expectedSessionContextHash?: string; now?: Date } = {},
-  ): Promise<VerificationResultV2 & { commitmentOnly: true }> | RevisionCommitmentResult {
+  ): Promise<(VerificationResultV2 | VerificationResultV3) & { commitmentOnly: true }> | RevisionCommitmentResult {
     const version = assertSupportedWireVersion(signature);
+    if (version === 3) {
+      if (typeof expectedContentHash === "string") {
+        throw new TypeError("V3 digest verification requires a MajikHash value");
+      }
+      if (!isExpectedSignerV3(signer)) {
+        throw new TypeError("V3 digest verification requires an ExpectedSignerV3 key set");
+      }
+      return MajikSignature.v3.verifyDigest(
+        expectedContentHash,
+        signature as MajikSignatureRecordV3 | MajikSignatureV3JSON,
+        signer,
+        options as VerifyOptionsV3,
+      );
+    }
     if (version === 2) {
       if (typeof expectedContentHash === "string") {
         throw new TypeError("V2 digest verification requires a MajikHash value");
       }
       if (!isExpectedSignerV2(signer)) {
-        throw new TypeError(
-          "V2 digest verification requires an ExpectedSignerV2 key set",
-        );
+        throw new TypeError("V2 digest verification requires an ExpectedSignerV2 key set");
       }
       return MajikSignature.v2.Signature.verifyDigest(
         expectedContentHash,
@@ -366,11 +431,9 @@ export class MajikSignature {
       );
     }
     if (typeof expectedContentHash !== "string") {
-      throw new TypeError(
-        "V1 digest verification requires a Base64 SHA-256 digest string",
-      );
+      throw new TypeError("V1 digest verification requires a Base64 SHA-256 digest string");
     }
-    if (isExpectedSignerV2(signer)) {
+    if (isExpectedSignerV2(signer) || isExpectedSignerV3(signer)) {
       throw new TypeError("V1 digest verification requires MajikSignerPublicKeys");
     }
     return MajikSignature.v1.Signature.verifyDigest(
@@ -382,6 +445,12 @@ export class MajikSignature {
   }
 
   /** Verify content against a V2 record using the public keys carried by a MajikKey. */
+  static verifyWithKey(
+    content: Uint8Array | string,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    key: MajikKey,
+    options?: VerifyOptionsV3,
+  ): Promise<VerificationResultV3>;
   static verifyWithKey(
     content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
@@ -398,21 +467,30 @@ export class MajikSignature {
     content: Uint8Array | string,
     signature: SignatureInput,
     key: MajikKey,
-    options: VerifyOptionsV2 = {},
-  ): Promise<VerificationResultV2> | VerificationResult {
+    options: VerifyOptionsV2 | VerifyOptionsV3 = {},
+  ): Promise<VerificationResultV2 | VerificationResultV3> | VerificationResult {
     const version = assertSupportedWireVersion(signature);
-    return version === 2
-      ? MajikSignature.v2.Signature.verifyWithKey(
-          content,
-          signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
-          key,
-          options,
-        )
-      : MajikSignature.v1.Signature.verifyWithKey(
-          content,
-          signature as MajikSignatureRecordV1 | MajikSignatureJSON,
-          key,
-        );
+    if (version === 3) {
+      return MajikSignature.v3.verifyWithKey(
+        content,
+        signature as MajikSignatureRecordV3 | MajikSignatureV3JSON,
+        key,
+        options as VerifyOptionsV3,
+      );
+    }
+    if (version === 2) {
+      return MajikSignature.v2.Signature.verifyWithKey(
+        content,
+        signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
+        key,
+        options as VerifyOptionsV2,
+      );
+    }
+    return MajikSignature.v1.Signature.verifyWithKey(
+      content,
+      signature as MajikSignatureRecordV1 | MajikSignatureJSON,
+      key,
+    );
   }
 
   static extractFrom(file: FileLike, options: { mimeType?: string; forceFallback?: boolean } = {}) {
@@ -587,6 +665,12 @@ export class MajikSignature {
    */
   static verify(
     content: Uint8Array | string,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options?: VerifyOptionsV3,
+  ): Promise<VerificationResultV3>;
+  static verify(
+    content: Uint8Array | string,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2,
@@ -601,10 +685,21 @@ export class MajikSignature {
   static verify(
     content: Uint8Array | string,
     signature: SignatureInput,
-    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
-    optionsOrNow: VerifyOptionsV2 | Date = {},
-  ): Promise<VerificationResultV2> | VerificationResult {
+    signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
+    optionsOrNow: VerifyOptionsV2 | VerifyOptionsV3 | Date = {},
+  ): Promise<VerificationResultV2 | VerificationResultV3> | VerificationResult {
     const version = assertSupportedWireVersion(signature);
+    if (version === 3) {
+      if (!isExpectedSignerV3(signer)) {
+        throw new TypeError("V3 verification requires an ExpectedSignerV3 key set");
+      }
+      return MajikSignature.v3.verify(
+        content,
+        signature as MajikSignatureRecordV3 | MajikSignatureV3JSON,
+        signer,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow as VerifyOptionsV3,
+      );
+    }
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {
         throw new TypeError(
@@ -615,10 +710,10 @@ export class MajikSignature {
         content,
         signature as MajikSignatureRecordV2 | MajikSignatureV2JSON,
         signer,
-        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow,
+        optionsOrNow instanceof Date ? { now: optionsOrNow } : optionsOrNow as VerifyOptionsV2,
       );
     }
-    if (isExpectedSignerV2(signer)) {
+    if (isExpectedSignerV2(signer) || isExpectedSignerV3(signer)) {
       throw new TypeError("V1 verification requires MajikSignerPublicKeys");
     }
     return MajikSignature.v1.verify(
@@ -635,6 +730,12 @@ export class MajikSignature {
    */
   static verifyStream(
     source: StreamingByteSource,
+    signature: MajikSignatureRecordV3 | MajikSignatureV3JSON,
+    expectedSigner: ExpectedSignerV3,
+    options?: VerifyOptionsV3 & { streaming?: StreamingHashOptions },
+  ): Promise<VerificationResultV3>;
+  static verifyStream(
+    source: StreamingByteSource,
     signature: MajikSignatureRecordV2 | MajikSignatureV2JSON,
     expectedSigner: ExpectedSignerV2,
     options?: VerifyOptionsV2 & { streaming?: StreamingHashOptions },
@@ -649,12 +750,31 @@ export class MajikSignature {
   static verifyStream(
     source: StreamingByteSource,
     signature: SignatureInput,
-    signer: ExpectedSignerV2 | MajikSignerPublicKeys,
+    signer: ExpectedSignerV2 | ExpectedSignerV3 | MajikSignerPublicKeys,
     options:
       | (VerifyOptionsV2 & { streaming?: StreamingHashOptions })
+      | (VerifyOptionsV3 & { streaming?: StreamingHashOptions })
       | { now?: Date; streaming?: StreamingHashOptions } = {},
-  ): Promise<VerificationResultV2> | Promise<VerificationResult> {
+  ): Promise<VerificationResultV2 | VerificationResultV3> | Promise<VerificationResult> {
     const version = assertSupportedWireVersion(signature);
+    if (version === 3) {
+      if (!isExpectedSignerV3(signer)) {
+        throw new TypeError("V3 stream verification requires an ExpectedSignerV3 key set");
+      }
+      const record = MajikSignatureRecordV3.fromJSON(signature);
+      return hashSource(source, {
+        ...(options.streaming ? options.streaming : {}),
+        algorithm: record.contentHash.alg,
+      }).then((result) => {
+        if (!result.hash) throw new Error("V3 streaming hash pipeline did not return a digest");
+        return MajikSignatureRecordV3.verifyHash(
+          result.hash,
+          record,
+          signer,
+          { ...(options.now ? { now: options.now } : {}) },
+        );
+      });
+    }
     if (version === 2) {
       if (!isExpectedSignerV2(signer)) {
         throw new TypeError(
@@ -668,7 +788,7 @@ export class MajikSignature {
         options as VerifyOptionsV2 & { streaming?: StreamingHashOptions },
       );
     }
-    if (isExpectedSignerV2(signer)) {
+    if (isExpectedSignerV2(signer) || isExpectedSignerV3(signer)) {
       throw new TypeError(
         "V1 stream verification requires MajikSignerPublicKeys",
       );
@@ -685,7 +805,7 @@ export class MajikSignature {
    * Return the declared protocol version for a parsed record or JSON record.
    * This does not parse Base64 or CBOR inputs; use deserialize() or fromCBOR().
    */
-  static getProtocolVersion(input: unknown): 1 | 2 {
+  static getProtocolVersion(input: unknown): 1 | 2 | 3 {
     return assertSupportedWireVersion(input);
   }
 
@@ -696,7 +816,7 @@ export class MajikSignature {
    */
   static deserialize(
     serialized: string,
-  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     if (typeof serialized !== "string" || serialized.length === 0) {
       throw new TypeError("Serialized signature must be a non-empty Base64 string");
     }
@@ -729,9 +849,10 @@ export class MajikSignature {
    */
   static fromCBOR(
     input: Uint8Array | ArrayBuffer,
-  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     const decoded = decodeCBOR(input);
     const version = assertSupportedWireVersion(decoded);
+    if (version === 3) return MajikSignatureRecordV3.fromCBOR(input);
     return version === 2
       ? parseV2SignatureFromCBORValue(decoded)
       : parseV1SignatureFromCBORValue(decoded);
@@ -740,10 +861,11 @@ export class MajikSignature {
   /** Parse a record only when it explicitly declares a supported schema version. */
   static fromJSON(
     input: unknown,
-  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 {
+  ): MajikSignatureRecordV1 | MajikSignatureRecordV2 | MajikSignatureRecordV3 {
     if (
       MajikSignatureRecordV1.isRecordInstance(input) ||
-      MajikSignatureRecordV2.isRecordInstance(input)
+      MajikSignatureRecordV2.isRecordInstance(input) ||
+      MajikSignatureRecordV3.isRecordInstance(input)
     ) {
       return input;
     }
@@ -758,6 +880,7 @@ export class MajikSignature {
     const value =
       typeof input === "string" ? (JSON.parse(input) as unknown) : input;
     const version = assertSupportedWireVersion(value);
+    if (version === 3) return MajikSignature.v3.fromJSON(value);
     return version === 2
       ? MajikSignature.v2.fromJSON(value)
       : MajikSignature.v1.fromJSON(value);
