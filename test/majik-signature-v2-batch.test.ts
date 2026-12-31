@@ -42,6 +42,24 @@ describe("V2 detached batch compatibility", () => {
       },
     );
     expect(verification.map((entry) => entry.status)).toEqual(["verified", "verified"]);
+    expect(verification.every((entry) =>
+      entry.verification?.valid === true &&
+      entry.verification.cryptographicallyValid === true &&
+      entry.verification.trusted === true,
+    )).toBe(true);
+
+    const embeddedOnly = await MajikSignature.verifyFilesFromMjksMap(
+      signed.map,
+      files,
+      { requireTrustedSigners: true },
+    );
+    expect(embeddedOnly.map((entry) => entry.status)).toEqual(["invalid", "invalid"]);
+    expect(embeddedOnly.every((entry) =>
+      entry.verification?.valid === false &&
+      entry.verification.cryptographicallyValid === true &&
+      entry.verification.trusted === false,
+    )).toBe(true);
+
     expect(MajikSignature.summarizeBatchVerification(verification)).toEqual({
       total: 2,
       verified: 2,
