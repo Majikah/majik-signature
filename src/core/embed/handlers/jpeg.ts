@@ -63,7 +63,8 @@ export class JpegHandler implements FormatHandler {
     if (!this.canHandle(bytes)) return null;
     try {
       return this._findApp15(bytes);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikJpegSegmentError) throw error;
       return null;
     }
   }
@@ -73,16 +74,18 @@ export class JpegHandler implements FormatHandler {
     if (!this.canHandle(bytes)) return bytes;
     try {
       return this._removeApp15(bytes);
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateMajikJpegSegmentError) throw error;
       return bytes;
     }
   }
 
   // ─── Marker Scanning ────────────────────────────────────────────────────────
 
-  /** Scan JPEG marker segments for the APP15 segment carrying the Majik identifier. */
+  /** Scan JPEG marker segments and reject ambiguous duplicate Majik payloads. */
   private _findApp15(bytes: Uint8Array): string | null {
     let offset = 2; // Skip SOI
+    let payload: string | null = null;
 
     while (offset < bytes.length - 1) {
       if (bytes[offset] !== 0xff) break;
@@ -98,48 +101,48 @@ export class JpegHandler implements FormatHandler {
 
       if (offset + 4 > bytes.length) break;
       const segLength = (bytes[offset + 2] << 8) | bytes[offset + 3]; // includes 2 length bytes
+      if (segLength < 2) break;
       const segDataStart = offset + 4;
       const segDataEnd = offset + 2 + segLength;
+      if (segDataEnd > bytes.length) break;
 
-      // Check for our APP15 marker
       if (marker === 0xef) {
         const segData = bytes.slice(segDataStart, segDataEnd);
-        // Check identifier
-        if (segData.length > MAJIK_IDENTIFIER.length) {
-          const ident = segData.slice(0, MAJIK_IDENTIFIER.length);
-          const isOurs = MAJIK_IDENTIFIER.every((b, i) => ident[i] === b);
-          if (isOurs) {
-            return textDecode(segData.slice(MAJIK_IDENTIFIER.length));
-          }
+        if (this._isMajikApp15Data(segData)) {
+          if (payload !== null) throw new DuplicateMajikJpegSegmentError();
+          payload = textDecode(segData.slice(MAJIK_IDENTIFIER.length));
         }
       }
 
       offset = segDataEnd;
     }
 
-    return null;
+    return payload;
   }
 
-  /** Rebuild the JPEG marker stream without the Majik-owned APP15 segment. */
+  private _isMajikApp15Data(segData: Uint8Array): boolean {
+    if (segData.length <= MAJIK_IDENTIFIER.length) return false;
+    return MAJIK_IDENTIFIER.every((byte, index) => segData[index] === byte);
+  }
+
+  /** Rebuild JPEG markers without a single, unambiguous Majik APP15 segment. */
   private _removeApp15(bytes: Uint8Array): Uint8Array {
     const parts: Uint8Array[] = [JPEG_SOI];
-    let offset = 2; // Skip SOI
+    let offset = 2;
+    let majikSegments = 0;
 
     while (offset < bytes.length - 1) {
       if (bytes[offset] !== 0xff) {
-        // Remaining entropy-coded data
         parts.push(bytes.slice(offset));
         break;
       }
 
       const marker = bytes[offset + 1];
       if (marker === 0xd9) {
-        // EOI — include and stop
         parts.push(bytes.slice(offset));
         break;
       }
 
-      // Markers without length
       if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
         parts.push(bytes.slice(offset, offset + 2));
         offset += 2;
@@ -152,19 +155,24 @@ export class JpegHandler implements FormatHandler {
       }
 
       const segLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (segLength < 2) {
+        parts.push(bytes.slice(offset));
+        break;
+      }
       const segEnd = offset + 2 + segLength;
+      if (segEnd > bytes.length) {
+        parts.push(bytes.slice(offset));
+        break;
+      }
       const segDataStart = offset + 4;
 
-      // Skip our APP15
       if (marker === 0xef) {
         const segData = bytes.slice(segDataStart, segEnd);
-        if (segData.length > MAJIK_IDENTIFIER.length) {
-          const ident = segData.slice(0, MAJIK_IDENTIFIER.length);
-          const isOurs = MAJIK_IDENTIFIER.every((b, i) => ident[i] === b);
-          if (isOurs) {
-            offset = segEnd;
-            continue;
-          }
+        if (this._isMajikApp15Data(segData)) {
+          majikSegments += 1;
+          if (majikSegments > 1) throw new DuplicateMajikJpegSegmentError();
+          offset = segEnd;
+          continue;
         }
       }
 
