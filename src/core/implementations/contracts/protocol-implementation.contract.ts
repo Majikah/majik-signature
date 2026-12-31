@@ -1,10 +1,22 @@
 import type { ProtocolVersion } from "./protocol-version.contract.js";
 
+/** Typed factories for the core versioned artifact implementations. */
+export interface MajikSignatureProtocolFactoriesContract<
+  TSignatureFactory,
+  TEnvelopeFactory,
+  TMapFactory,
+> {
+  readonly Signature: TSignatureFactory;
+  readonly Envelope: TEnvelopeFactory;
+  readonly Map: TMapFactory;
+}
+
 /**
  * Typed protocol implementation descriptor.
  *
- * Core components are required. Additional workflow capabilities are
- * represented in TCapabilities so versions only declare modules they support.
+ * Core models, parser factories and handler are mandatory. Additional workflow
+ * capabilities are declared in TCapabilities so a protocol is not forced to
+ * pretend to support capabilities that do not exist in its wire version.
  */
 export interface MajikSignatureProtocolImplementationContract<
   TVersion extends ProtocolVersion,
@@ -13,6 +25,7 @@ export interface MajikSignatureProtocolImplementationContract<
   TMapImplementation,
   TEmbedImplementation,
   THandlerImplementation,
+  TFactories extends MajikSignatureProtocolFactoriesContract<unknown, unknown, unknown>,
   TCapabilities extends object,
 > {
   readonly version: TVersion;
@@ -21,10 +34,11 @@ export interface MajikSignatureProtocolImplementationContract<
   readonly Map: TMapImplementation;
   readonly Embed: TEmbedImplementation;
   readonly Handler: THandlerImplementation;
+  readonly factories: TFactories;
   readonly capabilities: TCapabilities;
 }
 
-/** Type-level assertion that a value satisfies its selected protocol contract. */
+/** Type-level assertion that a descriptor satisfies a supported protocol contract. */
 export type AssertProtocolImplementation<T> =
   T extends MajikSignatureProtocolImplementationContract<
     ProtocolVersion,
@@ -33,5 +47,6 @@ export type AssertProtocolImplementation<T> =
     unknown,
     unknown,
     unknown,
+    MajikSignatureProtocolFactoriesContract<unknown, unknown, unknown>,
     object
   > ? T : never;
