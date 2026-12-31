@@ -95,20 +95,63 @@ validAtSigning outcome.
 **Historical time is fail-closed.** If a signature claims to predate key
 retirement/revocation or an expired key/authorization interval, the evaluator
 may report that it is valid at the asserted signing time, but the overall
-trust result is unknown and timeEvidenceRequired is true until a separate
-trusted-time attestation or equivalent evidence is verified. A V3 record's
-self-asserted timestamp string cannot prove when it was signed and cannot
-alone grandfather a historical signature. The V3-native timestamp-attestation
-and trusted-time integration remain outstanding work in #40.
+trust result is unknown and `timeEvidenceRequired` is true until independent
+trusted-time evidence is verified. A V3 record's self-asserted timestamp
+string cannot prove when it was signed and cannot alone grandfather a
+historical signature.
+
+V3 timestamp tokens provide this evidence only when all of the following are
+true: the token is attached to the signer record; its digest scope is
+`signature`; the attestation digest matches the exact V3 signature
+representation; its nested TSA signature verifies; freshness checks pass; and
+the TSA identity/key is trusted for the `timestamp-authority` purpose through
+an explicit expected-TSA descriptor or `TrustProvider`. A content-scope token
+does not establish when the signature record itself existed.
+
+V3 envelope verification reports TSA token validity and TSA trust separately.
+Set `requireTrustedTimestamps: true` to require every signer to have a valid,
+trusted, signature-scope token. The token's optional `accuracyMs` field is
+signed TSA metadata, not independent proof of clock accuracy. A request ID
+and random nonce are signed into the response and can be checked against the
+saved `MajikTSARequestV3`; global one-time use/replay prevention remains a
+service-side state-management responsibility.
+
+## Signature algorithm lifecycle policy
+
+Algorithm policy is separate from the local signature-handler registry and
+from signer identity/key trust. An application may pass a
+`SignatureAlgorithmPolicyProvider` to V3 signing, verification, envelope,
+seal, and timestamp operations. The provider resolves each algorithm for the
+requested operation:
+
+| Status | New signing | Historical verification |
+|---|---|---|
+| `active` | Allowed | Allowed |
+| `verify-only` | Denied | Allowed |
+| `disabled` | Denied | Denied |
+| `unknown`, missing or malformed | Denied | Denied |
+
+A provider exception or missing policy is fail-closed when a provider is
+configured. Without an algorithm-policy provider, existing local registry
+behavior is retained. The SDK does not discover policy sources or perform
+network lookups implicitly. The provider is responsible for the application's
+algorithm deprecation, compromise, and archival policy.
+
+This policy does not claim that an algorithm is approved by a regulator or
+standard, and it does not rewrite a historical signature's payload or
+algorithm list. A verifier can still report that a record is malformed or
+cryptographically invalid independently of lifecycle policy.
 
 ## Lifecycle work still to come
 
-This increment implements explicit provider resolution and current key-state evaluation. The following parts of workstream #40 remain separate and are not implied by this API:
+The current #40 implementation now includes explicit signer/sealer/TSA provider
+resolution, time-aware key and authorization evaluation, V3 timestamp tokens,
+and caller-controlled algorithm lifecycle policy. Remaining assurance work
+includes defining stronger operational compromise-time rules, preserving
+long-term verification material and policy evidence, and completing external
+protocol/security review.
 
-- Trusted-time evidence and historical acceptance for retired or revoked keys.
-- Effective-time and compromise-time semantics for revocation.
-- Algorithm lifecycle policy separating permission for new signing from historical verification.
-- V3-native timestamp attestations, nonce/request binding, TSA key lifecycle, and long-term evidence preservation.
-- Root/CLI inspect and verification presentation for the expanded trust outcomes.
-
-Do not treat the signed `timestamp` string in a V3 record as a trusted time source. Historical acceptance must wait for a separately verified timestamp or equivalent evidence and an explicit caller policy.
+Do not treat the signed `timestamp` string in a V3 record as a trusted time
+source. Historical acceptance requires a verified, trusted signature-scope V3
+timestamp token (or another independently verified trusted-time evidence
+source) and an explicit caller policy.
