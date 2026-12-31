@@ -20,6 +20,8 @@ import {
 } from "../../core/hash/index.js";
 import { isDenseDataArray, isPlainDataRecord } from "../../core/security/untrusted-input.js";
 import { evaluateSignerTrust } from "../../core/trust/evaluate.js";
+import { evaluateSignatureAlgorithmPolicy } from "../../core/algorithm-policy/evaluate.js";
+import type { SignatureAlgorithmPolicyEvaluation } from "../../core/algorithm-policy/types.js";
 import { MAX_ALGORITHM_ID_CHARS, MAX_CONTENT_TYPE_CHARS, MAX_SIGNATURE_ALGORITHMS_PER_RECORD, MAX_TIMESTAMP_CHARS, MAX_TSA_FIELD_CHARS } from "../../core/constants.js";
 import {
   buildSigningPayloadV3,
@@ -422,6 +424,16 @@ function freezeTimestampV3(value: MajikTimestampV3): MajikTimestampV3 {
   return Object.freeze(clone);
 }
 
+async function evaluateAlgorithmPolicy(
+  algorithms: readonly KeyId[],
+  operation: "sign" | "verify",
+  provider: SignOptionsV3["algorithmPolicyProvider"] | VerifyOptionsV3["algorithmPolicyProvider"],
+): Promise<SignatureAlgorithmPolicyEvaluation[]> {
+  return Promise.all(algorithms.map((algorithm) =>
+    evaluateSignatureAlgorithmPolicy({ algorithm, operation }, provider),
+  ));
+}
+
 export class MajikSignatureRecordV3 {
   readonly #data: MajikSignatureV3JSON;
 
@@ -529,6 +541,7 @@ export class MajikSignatureRecordV3 {
       hashAlgorithm: options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
       policyHash,
       timestamp,
+      ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return parseTimestampV3({ version: 3, payloadVersion: 3, id, payload, policy, signature: signature.toJSON() });
   }
@@ -559,6 +572,7 @@ export class MajikSignatureRecordV3 {
     }
     const tokenSigner = MajikSignatureRecordV3.fromJSON(timestamp.signature);
     const base = {
+      algorithmPolicy: undefined,
       tsaId: timestamp.payload.tsa.id,
       signerId: tokenSigner.signerId,
       timestamp: timestamp.payload.timestamp,
@@ -608,7 +622,7 @@ export class MajikSignatureRecordV3 {
       canonical,
       tokenSigner,
       { signerId: tokenSigner.signerId, keys: tokenSigner.keys.map((entry) => ({ ...entry })) },
-      { now },
+      { now, ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}) },
     );
     if (!fresh || !cryptoResult.valid) return {
       ...base,
@@ -710,6 +724,18 @@ export class MajikSignatureRecordV3 {
 
     const handlers = [...resolveSignatureAlgorithms(options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS)]
       .sort((a, b) => compareText(a.keyId, b.keyId));
+    const algorithmPolicy = await evaluateAlgorithmPolicy(
+      handlers.map((entry) => entry.keyId),
+      "sign",
+      options.algorithmPolicyProvider,
+    );
+    const deniedAlgorithm = algorithmPolicy.find((entry) => !entry.allowed);
+    if (deniedAlgorithm) {
+      throw new TypeError(
+        deniedAlgorithm.reason ??
+        "Algorithm " + deniedAlgorithm.algorithm + " is not permitted for new V3 signatures",
+      );
+    }
     const timestamp = options.timestamp ?? new Date().toISOString();
     validTimestamp(timestamp, "timestamp");
     if (options.validUntil !== undefined) validTimestamp(options.validUntil, "validUntil");
@@ -884,7 +910,9 @@ export class MajikSignatureRecordV3 {
     const currentTime = options.now ?? new Date();
     if (!Number.isFinite(currentTime.getTime())) throw new TypeError("now must be a valid Date");
     const expired = record.validUntil !== undefined && currentTime.getTime() > Date.parse(record.validUntil);
+    const algorithmPolicy = await evaluateAlgorithmPolicy(record.algorithms, "verify", options.algorithmPolicyProvider);
     const base = {
+      algorithmPolicy,
       signerId: record.signerId,
       contentHash: record.contentHash.toJSON(),
       policyHash: record.policyHash.toJSON(),
@@ -892,6 +920,10 @@ export class MajikSignatureRecordV3 {
       timestamp: record.timestamp,
       ...(record.contentType !== undefined ? { contentType: record.contentType } : {}),
     };
+    const deniedAlgorithm = algorithmPolicy.find((entry) => !entry.allowed);
+    if (deniedAlgorithm) {
+      return { ...base, valid: false, reason: deniedAlgorithm.reason ?? "Algorithm " + deniedAlgorithm.algorithm + " is not permitted for verification" };
+    }
     if (!expectedSignerMatches(record.toJSON(), expectedSigner)) {
       return { ...base, valid: false, reason: "Expected signer identity or public keys do not match the V3 record" };
     }
@@ -947,6 +979,11 @@ export class MajikSignatureRecordV3 {
     // The payload signs the digest, so a small helper verifies the same preimage.
     const currentTime = options.now ?? new Date();
     if (!Number.isFinite(currentTime.getTime())) throw new TypeError("now must be a valid Date");
+    const algorithmPolicy = await evaluateAlgorithmPolicy(record.algorithms, "verify", options.algorithmPolicyProvider);
+    const deniedAlgorithm = algorithmPolicy.find((entry) => !entry.allowed);
+    if (deniedAlgorithm) {
+      return { valid: false, signerId: record.signerId, timestamp: record.timestamp, algorithmPolicy, reason: deniedAlgorithm.reason ?? "Algorithm " + deniedAlgorithm.algorithm + " is not permitted for verification" };
+    }
     if (!expectedSignerMatches(record.toJSON(), expectedSigner)) {
       return { valid: false, signerId: record.signerId, timestamp: record.timestamp, reason: "Expected signer does not match" };
     }
