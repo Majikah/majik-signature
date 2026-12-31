@@ -1,3 +1,4 @@
+import type { MajikSignatureProtocolFacadeContract } from "../../core/implementations/contracts/protocol-facade.contract.js";
 /**
  * Explicit V3 protocol facade.
  *
@@ -50,8 +51,11 @@ export interface CreateEnvelopeV3Options extends EnvelopePolicyOptionsV3 {
   algorithmPolicyProvider?: import("../../core/algorithm-policy/types.js").SignatureAlgorithmPolicyProvider;
 }
 
-export class MajikSignatureV3 {
+export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3, typeof MajikSignatureRecordV3, typeof MajikSignatureEnvelopeV3> {
   readonly version = 3 as const;
+
+  get Signature(): typeof MajikSignatureRecordV3 { return MajikSignatureRecordV3; }
+  get Envelope(): typeof MajikSignatureEnvelopeV3 { return MajikSignatureEnvelopeV3; }
 
   static readonly Signature = MajikSignatureRecordV3;
   static readonly Envelope = MajikSignatureEnvelopeV3;
