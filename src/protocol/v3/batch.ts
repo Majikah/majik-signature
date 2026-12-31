@@ -6,11 +6,9 @@
  * Streaming variants consume each source once and retain only digest state.
  */
 import type { MajikKey } from "@majikah/majik-key";
-import { normalizeToBytes } from "../../core/embed/utils.js";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
-  bytesToBase64,
   type HashAlgorithmId,
 } from "../../core/hash/index.js";
 import { hashSource } from "../../core/hash/streaming/sha256-stream.js";
@@ -28,7 +26,6 @@ import { MajikSignatureEnvelopeV3 } from "./envelope.js";
 import { MajikSignatureMapV3, type CreateMjksMapV3Options } from "./mjksmap.js";
 import type {
   EnvelopeVerificationV3,
-  ExpectedSignerV3,
   VerifyEnvelopeOptionsV3,
 } from "./types.js";
 
