@@ -130,14 +130,14 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(verification.results[0]?.valid).toBe(true);
 
     const path = "legacy-canonical/test.odt";
-    const map = MajikSignature.Map.empty().withEntry({
+    const map = MajikSignature.MapV2.empty().withEntry({
       path,
       contentHash: legacySignature.contentHash.toJSON(),
       size: originalBytes.byteLength,
       mimeType,
       envelope: legacyEnvelope.toJSON(),
     });
-    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMapV2(
       map,
       [{ path, blob: document }],
     );
@@ -224,14 +224,14 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     if (!signature) throw new Error("TypeScript fixture contains no signature record");
 
     const path = "legacy/test sign.odt";
-    const map = MajikSignature.Map.empty().withEntry({
+    const map = MajikSignature.MapV2.empty().withEntry({
       path,
       contentHash: activeContentHash.toJSON(),
       size: documentBytes.byteLength,
       mimeType,
       envelope: envelope.toJSON(),
     });
-    const batchVerification = await MajikSignature.verifyFilesFromMjksMap(
+    const batchVerification = await MajikSignature.verifyFilesFromMjksMapV2(
       map,
       [{ path, blob: document }],
     );
@@ -501,12 +501,12 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       timestamp: "2026-08-02T16:05:00.000Z",
       contentType: "text/plain",
     });
-    const map = MajikSignature.Map.empty().withEntry({
+    const map = MajikSignature.MapV2.empty().withEntry({
       path: "revisioned/document.txt",
       contentHash: second.signature.contentHash.toJSON(),
       envelope: second.envelope.toJSON(),
     });
-    expect(await MajikSignature.Map.isMJKSMAP(map.toMJKSMAPBytes())).toBe(true);
+    expect(await MajikSignature.MapV2.isMJKSMAP(map.toMJKSMAPBytes())).toBe(true);
     expect(map.isValid()).toBe(true);
     expect(map.getEntry("revisioned/document.txt")?.path).toBe("revisioned/document.txt");
     expect(map.hasEntry("revisioned/document.txt")).toBe(true);
@@ -528,7 +528,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       allowEmbeddedSigners: false,
     };
 
-    const buffered = await MajikSignature.verifyFilesFromMjksMap(
+    const buffered = await MajikSignature.verifyFilesFromMjksMapV2(
       map,
       [{ path: "revisioned/document.txt", blob: second.blob }],
       trusted,
@@ -548,7 +548,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       revisionVersion: 2,
     });
 
-    const streamed = await MajikSignature.verifyFilesFromMjksMapStream(
+    const streamed = await MajikSignature.verifyFilesFromMjksMapStreamV2(
       map,
       [{ path: "revisioned/document.txt", source: latestContent }],
       trusted,

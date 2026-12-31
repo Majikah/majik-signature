@@ -43,7 +43,11 @@ import { MajikSignatureV3 } from "./protocol/v3/handler.js";
 import { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
 import { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
 import { MajikSignatureMapV2 } from "./protocol/v2/mjksmap.js";
+import { MajikSignatureBatchV2 } from "./protocol/v2/batch.js";
 import { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
+import { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
+import { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
+import { MajikSignatureSessionV3 } from "./protocol/v3/session.js";
 import type {
   MajikSignatureJSON,
   MajikSignerPublicKeys,
@@ -89,6 +93,21 @@ import type {
   BatchVerifySummaryV2,
 } from "./protocol/v2/batch.js";
 import type {
+  BatchFileInputV3,
+  SignBatchMapV3Options,
+  SignBatchMapV3Result,
+  StreamingBatchFileInputV3,
+  BatchStreamingOptionsV3,
+  SignBatchMapStreamV3Result,
+  BatchVerifyFileInputV3,
+  BatchVerifyOptionsV3,
+  BatchFileVerificationV3,
+  BatchMapVerificationV3,
+  StreamingBatchVerifyInputV3,
+  BatchStreamingVerifyOptionsV3,
+  BatchVerifySummaryV3,
+} from "./protocol/v3/batch.js";
+import type {
   SignFileV2Options,
   SignFileV2Result,
   SignFileDetachedV2Result,
@@ -107,6 +126,18 @@ import type {
   VerifyOptionsV3,
   SignOptionsV3,
 } from "./protocol/v3/types.js";
+import type {
+  MajikTSARequestV3,
+  MajikTimestampV3,
+  SignTSAOptionsV3,
+  SessionFileVerificationResultV3,
+} from "./protocol/v3/types.js";
+import type {
+  SignRoomSignFileV3Options,
+  SignRoomSignFileV3Result,
+  SignRoomSignFileDetachedV3Result,
+  SignRoomVerifyFileV3Options,
+} from "./protocol/v3/session.js";
 import type {
   SignFileV3Options,
   SignFileV3Result,
@@ -194,10 +225,24 @@ export class MajikSignature {
 
   /** Current V3 envelope model. V2-only MJKSMAP and SignRoom models remain explicit below. */
   static readonly Envelope = MajikSignatureEnvelopeV3;
-  /** V2-only map model; V3 does not define an MJKSMAP schema. */
-  static readonly Map = MajikSignatureMapV2;
-  /** V2-only session model; V3 does not define a SignRoom session schema. */
-  static readonly Session = MajikSignatureSessionV2;
+  /** Current V3 authenticated MJKSMAP model. */
+  static readonly Map = MajikSignatureMapV3;
+  /** Explicitly named alias for the current V3 MJKSMAP model. */
+  static readonly MapV3 = MajikSignatureMapV3;
+  /** Explicit V2 MJKSMAP model for historical manifests. */
+  static readonly MapV2 = MajikSignatureMapV2;
+  /** Current V3 SignRoom session/context API. */
+  static readonly Session = MajikSignatureSessionV3;
+  /** Explicitly named alias for the current V3 SignRoom API. */
+  static readonly SessionV3 = MajikSignatureSessionV3;
+  /** Explicit V2 SignRoom session API for historical artifacts. */
+  static readonly SessionV2 = MajikSignatureSessionV2;
+  /** Current V3 authenticated batch API. */
+  static readonly Batch = MajikSignatureBatchV3;
+  /** Explicit V2 batch API for historical manifests and workflows. */
+  static readonly BatchV2 = MajikSignatureBatchV2;
+  /** Explicitly named alias for the current V3 batch API. */
+  static readonly BatchV3 = MajikSignatureBatchV3;
 
   /** Verify chronological signer order in an embedded V2 file. */
   static verifyFileOrder(
@@ -1155,9 +1200,65 @@ export class MajikSignature {
   }
 
   /**
-   * Sign a batch into one schema-v2 MJKSMAP manifest or separate MJKSIG sidecars.
+   * Sign buffered files with V3 envelopes and an issuer-authenticated MJKSMAP.
+   * Each result includes a detached MJKSIG sidecar plus the signed manifest.
    */
   static signBatchDetached(
+    files: BatchFileInputV3[],
+    key: MajikKey,
+    options: SignBatchMapV3Options = {},
+  ): Promise<SignBatchMapV3Result> {
+    return MajikSignatureBatchV3.signMap(files, key, options);
+  }
+
+  /** Sign exact one-shot streams using V3 and a bounded-memory hash pass. */
+  static signBatchDetachedStream(
+    files: StreamingBatchFileInputV3[],
+    key: MajikKey,
+    options: BatchStreamingOptionsV3 = {},
+  ): Promise<SignBatchMapStreamV3Result> {
+    return MajikSignatureBatchV3.signMapStream(files, key, options);
+  }
+
+  /** Verify buffered files against an authenticated V3 MJKSMAP manifest. */
+  static verifyFilesFromMjksMap(
+    map: MajikSignatureMapV3,
+    files: BatchVerifyFileInputV3[],
+    options: BatchVerifyOptionsV3 = {},
+  ): Promise<BatchMapVerificationV3> {
+    return MajikSignatureBatchV3.verifyMap(map, files, options);
+  }
+
+  /** Verify one-shot streams against an authenticated V3 MJKSMAP manifest. */
+  static verifyFilesFromMjksMapStream(
+    map: MajikSignatureMapV3,
+    files: StreamingBatchVerifyInputV3[],
+    options: BatchStreamingVerifyOptionsV3 = {},
+  ): Promise<BatchMapVerificationV3> {
+    return MajikSignatureBatchV3.verifyMapStream(map, files, options);
+  }
+
+  /** Verify V3 batch files while resolving one supplied MajikKey as trust evidence. */
+  static verifyFilesFromMjksMapWithKey(
+    map: MajikSignatureMapV3,
+    files: BatchVerifyFileInputV3[],
+    key: MajikKey,
+    options: Omit<BatchVerifyOptionsV3, "trustProvider"> & {
+      trustProvider?: import("./core/trust/types.js").TrustProvider;
+    } = {},
+  ): Promise<BatchMapVerificationV3> {
+    return MajikSignatureBatchV3.verifyMapWithKey(map, files, key, options);
+  }
+
+  /** Aggregate V3 batch-file verification outcomes. */
+  static summarizeBatchVerification(
+    results: readonly BatchFileVerificationV3[],
+  ): BatchVerifySummaryV3 {
+    return MajikSignatureBatchV3.summarizeBatchVerification(results);
+  }
+
+  /** Explicit V2 buffered batch signing compatibility API. */
+  static signBatchDetachedV2(
     files: BatchFileInputV2[],
     key: MajikKey,
     options: BatchSignOptionsV2 = {},
@@ -1165,8 +1266,8 @@ export class MajikSignature {
     return MajikSignature.v2.signBatchDetached(files, key, options);
   }
 
-  /** Sign exact one-shot byte sources as a detached V2 batch. */
-  static signBatchDetachedStream(
+  /** Explicit V2 streaming batch signing compatibility API. */
+  static signBatchDetachedStreamV2(
     files: StreamingBatchFileInputV2[],
     key: MajikKey,
     options: BatchStreamingOptionsV2 = {},
@@ -1174,8 +1275,8 @@ export class MajikSignature {
     return MajikSignature.v2.signBatchDetachedStream(files, key, options);
   }
 
-  /** Verify buffered files against a V2 MJKSMAP with path-first relocation fallback. */
-  static verifyFilesFromMjksMap(
+  /** Explicit V2 buffered MJKSMAP verification compatibility API. */
+  static verifyFilesFromMjksMapV2(
     map: MajikSignatureMapV2,
     files: BatchVerifyInputV2[],
     options: BatchVerifyOptionsV2 = {},
@@ -1183,8 +1284,8 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFilesFromMjksMap(map, files, options);
   }
 
-  /** Verify one-shot byte streams against a V2 MJKSMAP without materializing files. */
-  static verifyFilesFromMjksMapStream(
+  /** Explicit V2 streaming MJKSMAP verification compatibility API. */
+  static verifyFilesFromMjksMapStreamV2(
     map: MajikSignatureMapV2,
     files: StreamingBatchVerifyInputV2[],
     options: BatchStreamingVerifyOptionsV2 = {},
@@ -1192,8 +1293,8 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFilesFromMjksMapStream(map, files, options);
   }
 
-  /** Verify a V2 batch using one MajikKey as the target signer trust source. */
-  static verifyFilesFromMjksMapWithKey(
+  /** Explicit V2 key-pinned MJKSMAP verification compatibility API. */
+  static verifyFilesFromMjksMapWithKeyV2(
     map: MajikSignatureMapV2,
     files: BatchVerifyInputV2[],
     key: MajikKey,
@@ -1204,8 +1305,8 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFilesFromMjksMapWithKey(map, files, key, options);
   }
 
-  /** Aggregate V2 batch results into status counts and an overall pass/fail value. */
-  static summarizeBatchVerification(
+  /** Explicit V2 batch summary compatibility API. */
+  static summarizeBatchVerificationV2(
     results: readonly FileVerifyResultV2[],
   ): BatchVerifySummaryV2 {
     return MajikSignature.v2.summarizeBatchVerification(results);
@@ -1219,8 +1320,25 @@ export class MajikSignature {
     return MajikSignature.v3.extractEnvelope(file, options);
   }
 
+  /** Explicitly named alias for current V3 envelope extraction. */
+  static extractEnvelopeV3(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ) {
+    return MajikSignature.v3.extractEnvelope(file, options);
+  }
+
   /** Apply a V3 signer-authenticated seal; the sealer must be an envelope participant. */
   static sealFile(
+    file: FileLike,
+    sealer: MajikKey,
+    options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: import("./core/hash/index.js").HashAlgorithmId } = {},
+  ) {
+    return MajikSignature.v3.sealFile(file, sealer, options);
+  }
+
+  /** Explicitly named alias for current V3 authenticated file sealing. */
+  static sealFileV3(
     file: FileLike,
     sealer: MajikKey,
     options: { timestamp?: string; mimeType?: string; forceFallback?: boolean; hashAlgorithm?: import("./core/hash/index.js").HashAlgorithmId } = {},
@@ -1250,8 +1368,35 @@ export class MajikSignature {
     return MajikSignature.v2.sealFile(file, sealedBy, options);
   }
 
-  /** Create a detached file signature bound to the supplied SignRoom session context. */
+  /** Create a detached V3 file signature bound to an authoritative SignRoom context. */
   static signSessionFile(
+    file: FileLike,
+    key: MajikKey,
+    options: SignRoomSignFileV3Options,
+  ): Promise<SignRoomSignFileDetachedV3Result> {
+    return MajikSignatureSessionV3.signFileDetached(file, key, options);
+  }
+
+  /** Create and embed a V3 file signature bound to an authoritative SignRoom context. */
+  static signSessionFileEmbedded(
+    file: FileLike,
+    key: MajikKey,
+    options: SignRoomSignFileV3Options,
+  ): Promise<SignRoomSignFileV3Result> {
+    return MajikSignatureSessionV3.signFile(file, key, options);
+  }
+
+  /** Verify a detached V3 SignRoom file against authoritative participant contexts. */
+  static verifySessionFile(
+    file: FileLike,
+    envelope: EnvelopeInputV3,
+    options: SignRoomVerifyFileV3Options,
+  ): Promise<SessionFileVerificationResultV3> {
+    return MajikSignatureSessionV3.verifyFileDetached(file, envelope, options);
+  }
+
+  /** Explicit V2 detached SignRoom signing compatibility API. */
+  static signSessionFileV2(
     file: FileLike,
     key: MajikKey,
     options: SessionFileSignOptionsV2,
@@ -1259,8 +1404,8 @@ export class MajikSignature {
     return MajikSignature.v2.signSessionFile(file, key, options);
   }
 
-  /** Verify detached session-bound signatures against caller-supplied contexts and trusted keys. */
-  static verifySessionFile(
+  /** Explicit V2 detached SignRoom verification compatibility API. */
+  static verifySessionFileV2(
     file: FileLike,
     envelope: EnvelopeInputV2,
     options: SessionFileVerifyOptionsV2,
@@ -1268,8 +1413,18 @@ export class MajikSignature {
     return MajikSignature.v2.verifySessionFile(file, envelope, options);
   }
 
-  /** Issue a v2 timestamp token for a prepared digest request using the TSA signing key. */
+  /** Issue a V3 timestamp token for a prepared V3 request using the TSA signing key. */
   static signTSA(
+    request: MajikTSARequestV3,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string; policyId?: string },
+    options: SignTSAOptionsV3 = {},
+  ): Promise<MajikTimestampV3> {
+    return MajikSignature.v3.signTSA(request, key, tsa, options);
+  }
+
+  /** Explicit V2 timestamp issuance compatibility API. */
+  static signTSAV2(
     request: MajikTSARequestV2,
     key: MajikKey,
     tsa: { id: string; signerFingerprint: string },

@@ -94,7 +94,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       participantProfile,
     );
 
-    const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
+    const issuer = await MajikSignature.signSessionFileV2(file, issuerKey, {
       sessionContext: issuerContext,
       contentType: "text/plain",
       policy: {
@@ -112,7 +112,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
         quorum: { minimumSigners: 2 },
       },
     });
-    const participant = await MajikSignature.signSessionFile(
+    const participant = await MajikSignature.signSessionFileV2(
       issuer.blob,
       participantKey,
       {
@@ -133,7 +133,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(participant.envelope.fileVersions).toHaveLength(2);
     expect(participant.envelope.alg).toEqual([KeyId.ED25519, KeyId.ML_DSA_87]);
 
-    const verified = await MajikSignature.verifySessionFile(
+    const verified = await MajikSignature.verifySessionFileV2(
       participant.blob,
       participant.mjksig,
       {
@@ -156,7 +156,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(verified.policyEvaluation.satisfied).toBe(true);
     expect(verified.policyEvaluation.trustedSatisfied).toBe(true);
 
-    const insufficientQuorum = await MajikSignature.verifySessionFile(
+    const insufficientQuorum = await MajikSignature.verifySessionFileV2(
       participant.blob,
       participant.mjksig,
       {
@@ -184,7 +184,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       "challenge-v2-signed",
       "unsigned-revision-policy",
     );
-    const signed = await MajikSignature.signSessionFile(file, issuerKey, {
+    const signed = await MajikSignature.signSessionFileV2(file, issuerKey, {
       sessionContext,
       contentType: "text/plain",
     });
@@ -212,7 +212,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       message: "Unsigned append must not be accepted",
     });
 
-    const verification = await MajikSignature.verifySessionFile(
+    const verification = await MajikSignature.verifySessionFileV2(
       signed.blob,
       unsignedEnvelope,
       {
@@ -237,7 +237,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       "challenge-v2-r1",
       "revision-policy",
     );
-    const first = await MajikSignature.signSessionFile(original, issuerKey, {
+    const first = await MajikSignature.signSessionFileV2(original, issuerKey, {
       sessionContext: issuerContext,
       contentType: "text/plain",
     });
@@ -272,7 +272,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       "challenge-v2-r2",
       "revision-policy",
     );
-    const second = await MajikSignature.signSessionFile(
+    const second = await MajikSignature.signSessionFileV2(
       new Blob([revisedBytes], { type: "text/plain" }),
       participantKey,
       {
@@ -289,7 +289,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       ),
     ).toBe(true);
 
-    const verified = await MajikSignature.verifySessionFile(
+    const verified = await MajikSignature.verifySessionFileV2(
       second.blob,
       second.mjksig,
       {
@@ -327,11 +327,11 @@ describe("SignRoom v2 session-bound file workflows", () => {
     const participantSigner =
       MajikSignature.v2.expectedSignerFromKey(participantKey);
 
-    const issuer = await MajikSignature.signSessionFile(file, issuerKey, {
+    const issuer = await MajikSignature.signSessionFileV2(file, issuerKey, {
       sessionContext: firstContext,
       expectedSigners: [issuerSigner, participantSigner],
     });
-    const participant = await MajikSignature.signSessionFile(
+    const participant = await MajikSignature.signSessionFileV2(
       issuer.blob,
       participantKey,
       {
@@ -340,7 +340,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
       },
     );
 
-    const reused = await MajikSignature.verifySessionFile(
+    const reused = await MajikSignature.verifySessionFileV2(
       participant.blob,
       participant.mjksig,
       {
@@ -357,7 +357,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     expect(reused.valid).toBe(false);
     expect(reused.reason).toMatch(/distinct one-time challenge/i);
 
-    const wrongSession = await MajikSignature.verifySessionFile(
+    const wrongSession = await MajikSignature.verifySessionFileV2(
       participant.blob,
       participant.mjksig,
       {
@@ -387,12 +387,12 @@ describe("SignRoom v2 session-bound file workflows", () => {
       "challenge-v2-tsa",
       "tsa-policy",
     );
-    const signed = await MajikSignature.signSessionFile(file, issuerKey, {
+    const signed = await MajikSignature.signSessionFileV2(file, issuerKey, {
       sessionContext,
       contentType: "text/plain",
     });
     const tsaSigner = MajikSignature.v2.expectedSignerFromKey(tsaKey);
-    const timestamp = await MajikSignature.signTSA(
+    const timestamp = await MajikSignature.signTSAV2(
       signed.signature.buildTSARequestPayload("signature"),
       tsaKey,
       {
@@ -412,7 +412,7 @@ describe("SignRoom v2 session-bound file workflows", () => {
     const timestampedEnvelope =
       signed.envelope.withSignature(timestampedSignature);
 
-    const verified = await MajikSignature.verifySessionFile(
+    const verified = await MajikSignature.verifySessionFileV2(
       signed.blob,
       timestampedEnvelope,
       {

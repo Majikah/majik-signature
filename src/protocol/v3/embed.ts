@@ -145,6 +145,24 @@ async function resolveEnvelope(input: EnvelopeInputV3): Promise<MajikSignatureEn
 
 /** Version-3 file signing, detached signing, verification, and sealing operations. */
 export class MajikSignatureEmbedV3 {
+  /**
+   * Return the canonical unsigned bytes used by V3 detached signing and
+   * verification. Batch workflows use this shared format-aware boundary so
+   * existing embedded metadata is stripped consistently before hashing.
+   */
+  static async prepareDetachedContent(
+    file: FileLike,
+    options: { mimeType?: string; forceFallback?: boolean } = {},
+  ): Promise<{ content: Uint8Array; handler: string; mimeType: string }> {
+    const prepared = await prepare(file, options);
+    const content = await stripDetached(prepared.handler, prepared.bytes);
+    return {
+      content: Uint8Array.from(content),
+      handler: prepared.handler.name,
+      mimeType: prepared.mimeType,
+    };
+  }
+
   /** Sign and embed a V3 envelope into a supported file format. */
   static async signFile(
     file: FileLike,

@@ -220,7 +220,7 @@ hash descriptors as the rest of the v2 record model.
 
 - `MajikSignatureV2.buildTSARequestPayload()` creates either a content-scope
   digest request or a signature-scope attestation digest request.
-- `MajikSignature.signTSA()` (or `MajikSignatureV2.signTSA()`) issues a
+- `MajikSignature.signTSAV2()` (or `MajikSignature.v2.signTSA()`) issues a
   version-2 TSA token. The token has its own `payloadVersion` so the
   application schema version remains independent from the signed TSA payload.
 - `withTSA()` returns a new immutable signature record and verifies the token
@@ -244,11 +244,11 @@ The session-aware file APIs have v2 counterparts:
   `MajikHash` under the separate `majik-signature-session-context-v2:`
   domain. SHA-256 is the default; callers may select another registered
   algorithm, and the chosen algorithm is carried in the digest descriptor.
-- `MajikSignature.signSessionFile()` binds the session ID, one-time
+- `MajikSignature.signSessionFileV2()` (or `MajikSignature.v2.signSessionFile()`) binds the session ID, one-time
   participant challenge, and immutable policy hash into each v2 signature.
   Each participant appends an explicit v2 FileVersion checkpoint, even when
   the underlying document bytes have not changed.
-- `MajikSignature.verifySessionFile()` requires caller-supplied,
+- `MajikSignature.verifySessionFileV2()` (or `MajikSignature.v2.verifySessionFile()`) requires caller-supplied,
   signer-keyed session contexts and public keys. It enforces a common session
   ID and policy hash, distinct one-time challenges, matching signer keys,
   allowlist integrity, per-signer revision-chain commitments, and the latest

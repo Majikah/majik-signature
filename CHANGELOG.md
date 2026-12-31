@@ -7,11 +7,16 @@
 - Make V3 the default for root raw-record signing, streaming signing, embedded/detached single-file workflows, and authenticated file seals.
 - Preserve V1/V2 parsing and verification by declared version; retain explicit V1/V2 handlers and V2-suffixed root single-file helpers.
 - Make the CLI V3-default for single-file signing, verification, detached signatures, and authenticated sealing, with mutually exclusive `--v1`, `--v2`, and `--v3` selectors.
-- Keep MJKSMAP, folder/batch processing, TSA, SignRoom, archive revisions/order, and chain-anchor workflows on V2 until corresponding V3 schemas are specified and tested.
+- Keep the existing folder/MJKSMAP/batch, SignRoom, and signing-order CLI command paths on V2 in 3.0.0; V3 SDK/root APIs provide authenticated MJKSMAP/batch, SignRoom context, TSA, revision, signing-order, and anchor protocols through their versioned interfaces.
 - Add caller-trusted V3 signer and sealer descriptor support, independent signer/sealer trust requirements, policy-required signer and quorum options, authenticated seal verification, and V3-aware inspect/can-sign dispatch.
 - Add root-facade and CLI regression coverage for V3 defaults, explicit V2 compatibility, version dispatch, and embedded/detached V3 workflows.
 - Consolidate migration and compatibility documentation; move IETF/RFC preparation and interoperability notes into the `ietf/` workspace.
 - Set package metadata to 3.0.0 for release-candidate validation. Publishing and tag creation remain separate, gated actions.
+
+- Make root `signTSA()`, SignRoom file methods, and buffered/streaming MJKSMAP batch methods V3-default; retain explicit `...V2` compatibility methods and V2 model aliases.
+- Add V3 streaming batch signing and verification with single-pass hashing, authenticated manifest coverage checks, relocation handling, key-pinned verification, and result summaries.
+- Add format-aware detached-content preparation so buffered batch signing and verification strip existing embedded Majik metadata consistently.
+- Preserve V2 `sealFileV2()` and `extractEnvelopeV2()` semantics; expose explicit V3 aliases while keeping unsuffixed methods V3-default.
 
 ### Completed V3 parity extensions in the 3.0.0 finalization
 
@@ -29,7 +34,7 @@
 - Replace hash-only sealing in the V3 path with a signer-authenticated V3 seal over a domain-separated envelope snapshot; expose cryptographic and trusted-sealer results separately.
 - Add V3 embedded/detached file workflows for the existing format-handler registry and fail closed on V1/V2 embedded artifacts rather than rewriting them.
 - Add non-destructive V1/V2 artifact byte-preservation evidence; this helper checks source-byte integrity only and does not verify or reissue legacy signatures.
-- Keep V3 MJKSMAP, SignRoom, TSA, archive-revision, and anchoring workflows on their existing V1/V2 implementations until separately specified and tested.
+- At this earlier implementation stage, V3 MJKSMAP, SignRoom, TSA, archive-revision, and anchoring workflows still used their existing V1/V2 implementations; the completed V3 parity extensions below supersede that interim boundary.
 - Target package major release 3.0.0 after the full compatibility and release gates pass.
 
 - Restrict GitHub OIDC `id-token: write` to the npm publish job, pin workflow actions to immutable commit SHAs, and isolate Slack notifications from publishing permissions. The `npm` GitHub environment and matching npm trusted-publisher environment binding must be configured by repository/package administrators before release.

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
+import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureSessionV3 } from "../src/protocol/v3/session.js";
 import type { ExpectedSignerV3, MajikSessionSigningContextV3 } from "../src/protocol/v3/types.js";
 import { getTestKey } from "./helpers/crypto.js";
@@ -169,5 +170,44 @@ describe("Majik Signature V3 SignRoom", () => {
     expect(result.contextValid).toBe(false);
     expect(result.valid).toBe(false);
     expect(result.reason).toMatch(/does not match/i);
+  });
+
+  it("uses V3 by default through the root session-file methods", async () => {
+    const file = new Blob(["root SignRoom V3 file bytes"], { type: "text/plain" });
+    const participantContext = context("root-file-challenge");
+    const signed = await MajikSignature.signSessionFile(file, issuer, {
+      context: participantContext,
+      timestamp: STAMP,
+      contentType: "text/plain",
+    });
+    expect(signed.envelope.version).toBe(3);
+    expect(signed.signature.version).toBe(3);
+    expect(signed.sessionContextHash).toEqual(signed.signature.sessionContextHash?.toJSON());
+
+    const verified = await MajikSignature.verifySessionFile(
+      file,
+      signed.envelope,
+      {
+        expectedSessionContexts: { [issuer.fingerprint]: participantContext },
+        expectedSigners: [expectedIssuer],
+        requireTrustedSigners: true,
+        now: new Date(STAMP),
+      },
+    );
+    expect(verified.valid).toBe(true);
+    expect(verified.contextValid).toBe(true);
+    expect(verified.envelope.cryptographicallyValid).toBe(true);
+  });
+
+  it("provides a root V3 embedded SignRoom signing method", async () => {
+    const file = new Blob(["root embedded SignRoom bytes"], { type: "text/plain" });
+    const participantContext = context("root-embedded-challenge");
+    const signed = await MajikSignature.signSessionFileEmbedded(file, issuer, {
+      context: participantContext,
+      timestamp: STAMP,
+      contentType: "text/plain",
+    });
+    expect(signed.envelope.version).toBe(3);
+    expect(signed.blob).toBeInstanceOf(Blob);
   });
 });

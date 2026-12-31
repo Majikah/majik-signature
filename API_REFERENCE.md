@@ -6,15 +6,15 @@ Start with the [main README](./README.md) for the package overview, supported al
 
 ## Protocol versions
 
-The package-root `MajikSignature` facade uses **V3 by default** for new raw records, streaming signatures, embedded/detached single-file operations, and authenticated seals. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `verify()`, and `verifyStream()` dispatch V1/V2/V3 record forms by their declared version. A failed verification is never retried using another protocol.
+The package-root `MajikSignature` facade uses **V3 by default** for new raw records, streaming signatures, embedded/detached single-file operations, authenticated seals, root TSA issuance, SignRoom file methods, and buffered/streaming MJKSMAP batch workflows. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `verify()`, and `verifyStream()` dispatch V1/V2/V3 record forms by their declared version. A failed verification is never retried using another protocol.
 
-The explicit `MajikSignature.v2` handler retains V2-native MJKSMAP, batch, SignRoom, V2 TSA tokens, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. V3 has its own timestamp-token format and does not reinterpret V1/V2 TSA records. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
+The root `Map`, `Batch`, and `Session` references point to V3 models. `MapV2`, `BatchV2`, and `SessionV2` remain available for explicit legacy use. The explicit `MajikSignature.v2` handler and root `...V2` aliases retain V2-native MJKSMAP, batch, SignRoom, V2 TSA tokens, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. V3 has its own timestamp-token format and does not reinterpret V1/V2 TSA records. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
 
 The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a mandatory issuer policy commitment and participant-authenticated envelope seals. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
 
 ## V3 API
 
-The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, V3 timestamp requests/tokens, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
+The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, V3 timestamp requests/tokens, authenticated MJKSMAP and buffered/streaming batch operations, SignRoom file-context operations, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
 
 ~~~ts
 const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
@@ -36,6 +36,44 @@ const result = await completed.verify({
 
 V3 CLI support covers single-file signing, verification, detached signatures, authenticated sealing, and the `tsa-request` / `tsa-attach` timestamp handoff. Separately, the V3 SDK defines MJKSMAP manifests, batch sign/verify, SignRoom context, revision chains, signing-order attestations, and chain-anchor requests. Those SDK APIs do not imply equivalent V3 CLI commands: the CLI's folder/MJKSMAP/batch, SignRoom, and signing-order workflows remain on the explicit V2 route in 3.0.0. Historical V1/V2 schemas and verifiers remain available independently.
 
+### Root facade workflow methods (V3 defaults)
+
+The following root methods create or verify V3 artifacts. V2 compatibility methods remain explicitly versioned.
+
+| Root method | V3 behavior |
+| --- | --- |
+| `MajikSignature.signTSA(request, key, tsa, options?)` | Issues a request-bound V3 timestamp token. Use `MajikSignature.signTSAV2()` for V2 tokens. |
+| `MajikSignature.signSessionFile(file, key, options)` | Creates a detached V3 SignRoom participant signature with a participant-specific session context. |
+| `MajikSignature.signSessionFileEmbedded(file, key, options)` | Creates and embeds a V3 SignRoom participant signature. |
+| `MajikSignature.verifySessionFile(file, envelope, options)` | Verifies V3 file bytes, each participant's authoritative session/challenge/policy context, signer policy, and caller-trusted signer requirements. |
+| `MajikSignature.signBatchDetached(files, key, options?)` | Signs buffered files as V3 detached envelopes and creates an issuer-authenticated V3 MJKSMAP manifest. |
+| `MajikSignature.signBatchDetachedStream(files, key, options?)` | Signs exact one-shot unsigned byte sources using bounded-memory hashing and creates a V3 MJKSMAP manifest. |
+| `MajikSignature.verifyFilesFromMjksMap(map, files, options?)` | Verifies buffered files against an authenticated V3 manifest using the same format-aware stripping rules as detached signing. |
+| `MajikSignature.verifyFilesFromMjksMapStream(map, files, options?)` | Verifies one-shot streams against a V3 manifest with a single pass across all required manifest digest algorithms. |
+| `MajikSignature.verifyFilesFromMjksMapWithKey(map, files, key, options?)` | Uses the supplied Majik Key as a caller-configured signer/sealer trust source for V3 verification. |
+| `MajikSignature.summarizeBatchVerification(results)` | Summarizes V3 per-file status, including verified, invalid, tampered, missing, and relocated counts. |
+| `MajikSignature.sealFile(file, sealer, options?)` / `extractEnvelope(file, options?)` | Uses V3 authenticated sealing and V3 envelope extraction. |
+
+For stream batch signing, each `source` must contain the exact canonical unsigned bytes. The stream workflow does not attempt to parse or strip embedded file metadata; use buffered format-aware inputs when you need that behavior. Both buffered and streaming verification require complete manifest coverage by default. Set `requireAllPresent: false` only when partial manifest verification is intentional.
+
+~~~ts
+const batch = await MajikSignature.signBatchDetached(
+  [{ path: "contracts/agreement.pdf", file }],
+  issuerKey,
+);
+const verification = await MajikSignature.verifyFilesFromMjksMap(
+  batch.manifest,
+  [{ path: "contracts/agreement.pdf", file }],
+  {
+    expectedSigners: [issuerDescriptor],
+    requireTrustedSigners: true,
+  },
+);
+const summary = MajikSignature.summarizeBatchVerification(verification.files);
+~~~
+
+Explicit V2 root compatibility methods are `signBatchDetachedV2()`, `signBatchDetachedStreamV2()`, `verifyFilesFromMjksMapV2()`, `verifyFilesFromMjksMapStreamV2()`, `verifyFilesFromMjksMapWithKeyV2()`, `summarizeBatchVerificationV2()`, `signSessionFileV2()`, `verifySessionFileV2()`, `signTSAV2()`, `sealFileV2()`, and `extractEnvelopeV2()`. The same historical operations remain available on `MajikSignature.v2`.
+
 ### V3 timestamp authority
 
 V3 uses a timestamp token schema distinct from the V1/V2 formats. The default
@@ -53,7 +91,7 @@ const envelope = await MajikSignature.v3.createEnvelope(contentBytes, signerKey,
 const subjectSignature = envelope.signatures[0]!;
 const request = subjectSignature.buildTSARequestPayload("signature");
 
-const token = await MajikSignature.v3.signTSA(
+const token = await MajikSignature.signTSA(
   request,
   tsaKey,
   {
@@ -1190,7 +1228,7 @@ const signed = await MajikSignature.v2.signBatchDetachedStream(
 - Verification resolves exact paths first. A digest mismatch at an existing path is `tampered`; only a missing path is eligible for content-hash relocation lookup.
 - Verification accepts trusted `ExpectedSignerV2` entries. When `expectedSigners` is supplied, embedded keys are not trusted unless `allowEmbeddedSigners: true` is explicitly selected.
 - Streaming verification hashes every hash algorithm represented in the manifest/envelopes during a single source pass. `totalBytes`, `maxBytes`, cancellation, chunk sizing, and progress are supported.
-- `verifyFilesFromMjksMapWithKey()` verifies the selected key's signer record. `requireAllPresent: true` promotes missing entries from per-file results to a thrown error.
+- `MajikSignature.v2.verifyFilesFromMjksMapWithKey()` verifies the selected key's signer record. `requireAllPresent: true` promotes missing entries from per-file results to a thrown error.
 
 ### Streaming inputs
 
@@ -1198,7 +1236,7 @@ The `StreamingByteSource` type accepts `Uint8Array`, `ArrayBuffer`, `Blob`, `Rea
 
 ### Versioned models and utilities
 
-The root export exposes `MajikSignatureEnvelopeV2`, `MajikSignatureMapV2`, `MajikSignatureRecordV2`, and their public data types. The facade also provides `MajikSignature.Envelope`, `MajikSignature.Map`, and `MajikSignature.Session` convenience references.
+The root export exposes `MajikSignatureEnvelopeV2`, `MajikSignatureMapV2`, `MajikSignatureRecordV2`, and their public data types. The facade's `MajikSignature.Envelope`, `Map`, `Batch`, and `Session` convenience references point to V3; use `MapV2`, `BatchV2`, `SessionV2`, `MajikSignature.v2`, or the explicit `...V2` root methods for historical V2 artifacts.
 
 The `@majikah/majik-signature/utils` subpath provides developer helpers:
 

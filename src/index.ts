@@ -37,6 +37,16 @@ export { MajikSignatureSessionV2 } from "./protocol/v2/session.js";
 export { MajikSignatureEnvelopeV2 } from "./protocol/v2/envelope.js";
 export { MajikSignatureEnvelopeV3 } from "./protocol/v3/envelope.js";
 export { MajikSignatureEmbedV3 } from "./protocol/v3/embed.js";
+export { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
+export { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
+export { MajikSignatureSessionV3 } from "./protocol/v3/session.js";
+export type * from "./protocol/v3/batch.js";
+export type {
+  SignRoomSignFileV3Options,
+  SignRoomSignFileV3Result,
+  SignRoomSignFileDetachedV3Result,
+  SignRoomVerifyFileV3Options,
+} from "./protocol/v3/session.js";
 export type { SealVerificationV2 } from "./protocol/v2/envelope.js";
 export type {
   SignOptionsV2,

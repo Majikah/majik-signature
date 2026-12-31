@@ -7,6 +7,13 @@ import { MajikSignatureRecordV1 } from "../src/protocol/v1/signature.js";
 import { MajikSignatureRecordV2 } from "../src/protocol/v2/signature.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
 import { MajikSignatureEnvelopeV3 } from "../src/protocol/v3/envelope.js";
+import { MajikSignatureEnvelopeV2 } from "../src/protocol/v2/envelope.js";
+import { MajikSignatureMapV2 } from "../src/protocol/v2/mjksmap.js";
+import { MajikSignatureMapV3 } from "../src/protocol/v3/mjksmap.js";
+import { MajikSignatureBatchV2 } from "../src/protocol/v2/batch.js";
+import { MajikSignatureBatchV3 } from "../src/protocol/v3/batch.js";
+import { MajikSignatureSessionV2 } from "../src/protocol/v2/session.js";
+import { MajikSignatureSessionV3 } from "../src/protocol/v3/session.js";
 
 import {
   bytesToBase64,
@@ -99,6 +106,16 @@ describe("MajikSignature root defaults and V2 compatibility", () => {
     expect(MajikSignature.v1.Signature).toBe(MajikSignatureRecordV1);
     expect(MajikSignature.Signature).toBe(MajikSignatureRecordV3);
     expect(MajikSignature.Envelope).toBe(MajikSignatureEnvelopeV3);
+    expect(MajikSignature.Map).toBe(MajikSignatureMapV3);
+    expect(MajikSignature.MapV3).toBe(MajikSignatureMapV3);
+    expect(MajikSignature.MapV2).toBe(MajikSignatureMapV2);
+    expect(MajikSignature.Batch).toBe(MajikSignatureBatchV3);
+    expect(MajikSignature.BatchV3).toBe(MajikSignatureBatchV3);
+    expect(MajikSignature.BatchV2).toBe(MajikSignatureBatchV2);
+    expect(MajikSignature.Session).toBe(MajikSignatureSessionV3);
+    expect(MajikSignature.SessionV3).toBe(MajikSignatureSessionV3);
+    expect(MajikSignature.SessionV2).toBe(MajikSignatureSessionV2);
+    expect(MajikSignature.v2.Envelope).toBe(MajikSignatureEnvelopeV2);
     expect(MajikSignature.v2.Signature).toBe(MajikSignatureRecordV2);
     expect("signFileV2" in MajikSignature).toBe(true);
     expect("verifyFileV2" in MajikSignature).toBe(true);
