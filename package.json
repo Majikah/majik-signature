@@ -68,6 +68,16 @@
       "types": "./dist/protocol/v3/index.d.ts",
       "import": "./dist/protocol/v3/index.js",
       "default": "./dist/protocol/v3/index.js"
+    },
+    "./implementations": {
+      "types": "./dist/core/implementations/index.d.ts",
+      "import": "./dist/core/implementations/index.js",
+      "default": "./dist/core/implementations/index.js"
+    },
+    "./implementations/contracts": {
+      "types": "./dist/core/implementations/contracts/index.d.ts",
+      "import": "./dist/core/implementations/contracts/index.js",
+      "default": "./dist/core/implementations/contracts/index.js"
     }
   },
   "bin": {
