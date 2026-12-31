@@ -250,3 +250,74 @@ export function buildTSACanonicalBytesV3(payload: MajikTSAPayloadV3): Uint8Array
   result.set(body, prefix.byteLength);
   return result;
 }
+
+export const MAJIK_MJKSMAP_MANIFEST_V3_DOMAIN = "majikah-mjksmap-manifest-v3:" as const;
+export const MAJIK_SIGNROOM_CONTEXT_V3_DOMAIN = "majikah-signroom-context-v3:" as const;
+
+/**
+ * Build the canonical domain-separated V3 MJKSMAP root payload.
+ * Entries must already be converted to the deterministic-CBOR wire model.
+ */
+export function buildMJKSMAPManifestPayloadV3(input: {
+  version: 3;
+  createdAt: string;
+  count: number;
+  entries: readonly unknown[];
+}): Uint8Array {
+  if (!input || input.version !== 3 || !Array.isArray(input.entries) ||
+      !Number.isSafeInteger(input.count) || input.count !== input.entries.length) {
+    throw new TypeError("V3 MJKSMAP manifest payload is malformed");
+  }
+  const body = encodeDeterministicCBOR({
+    version: 3,
+    createdAt: input.createdAt,
+    count: input.count,
+    entries: input.entries,
+  });
+  const prefix = new TextEncoder().encode(MAJIK_MJKSMAP_MANIFEST_V3_DOMAIN);
+  const result = new Uint8Array(prefix.byteLength + body.byteLength);
+  result.set(prefix);
+  result.set(body, prefix.byteLength);
+  return result;
+}
+
+/** V3 SignRoom context commitment; challenge IDs are participant-specific and single-use by policy. */
+export function buildSignRoomContextPayloadV3(input: {
+  version: 3;
+  sessionId: string;
+  challengeId: string;
+  policyHash: MajikHashJSON;
+}): Uint8Array {
+  const validateIdentifier = (value: unknown, field: string): asserts value is string => {
+    if (typeof value !== "string" || value.length === 0 || value.length > 256 || value.trim() !== value) {
+      throw new TypeError(field + " must be a non-empty identifier of at most 256 characters without surrounding whitespace");
+    }
+  };
+  if (!input || input.version !== 3) throw new TypeError("V3 SignRoom context version is invalid");
+  validateIdentifier(input.sessionId, "sessionId");
+  validateIdentifier(input.challengeId, "challengeId");
+  const body = encodeDeterministicCBOR({
+    version: 3,
+    sessionId: input.sessionId,
+    challengeId: input.challengeId,
+    policyHash: hashToCBOR(input.policyHash, "SignRoom policyHash"),
+  });
+  const prefix = new TextEncoder().encode(MAJIK_SIGNROOM_CONTEXT_V3_DOMAIN);
+  const result = new Uint8Array(prefix.byteLength + body.byteLength);
+  result.set(prefix);
+  result.set(body, prefix.byteLength);
+  return result;
+}
+
+/** Return the algorithm-tagged V3 SignRoom context commitment. */
+export function buildSignRoomContextHashV3(
+  input: {
+    version: 3;
+    sessionId: string;
+    challengeId: string;
+    policyHash: MajikHashJSON;
+  },
+  algorithm: import("./hash/index.js").HashAlgorithmId,
+): MajikHash {
+  return MajikHash.digest(buildSignRoomContextPayloadV3(input), algorithm);
+}
