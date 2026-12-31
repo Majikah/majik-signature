@@ -2,18 +2,14 @@
  * Versioned external chain-anchor capability.
  *
  * Provider evidence, request schemas and confirmation/finality rules are
- * intentionally supplied by the protocol-specific implementation.
+ * supplied by the protocol-specific implementation.
  */
 export interface MajikSignatureChainAnchorContract<
+  TCreateInput,
   TRequest,
-  TEvidence,
-  TProvider,
+  TVerifyInput,
   TVerification,
 > {
-  createRequest(input: TRequest): TRequest;
-  verify(
-    request: TRequest,
-    evidence: TEvidence,
-    provider: TProvider,
-  ): TVerification | Promise<TVerification>;
+  createRequest(input: TCreateInput): TRequest;
+  verify(input: TVerifyInput): TVerification | Promise<TVerification>;
 }
