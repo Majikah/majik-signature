@@ -394,3 +394,98 @@ describe("MajikSignature File Format Handlers", () => {
     },
   );
 });
+
+
+describe("duplicate Majik embedded signature blocks", () => {
+  const textEncoder = new TextEncoder();
+  const jpegIdentifier = textEncoder.encode("MAJIK\0");
+
+  function duplicateJpegMajikSegment(bytes: Uint8Array): Uint8Array {
+    let offset = 2;
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      if (marker === 0xd9) break;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+        offset += 2;
+        continue;
+      }
+      const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      const end = offset + 2 + length;
+      if (length < 2 || end > bytes.length) break;
+      const dataStart = offset + 4;
+      if (
+        marker === 0xef &&
+        jpegIdentifier.every((byte, index) => bytes[dataStart + index] === byte)
+      ) {
+        const segment = bytes.slice(offset, end);
+        return new Uint8Array([
+          ...bytes.slice(0, end),
+          ...segment,
+          ...bytes.slice(end),
+        ]);
+      }
+      offset = end;
+    }
+    throw new Error("Test JPEG does not contain a Majik APP15 segment");
+  }
+
+  function duplicatePngMajikChunk(bytes: Uint8Array): Uint8Array {
+    const keyword = textEncoder.encode("MajikSignature");
+    let offset = 8;
+    while (offset + 12 <= bytes.length) {
+      const length =
+        ((bytes[offset] << 24) |
+          (bytes[offset + 1] << 16) |
+          (bytes[offset + 2] << 8) |
+          bytes[offset + 3]) >>> 0;
+      const end = offset + 12 + length;
+      if (end > bytes.length) break;
+      const type = String.fromCharCode(
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
+      );
+      const dataStart = offset + 8;
+      if (
+        type === "iTXt" &&
+        keyword.every((byte, index) => bytes[dataStart + index] === byte) &&
+        bytes[dataStart + keyword.length] === 0
+      ) {
+        const chunk = bytes.slice(offset, end);
+        return new Uint8Array([
+          ...bytes.slice(0, end),
+          ...chunk,
+          ...bytes.slice(end),
+        ]);
+      }
+      offset = end;
+    }
+    throw new Error("Test PNG does not contain a Majik iTXt chunk");
+  }
+
+  it("rejects duplicate JPEG APP15 blocks instead of extracting or stripping only one", async () => {
+    const handler = new JpegHandler();
+    const embedded = await handler.embed(
+      loadFixture("sample.jpg"),
+      JSON.stringify({ version: 2, signatures: [] }),
+    );
+    const duplicated = duplicateJpegMajikSegment(embedded);
+
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik APP15/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik APP15/i);
+  });
+
+  it("rejects duplicate PNG iTXt blocks instead of extracting or stripping only one", async () => {
+    const handler = new PngHandler();
+    const embedded = await handler.embed(
+      loadFixture("sample.png"),
+      JSON.stringify({ version: 2, signatures: [] }),
+    );
+    const duplicated = duplicatePngMajikChunk(embedded);
+
+    await expect(handler.extract(duplicated)).rejects.toThrow(/multiple Majik iTXt/i);
+    await expect(handler.strip(duplicated)).rejects.toThrow(/multiple Majik iTXt/i);
+  });
+});

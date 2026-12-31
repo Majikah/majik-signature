@@ -24,7 +24,14 @@ const PNG_SIGNATURE = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
 const ITXT_TYPE = textEncode("iTXt");
-const IEND_TYPE = textEncode("IEND");\n\nclass DuplicateMajikPngChunkError extends Error {\n  constructor() {\n    super("PNG contains multiple Majik iTXt signature chunks");\n    this.name = "DuplicateMajikPngChunkError";\n  }\n}
+const IEND_TYPE = textEncode("IEND");
+
+class DuplicateMajikPngChunkError extends Error {
+  constructor() {
+    super("PNG contains multiple Majik iTXt signature chunks");
+    this.name = "DuplicateMajikPngChunkError";
+  }
+}
 
 /** Handle embedding/extraction of signature metadata in PNG ancillary chunks. */
 export class PngHandler implements FormatHandler {

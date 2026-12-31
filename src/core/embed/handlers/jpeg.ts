@@ -19,6 +19,13 @@ const JPEG_SOI = new Uint8Array([0xff, 0xd8]);
 const APP15_MARKER = new Uint8Array([0xff, 0xef]);
 const MAJIK_IDENTIFIER = textEncode("MAJIK\0");
 
+class DuplicateMajikJpegSegmentError extends Error {
+  constructor() {
+    super("JPEG contains multiple Majik APP15 signature segments");
+    this.name = "DuplicateMajikJpegSegmentError";
+  }
+}
+
 /** Handle embedding/extraction of signature metadata in JPEG application segments. */
 export class JpegHandler implements FormatHandler {
   readonly name = "JPEG";
