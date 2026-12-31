@@ -383,6 +383,7 @@ export class MajikSignatureRecordV3 {
       ...data,
       keys: Object.freeze(data.keys.map((entry) => Object.freeze({ ...entry }))) as unknown as SignerKeyEntryV3[],
       signatures: Object.freeze(data.signatures.map((entry) => Object.freeze({ ...entry }))) as unknown as SignatureEntryV3[],
+      ...(data.tsa ? { tsa: freezeTimestampV3(data.tsa) } : {}),
     });
     Object.freeze(this);
   }
@@ -391,6 +392,224 @@ export class MajikSignatureRecordV3 {
   get payloadVersion(): 3 { return 3; }
   get signerId(): MajikKeyFingerprint { return this.#data.signerId; }
   get keys(): readonly SignerKeyEntryV3[] { return this.#data.keys; }
+
+  buildTSARequestPayload(
+    scope: TSADigestScopeV3 = "signature",
+    signatureDigestAlgorithm: HashAlgorithmId = HASH_ALGORITHM_ID.SHA_256,
+  ): MajikTSARequestV3 {
+    if (scope !== "content" && scope !== "signature") throw new TypeError("V3 TSA scope must be content or signature");
+    if (!globalThis.crypto?.getRandomValues || !globalThis.crypto.randomUUID) {
+      throw new Error("A cryptographically secure random source is required for V3 TSA requests");
+    }
+    const digest = scope === "content" ? this.contentHash :
+      MajikHash.digest(buildSignatureAttestationBytesV3(this.toJSON()), signatureDigestAlgorithm);
+    return {
+      version: 3,
+      requestId: globalThis.crypto.randomUUID(),
+      digest: { ...digest.toJSON(), scope },
+      nonce: bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(32))),
+      signedAt: this.timestamp,
+    };
+  }
+
+  static async signTSA(
+    request: MajikTSARequestV3,
+    key: MajikKey,
+    tsa: { id: string; signerFingerprint: string; policyId?: string },
+    options: SignTSAOptionsV3 = {},
+  ): Promise<MajikTimestampV3> {
+    if (!key || typeof key.getKeypair !== "function" || key.isLocked) {
+      throw new Error("An unlocked MajikKey is required for V3 TSA signing");
+    }
+    if (!isRecord(request) || request.version !== 3 || typeof request.requestId !== "string" ||
+        request.requestId.trim().length === 0 || request.requestId.length > MAX_TSA_FIELD_CHARS ||
+        typeof request.signedAt !== "string" || !isRecord(request.digest)) {
+      throw new TypeError("V3 TSA request is malformed");
+    }
+    assertExactKeys(request, ["version", "requestId", "digest", "nonce", "signedAt"], "V3 TSA request");
+    assertExactKeys(request.digest as unknown as Record<string, unknown>, ["alg", "hash", "scope"], "V3 TSA request digest");
+    validTimestamp(request.signedAt, "TSA request signedAt");
+    const digest = MajikHash.fromJSON({ alg: request.digest.alg, hash: request.digest.hash });
+    if (request.digest.scope !== "content" && request.digest.scope !== "signature") {
+      throw new TypeError("V3 TSA request digest scope must be content or signature");
+    }
+    decodeCanonicalBase64(request.nonce, "TSA request nonce", 32);
+    if (!tsa || typeof tsa.id !== "string" || tsa.id.trim().length === 0 ||
+        tsa.id.length > MAX_TSA_FIELD_CHARS || tsa.signerFingerprint !== key.fingerprint) {
+      throw new TypeError("V3 TSA identity must match the timestamp authority signing key");
+    }
+    if (tsa.policyId !== undefined && (typeof tsa.policyId !== "string" ||
+        tsa.policyId.length === 0 || tsa.policyId.length > MAX_TSA_FIELD_CHARS)) {
+      throw new TypeError("V3 TSA policyId is malformed");
+    }
+    const timestamp = options.timestamp ?? new Date().toISOString();
+    validTimestamp(timestamp, "TSA timestamp");
+    if (Date.parse(timestamp) < Date.parse(request.signedAt)) {
+      throw new TypeError("V3 TSA timestamp cannot predate the signature's asserted timestamp");
+    }
+    if (options.accuracyMs !== undefined && (!Number.isSafeInteger(options.accuracyMs) ||
+        options.accuracyMs < 0 || options.accuracyMs > 86_400_000)) {
+      throw new TypeError("V3 TSA accuracyMs must be an integer between 0 and 86400000");
+    }
+    const id = options.id ?? globalThis.crypto?.randomUUID?.();
+    if (typeof id !== "string" || id.trim().length === 0 || id.length > MAX_TSA_FIELD_CHARS) {
+      throw new TypeError("V3 TSA token id must be a bounded non-empty string");
+    }
+    const algorithms = [...resolveSignatureAlgorithms(options.algorithms ?? DEFAULT_SIGNATURE_ALGORITHMS)]
+      .map((entry) => entry.keyId).sort(compareText);
+    const policy: MajikTimestampPolicyV3 = {
+      version: 3, tsaId: tsa.id, signerId: key.fingerprint, algorithms,
+    };
+    const policyHash = MajikHash.digest(
+      buildTimestampPolicyPayloadV3(policy),
+      options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
+    );
+    const payload: MajikTSAPayloadV3 = {
+      requestId: request.requestId,
+      digest: { ...digest.toJSON(), scope: request.digest.scope },
+      nonce: request.nonce,
+      timestamp,
+      ...(options.accuracyMs !== undefined ? { accuracyMs: options.accuracyMs } : {}),
+      tsa: {
+        id: tsa.id,
+        signerFingerprint: key.fingerprint,
+        ...(tsa.policyId !== undefined ? { policyId: tsa.policyId } : {}),
+      },
+    };
+    const signature = await MajikSignatureRecordV3.sign(buildTSACanonicalBytesV3(payload), key, {
+      algorithms,
+      hashAlgorithm: options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA_256,
+      policyHash,
+      timestamp,
+    });
+    return parseTimestampV3({ version: 3, payloadVersion: 3, id, payload, policy, signature: signature.toJSON() });
+  }
+
+  async withTSA(timestamp: MajikTimestampV3, options: TSAVerificationOptionsV3 = {}): Promise<MajikSignatureRecordV3> {
+    if (this.#data.tsa) throw new TypeError("A V3 TSA token is already attached to this signature");
+    const parsed = parseTimestampV3(timestamp);
+    const candidate = MajikSignatureRecordV3.fromJSON({ ...this.toJSON(), tsa: parsed });
+    const result = await candidate.verifyTSA(options);
+    if (!result.valid) throw new TypeError("V3 TSA token validation failed: " + (result.reason ?? "unknown error"));
+    return candidate;
+  }
+
+  async verifyTSA(options: TSAVerificationOptionsV3 = {}): Promise<TSAVerificationResultV3> {
+    const timestamp = this.#data.tsa;
+    if (!timestamp) return {
+      valid: false, cryptographicallyValid: false, trusted: false,
+      requestMatched: false, fresh: false, reason: "No V3 timestamp token is attached",
+    };
+    const now = options.now ?? new Date();
+    if (!Number.isFinite(now.getTime())) throw new TypeError("TSA verification now must be a valid Date");
+    if (options.maxAgeMs !== undefined && (!Number.isSafeInteger(options.maxAgeMs) || options.maxAgeMs < 0)) {
+      throw new TypeError("TSA maxAgeMs must be a non-negative safe integer");
+    }
+    const futureSkew = options.maxFutureSkewMs ?? 0;
+    if (!Number.isSafeInteger(futureSkew) || futureSkew < 0) {
+      throw new TypeError("TSA maxFutureSkewMs must be a non-negative safe integer");
+    }
+    const tokenSigner = MajikSignatureRecordV3.fromJSON(timestamp.signature);
+    const base = {
+      tsaId: timestamp.payload.tsa.id,
+      signerId: tokenSigner.signerId,
+      timestamp: timestamp.payload.timestamp,
+      digest: { ...timestamp.payload.digest },
+      ...(timestamp.payload.accuracyMs !== undefined ? { accuracyMs: timestamp.payload.accuracyMs } : {}),
+    };
+    const expectedDigest = timestamp.payload.digest.scope === "content" ? this.#contentHash :
+      MajikHash.digest(buildSignatureAttestationBytesV3(this.toJSON()), timestamp.payload.digest.alg);
+    if (!expectedDigest.equals(MajikHash.fromJSON(timestamp.payload.digest))) return {
+      ...base, valid: false, cryptographicallyValid: false, trusted: false,
+      requestMatched: false, fresh: false,
+      reason: timestamp.payload.digest.scope === "signature"
+        ? "V3 TSA digest does not match the canonical V3 signature attestation"
+        : "V3 TSA digest does not match the signed content hash",
+    };
+
+    let requestMatched = false;
+    if (options.expectedRequest !== undefined) {
+      const request = options.expectedRequest;
+      try {
+        if (!isRecord(request) || request.version !== 3 || !isRecord(request.digest)) {
+          throw new TypeError("Expected V3 TSA request is malformed");
+        }
+        assertExactKeys(request, ["version", "requestId", "digest", "nonce", "signedAt"], "expected TSA request");
+        const requestDigest = MajikHash.fromJSON({ alg: request.digest.alg, hash: request.digest.hash });
+        requestMatched = request.requestId === timestamp.payload.requestId &&
+          request.signedAt === this.#data.timestamp &&
+          request.nonce === timestamp.payload.nonce &&
+          request.digest.scope === timestamp.payload.digest.scope &&
+          requestDigest.equals(MajikHash.fromJSON(timestamp.payload.digest));
+      } catch {
+        requestMatched = false;
+      }
+      if (!requestMatched) return {
+        ...base, valid: false, cryptographicallyValid: false, trusted: false,
+        requestMatched: false, fresh: false,
+        reason: "V3 TSA token does not match the expected request ID, nonce, signedAt, scope, or digest",
+      };
+    }
+
+    const ageMs = now.getTime() - Date.parse(timestamp.payload.timestamp);
+    const fresh = ageMs >= -futureSkew &&
+      (options.maxAgeMs === undefined || ageMs <= options.maxAgeMs) &&
+      Date.parse(timestamp.payload.timestamp) >= Date.parse(this.#data.timestamp);
+    const canonical = buildTSACanonicalBytesV3(timestamp.payload);
+    const cryptoResult = await MajikSignatureRecordV3.verify(
+      canonical,
+      tokenSigner,
+      { signerId: tokenSigner.signerId, keys: tokenSigner.keys.map((entry) => ({ ...entry })) },
+      { now },
+    );
+    if (!fresh || !cryptoResult.valid) return {
+      ...base,
+      valid: false,
+      cryptographicallyValid: cryptoResult.valid,
+      trusted: false,
+      requestMatched,
+      fresh,
+      reason: !fresh
+        ? "V3 TSA token is stale or its timestamp is outside the allowed future skew"
+        : (cryptoResult.reason ?? "V3 TSA signature verification failed"),
+    };
+
+    const verificationTime = now.toISOString();
+    let resolution: TrustedSignerResolution | undefined;
+    if (options.expectedTsa) {
+      resolution = {
+        signerId: options.expectedTsa.signerId,
+        identityStatus: "trusted",
+        authorizedPurposes: ["timestamp-authority"],
+        keys: options.expectedTsa.keys.map((entry) => ({ ...entry, status: "active" as const })),
+        sourceId: "explicit-expected-tsa",
+      };
+    } else if (options.trustProvider) {
+      resolution = (await options.trustProvider.resolveSigner({
+        signerId: tokenSigner.signerId,
+        purpose: "timestamp-authority",
+        algorithms: tokenSigner.algorithms,
+        signedAt: timestamp.payload.timestamp,
+        verificationTime,
+      })) ?? undefined;
+    }
+    const trustEvaluation = evaluateSignerTrust(
+      tokenSigner.toJSON(),
+      resolution,
+      "timestamp-authority",
+      { signedAt: timestamp.payload.timestamp, verificationTime },
+    );
+    return {
+      ...base,
+      valid: true,
+      cryptographicallyValid: true,
+      trusted: trustEvaluation.status === "trusted",
+      requestMatched,
+      fresh: true,
+      trustEvaluation,
+    };
+  }
+
   get algorithms(): readonly KeyId[] { return this.#data.signatures.map((entry) => entry.alg); }
   get contentHash(): MajikHash { return MajikHash.fromJSON(this.#data.contentHash); }
   get contentType(): string | undefined { return this.#data.contentType; }
@@ -404,6 +623,8 @@ export class MajikSignatureRecordV3 {
   get sessionContextHash(): MajikHash | undefined {
     return this.#data.sessionContextHash ? MajikHash.fromJSON(this.#data.sessionContextHash) : undefined;
   }
+  get tsa(): MajikTimestampV3 | undefined { return this.#data.tsa ? cloneTimestampV3(this.#data.tsa) : undefined; }
+  get hasTSA(): boolean { return this.#data.tsa !== undefined; }
 
   static isRecordInstance(value: unknown): value is MajikSignatureRecordV3 {
     return value instanceof MajikSignatureRecordV3;
@@ -501,7 +722,7 @@ export class MajikSignatureRecordV3 {
     assertExactKeys(input, [
       "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
       "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
-      "sessionContextHash",
+      "sessionContextHash", "tsa",
     ], "V3 signature record");
     validTimestamp(input.timestamp, "timestamp");
     if (input.validUntil !== undefined) validTimestamp(input.validUntil, "validUntil");
@@ -511,6 +732,7 @@ export class MajikSignatureRecordV3 {
     const policyHash = MajikHash.fromJSON(input.policyHash);
     const versionChainHash = input.versionChainHash === undefined ? undefined : MajikHash.fromJSON(input.versionChainHash);
     const sessionContextHash = input.sessionContextHash === undefined ? undefined : MajikHash.fromJSON(input.sessionContextHash);
+    const tsa = input.tsa === undefined ? undefined : parseTimestampV3(input.tsa);
     if (input.contentType !== undefined &&
         (typeof input.contentType !== "string" || input.contentType.length > MAX_CONTENT_TYPE_CHARS)) {
       throw new TypeError("contentType is malformed or oversized");
@@ -567,6 +789,7 @@ export class MajikSignatureRecordV3 {
       ...(input.validUntil !== undefined ? { validUntil: input.validUntil as string } : {}),
       ...(versionChainHash ? { versionChainHash: versionChainHash.toJSON() } : {}),
       ...(sessionContextHash ? { sessionContextHash: sessionContextHash.toJSON() } : {}),
+      ...(tsa ? { tsa } : {}),
     }, V3_RECORD_TOKEN);
   }
 
@@ -588,6 +811,7 @@ export class MajikSignatureRecordV3 {
       ...(this.#data.validUntil !== undefined ? { validUntil: this.#data.validUntil } : {}),
       ...(this.#data.versionChainHash ? { versionChainHash: { ...this.#data.versionChainHash } } : {}),
       ...(this.#data.sessionContextHash ? { sessionContextHash: { ...this.#data.sessionContextHash } } : {}),
+      ...(this.#data.tsa ? { tsa: cloneTimestampV3(this.#data.tsa) } : {}),
     };
   }
 
