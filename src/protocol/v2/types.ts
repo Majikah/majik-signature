@@ -335,6 +335,7 @@ export interface SignatoriesResultV2 {
   pending: SignatoryInfoV2[];
 }
 
+/** Filter selecting all expected signers, signers who have signed, or signers still pending in a V2 envelope. */
 export type SignatoriesFilterV2 = "all" | "signed" | "pending";
 
 /** Structural V2 seal metadata. This is not a verification result. */
@@ -377,6 +378,7 @@ export interface FileChainVerificationV2 {
   sealIntegrity: { valid: boolean; reason?: string };
 }
 
+/** JSON representation of a historical V2 multi-signature envelope, including its policy, algorithm set, signatures, and optional seal. */
 export interface MultiSigEnvelopeV2JSON {
   version: 2;
   alg: KeyId[];

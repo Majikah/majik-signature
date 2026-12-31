@@ -41,6 +41,7 @@ export interface RsaSignatureOptions {
   readonly saltLength?: number;
 }
 
+/** Named message and private-key bytes supplied to one signature primitive. Named fields prevent accidental argument-order mistakes. */
 export interface SignatureSignInput {
   readonly message: Uint8Array;
   readonly privateKey: Uint8Array;

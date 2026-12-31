@@ -175,6 +175,7 @@ function entryFromCBOR(input: unknown, index: number): MjksMapEntryV3 {
   }, index);
 }
 
+/** Options for creating a V3 MJKSMAP manifest, including its creation time and issuer-selected signing algorithms. */
 export interface CreateMjksMapV3Options {
   createdAt?: string;
   issuerAlgorithms?: readonly KeyId[];
@@ -196,6 +197,7 @@ function canonicalEntries(entries: readonly MjksMapEntryV3[]): MjksMapEntryV3[] 
   return normalized;
 }
 
+/** V3 MJKSMAP builder and verifier. It creates a canonical path-to-content manifest authenticated by an issuer envelope. */
 export class MajikSignatureMapV3 implements MajikSignatureMapContract<3, MjksMapEntryV3, unknown> {
   readonly #createdAt: string;
   readonly #entries: readonly MjksMapEntryV3[];

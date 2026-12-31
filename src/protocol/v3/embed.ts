@@ -89,6 +89,7 @@ async function embeddedEnvelope(
   }
 }
 
+/** Input accepted by V3 envelope parsing and file verification. Values may be an envelope object, its JSON representation, a binary CBOR encoding, or a detached MJKSIG sidecar. */
 export type EnvelopeInputV3 =
   | MajikSignatureEnvelopeV3
   | MultiSigEnvelopeV3JSON
@@ -96,6 +97,7 @@ export type EnvelopeInputV3 =
   | Uint8Array
   | ArrayBuffer;
 
+/** Options for preparing and signing an embedded or detached V3 file, including the selected algorithms, issuer policy, MIME type, and format-handler fallback behavior. */
 export interface SignFileV3Options extends Omit<CreateEnvelopeV3Options, "signers" | "algorithms"> {
   /** Algorithm set for this signer; defaults to the issuer's committed profile. */
   algorithms?: readonly KeyId[];
@@ -107,11 +109,13 @@ export interface SignFileV3Options extends Omit<CreateEnvelopeV3Options, "signer
   forceFallback?: boolean;
 }
 
+/** Options for verifying a V3 file envelope. Signer, sealer, TSA, timestamp, quorum, and algorithm-trust requirements remain controlled by the caller. */
 export interface VerifyFileV3Options extends Omit<VerifyEnvelopeOptionsV3, "content"> {
   mimeType?: string;
   forceFallback?: boolean;
 }
 
+/** Result of embedded V3 file signing, including the signed file bytes, immutable envelope, final signer record, and selected handler metadata. */
 export interface SignFileV3Result {
   blob: Blob;
   envelope: MajikSignatureEnvelopeV3;
@@ -120,6 +124,7 @@ export interface SignFileV3Result {
   mimeType: string;
 }
 
+/** Result of detached V3 file signing. `blob` contains the canonical unsigned file bytes and `mjksig` contains the serialized detached envelope sidecar. */
 export interface SignFileDetachedV3Result {
   blob: Blob;
   envelope: MajikSignatureEnvelopeV3;
@@ -129,6 +134,7 @@ export interface SignFileDetachedV3Result {
   mimeType: string;
 }
 
+/** V3 file-verification result combined with the parsed envelope and the file handler information used for processing. */
 export interface FileVerificationV3 extends EnvelopeVerificationV3 {
   envelope: MajikSignatureEnvelopeV3;
   handler: string;
