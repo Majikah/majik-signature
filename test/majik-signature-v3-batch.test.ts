@@ -142,6 +142,24 @@ describe("Majik Signature V3 batch", () => {
     expect(keyPinned.valid).toBe(true);
   });
 
+  it("uses format-aware unsigned bytes for previously embedded V3 file metadata", async () => {
+    const source = new Blob(["pre-existing embedded signature"], { type: "text/plain" });
+    const previouslySigned = await MajikSignature.signFile(source, signer, { timestamp: STAMP });
+    const batch = await MajikSignature.signBatchDetached([
+      { path: "documents/already-signed.txt", file: previouslySigned.blob },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    });
+    const verification = await MajikSignature.verifyFilesFromMjksMap(
+      batch.manifest,
+      [{ path: "documents/already-signed.txt", file: previouslySigned.blob }],
+      { expectedSigners: [expected], requireTrustedSigners: true, now: new Date(STAMP) },
+    );
+    expect(verification.valid).toBe(true);
+    expect(verification.files[0]?.status).toBe("path_match");
+  });
+
   it("rejects truncated V3 batch streams and duplicate normalized paths", async () => {
     const bytes = new TextEncoder().encode("declared longer than source");
     const truncated = async function* () {
