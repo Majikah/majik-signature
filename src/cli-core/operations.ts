@@ -160,7 +160,15 @@ function expectedSignersForEnvelopeV2(
     );
   }
 
-  return dedupeExpectedSignersV2(signers);
+  const bySigner = new Map<string, ExpectedSignerV2>();
+  for (const signer of signers) {
+    if (bySigner.has(signer.signerId)) {
+      throw new Error(`Multiple trusted-key inputs identify signer ${signer.signerId}; provide that signer only once.`);
+    }
+    bySigner.set(signer.signerId, signer);
+  }
+
+  return [...bySigner.values()];
 }
 
 function result(
@@ -1990,8 +1998,18 @@ async function verifyV2MapFolder(
       continue;
     }
     const envelope = MajikSignatureEnvelopeV2.fromJSON(entry.envelope);
-    let expectedSigners = expectedSignersForEnvelopeV2(envelope, trustedKey, publicDescriptors);
-    if (expectedSigners.length === 0) expectedSigners = [];
+    let expectedSigners: ExpectedSignerV2[];
+    try {
+      expectedSigners = expectedSignersForEnvelopeV2(envelope, trustedKey, publicDescriptors);
+    } catch (error) {
+      fileResults.push({
+        path: file.relativePath,
+        status: "invalid",
+        reason: errorMessage(error),
+        signatures: [],
+      });
+      continue;
+    }
     const verification = await MajikSignatureEmbedV2.verifyFileDetached(file.blob, envelope, {
       mimeType: entry.mimeType ?? file.mimeType,
       ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
