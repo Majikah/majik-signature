@@ -142,6 +142,30 @@ describe("Majik Signature V3 batch", () => {
     expect(keyPinned.valid).toBe(true);
   });
 
+  it("rejects a supplied MajikKey that is not a signer in the root or file envelopes", async () => {
+    const wrongKey = await getTestKey();
+    const file = new Blob(["key-pinned V3 batch"], { type: "text/plain" });
+    const signed = await MajikSignature.signBatchDetached([
+      { path: "keys/pinned.txt", file },
+    ], signer, {
+      fileOptions: { timestamp: STAMP },
+      manifestOptions: { createdAt: STAMP, timestamp: STAMP },
+    });
+
+    const result = await MajikSignature.verifyFilesFromMjksMapWithKey(
+      signed.manifest,
+      [{ path: "keys/pinned.txt", file }],
+      wrongKey,
+      { now: new Date(STAMP) },
+    );
+
+    expect(result.valid).toBe(false);
+    expect(result.manifestVerification.valid).toBe(false);
+    expect(result.manifestVerification.reason).toMatch(/expected V3 signer/i);
+    expect(result.files[0]?.valid).toBe(false);
+    expect(result.files[0]?.reason).toMatch(/expected V3 signer/i);
+  });
+
   it("uses format-aware unsigned bytes for previously embedded V3 file metadata", async () => {
     const source = new Blob(["pre-existing embedded signature"], { type: "text/plain" });
     const previouslySigned = await MajikSignature.signFile(source, signer, { timestamp: STAMP });
