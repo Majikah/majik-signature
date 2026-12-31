@@ -1,6 +1,6 @@
 # Security Assurance and Release Publishing
 
-This guide describes repeatable repository security checks and the operational controls required for package publication. It complements [SECURITY.md](.../SECURITY.md). Passing automated checks is not a cryptographic audit and does not prove that an implementation is vulnerability-free.
+This guide describes repeatable repository security checks and the operational controls required for package publication. It complements [SECURITY.md](../SECURITY.md). Passing automated checks is not a cryptographic audit and does not prove that an implementation is vulnerability-free.
 
 ## Automated security assurance
 
