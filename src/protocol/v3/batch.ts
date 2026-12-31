@@ -407,13 +407,16 @@ export class MajikSignatureBatchV3 {
       };
       const envelope = await protocol.createEnvelopeFromHash(result.hash, signer, {
         ...policy,
-        ...(fileOptions.algorithms ? { issuerAlgorithms: fileOptions.algorithms } : {}),
+        ...(fileOptions.issuerAlgorithms !== undefined || fileOptions.algorithms !== undefined
+          ? { issuerAlgorithms: fileOptions.issuerAlgorithms ?? fileOptions.algorithms }
+          : {}),
         hashAlgorithm,
         ...(fileOptions.timestamp !== undefined ? { timestamp: fileOptions.timestamp } : {}),
         ...(fileOptions.contentType !== undefined || input.mimeType !== undefined
           ? { contentType: fileOptions.contentType ?? input.mimeType }
           : {}),
         ...(fileOptions.validUntil !== undefined ? { validUntil: fileOptions.validUntil } : {}),
+        ...(fileOptions.sessionContextHash !== undefined ? { sessionContextHash: fileOptions.sessionContextHash } : {}),
         ...(fileOptions.algorithmPolicyProvider
           ? { algorithmPolicyProvider: fileOptions.algorithmPolicyProvider }
           : {}),
