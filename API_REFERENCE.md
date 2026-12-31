@@ -8,13 +8,13 @@ Start with the [main README](./README.md) for the package overview, supported al
 
 The package-root `MajikSignature` facade uses **V3 by default** for new raw records, streaming signatures, embedded/detached single-file operations, and authenticated seals. Root `fromJSON()`, `deserialize()`, `fromCBOR()`, `verify()`, and `verifyStream()` dispatch V1/V2/V3 record forms by their declared version. A failed verification is never retried using another protocol.
 
-The explicit `MajikSignature.v2` handler retains V2-native MJKSMAP, batch, SignRoom, TSA, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
+The explicit `MajikSignature.v2` handler retains V2-native MJKSMAP, batch, SignRoom, V2 TSA tokens, archive-revision, signing-order, chain-anchor, and V2 hash-seal workflows. V3 has its own timestamp-token format and does not reinterpret V1/V2 TSA records. Use `MajikSignature.v1` or the `@majikah/majik-signature/v1` entry point when a workflow explicitly requires V1 writes or V1-specific file behavior. V2 single-file helpers also remain available through `signFileV2()`, `signFileDetachedV2()`, `verifyFileV2()`, and `verifyFileDetachedV2()`.
 
 The current root-default signature profile is V3 **Ed25519 + ML-DSA-87**, with a mandatory issuer policy commitment and participant-authenticated envelope seals. See [V3_PROTOCOL_SPEC.md](./V3_PROTOCOL_SPEC.md), [MIGRATION_V3.md](./MIGRATION_V3.md), and [V3_COMPATIBILITY_MATRIX.md](./V3_COMPATIBILITY_MATRIX.md).
 
 ## V3 API
 
-The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
+The root facade and explicit `MajikSignature.v3` handler (also exported at `@majikah/majik-signature/v3`) expose V3 record signing and verification, policy-bound envelopes, co-signing, distinct-signer quorum evaluation, authenticated seals, V3 timestamp requests/tokens, deterministic CBOR/MJKSIG serialization, supported-format embedded/detached files, and legacy byte-preservation helpers.
 
 ~~~ts
 const issuerDescriptor = MajikSignature.v3.expectedSignerFromKey(issuerKey);
@@ -34,7 +34,104 @@ const result = await completed.verify({
 });
 ~~~
 
-V3 CLI support covers single-file signing, verification, detached signatures, and authenticated sealing. V3 does not define MJKSMAP batch, SignRoom, TSA, archive-revision, or anchoring schemas; those workflows remain explicitly on V2.
+V3 CLI support covers single-file signing, verification, detached signatures, authenticated sealing, and the `tsa-request` / `tsa-attach` timestamp handoff. V3 does not define MJKSMAP batch, SignRoom, archive-revision, signing-order, or chain-anchor schemas; those workflows remain explicitly on V2.
+
+### V3 timestamp authority
+
+V3 uses a timestamp token schema distinct from the V1/V2 formats. The default
+request scope is `signature`, which hashes the completed V3 signature
+attestation (excluding the optional attached TSA token) under a dedicated
+domain separator. A `content`-scope token timestamps only the content digest
+and is **not** evidence that the signature record itself existed at the TSA
+time.
+
+```ts
+const envelope = await MajikSignature.v3.createEnvelope(contentBytes, signerKey, {
+  signers: { mode: "allowlist", allowedSigners: [signerDescriptor] },
+  algorithms: { mode: "issuer" },
+});
+const subjectSignature = envelope.signatures[0]!;
+const request = subjectSignature.buildTSARequestPayload("signature");
+
+const token = await MajikSignature.v3.signTSA(
+  request,
+  tsaKey,
+  {
+    id: "tsa.example",
+    signerFingerprint: tsaKey.fingerprint,
+  },
+  { accuracyMs: 250 },
+);
+
+const stamped = await envelope.withTSA(
+  signerKey.fingerprint,
+  token,
+  { expectedRequest: request },
+);
+
+const verification = await stamped.verify({
+  expectedSigners: [signerDescriptor],
+  trustProvider,
+  requireTrustedSigners: true,
+  requireTrustedTimestamps: true,
+  maxTimestampAgeMs: 24 * 60 * 60 * 1000,
+});
+
+if (!verification.valid || !verification.timestampTrustSatisfied) {
+  throw new Error(verification.reason ?? "Trusted V3 timestamp requirements failed");
+}
+```
+
+The token signs the request ID, nonce, digest scope, digest descriptor,
+timestamp, TSA identity, and optional accuracy metadata. The V3 TSA policy hash
+commits to the TSA identity and sorted signature algorithms. The verifier
+checks the digest again, verifies the TSA's nested V3 signature and its policy
+commitment, applies freshness limits, and evaluates the authority using an
+explicit `expectedTsa` descriptor or a `TrustProvider` resolution with
+purpose `timestamp-authority`.
+
+A self-consistent token can be `valid` and `cryptographicallyValid` while
+`trusted` is false. Only a valid, trusted **signature-scope** token is used
+internally as trusted time evidence for historical key/authorization lifecycle
+checks. A signed `accuracyMs` value is TSA-declared metadata, not proof of
+clock accuracy. The nonce and request ID bind a response to a saved request;
+they do not replace server-side replay tracking. See [TSA_SPEC.md](./TSA_SPEC.md)
+and [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json).
+
+### V3 algorithm lifecycle policy
+
+Algorithm lifecycle is independent from the signature-handler registry. An
+application can supply a `SignatureAlgorithmPolicyProvider` to V3 signing,
+verification, envelope, and timestamp operations:
+
+- `active`: permits new signatures and verification.
+- `verify-only`: rejects new signatures but permits historical verification.
+- `disabled`: rejects both operations.
+- `unknown`, missing, malformed, or failed provider responses: fail closed.
+
+Without a provider, the SDK retains its existing local registry behavior.
+The SDK does not discover or call a remote policy service implicitly.
+
+```ts
+const algorithmPolicyProvider: SignatureAlgorithmPolicyProvider = {
+  resolveAlgorithm: ({ algorithm }) => ({
+    algorithm,
+    status: "active",
+    sourceId: "application-algorithm-policy",
+  }),
+};
+
+const created = await MajikSignature.v3.createEnvelope(contentBytes, signerKey, {
+  signers: { mode: "open" },
+  algorithms: { mode: "issuer" },
+  algorithmPolicyProvider,
+});
+
+const checked = await created.verify({
+  algorithmPolicyProvider,
+  expectedSigners: [signerDescriptor],
+});
+```
 
 ### Caller-supplied V3 trust and key lifecycle
 
