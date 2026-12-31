@@ -572,7 +572,6 @@ export class MajikSignatureRecordV3 {
     }
     const tokenSigner = MajikSignatureRecordV3.fromJSON(timestamp.signature);
     const base = {
-      algorithmPolicy: undefined,
       tsaId: timestamp.payload.tsa.id,
       signerId: tokenSigner.signerId,
       timestamp: timestamp.payload.timestamp,
@@ -1002,8 +1001,16 @@ export class MajikSignatureRecordV3 {
     for (const entry of record.signatures) {
       const key = record.keys.find((candidate) => candidate.id === entry.alg)!;
       const valid = await SignatureValidator.verify({ keyId: entry.alg, message: payload, signature: entry.signature, publicKey: key.publicKey });
-      if (!valid) return { valid: false, signerId: record.signerId, timestamp: record.timestamp, reason: `Invalid ${entry.alg} signature` };
+      if (!valid) return { valid: false, signerId: record.signerId, timestamp: record.timestamp, algorithmPolicy, reason: `Invalid ${entry.alg} signature` };
     }
-    return { valid: true, signerId: record.signerId, contentHash: record.contentHash.toJSON(), policyHash: record.policyHash.toJSON(), algorithms: record.algorithms, timestamp: record.timestamp };
+    return {
+      valid: true,
+      signerId: record.signerId,
+      contentHash: record.contentHash.toJSON(),
+      policyHash: record.policyHash.toJSON(),
+      algorithms: record.algorithms,
+      timestamp: record.timestamp,
+      algorithmPolicy,
+    };
   }
 }
