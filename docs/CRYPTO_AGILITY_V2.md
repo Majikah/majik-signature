@@ -324,8 +324,8 @@ TSA-token ingestion, SignRoom orchestration outside this SDK, and any external
 session service integration still need v2 adoption and compatibility testing.
 
 The V2 package migration and its compatibility boundaries are documented in
-[MIGRATION_V2.md](./MIGRATION_V2.md) and
-[V2_COMPATIBILITY_MATRIX.md](./V2_COMPATIBILITY_MATRIX.md). External SignRoom
+[MIGRATION_V2.md](./MIGRATION_GUIDE.md) and
+[V2_COMPATIBILITY_MATRIX.md](./COMPATIBILITY_MATRIX.md). External SignRoom
 service orchestration remains an application-level integration task, not a
 wire-protocol capability of this SDK.
 

@@ -188,7 +188,7 @@ interface MajikTimestampV3 {
 }
 ```
 
-The structural JSON schema is [schemas/majik-timestamp-v3.schema.json](./schemas/majik-timestamp-v3.schema.json). Runtime validation additionally checks canonical Base64, exact key sets, algorithm registry membership, policy/payload identity agreement, and cryptographic verification.
+The structural JSON schema is [schemas/majik-timestamp-v3.schema.json](../schemas/majik-timestamp-v3.schema.json). Runtime validation additionally checks canonical Base64, exact key sets, algorithm registry membership, policy/payload identity agreement, and cryptographic verification.
 
 The associated `MajikTSARequestV3` is created by the requester and contains `version: 3`, a generated `requestId`, an algorithm-tagged digest and scope, a 32-byte random nonce, and the subject signature's asserted `signedAt`. The TSA response MUST echo the request ID, nonce, digest descriptor, and scope unchanged. The request ID and nonce are included in the signed V3 TSA payload.
 
