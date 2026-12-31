@@ -1,4 +1,3 @@
-export type { ProtocolVersion } from "./protocol-version.contract.js";
 export type {
   MajikSignatureRecordContract,
   MajikSignatureRecordFactoryContract,
