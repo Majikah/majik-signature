@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import type { MajikKey } from "@majikah/majik-key";
 import { KeyId } from "@majikah/majik-key";
 import { getTestKey } from "./helpers/crypto.js";
@@ -307,4 +308,61 @@ describe("MajikSignature v2 file workflows", () => {
     expect(extracted.envelope?.version).toBe(2);
     expect(extracted.envelope?.signatures).toHaveLength(1);
   });
+
+  it.each([
+    { filename: "Signed_sample.pdf", sealed: false },
+    { filename: "Sealed_sample.pdf", sealed: true },
+  ] as const)(
+    "parses and verifies the historical V2 embedded PDF fixture $filename",
+    async ({ filename, sealed }) => {
+      const file = new Blob(
+        [
+          new Uint8Array(
+            readFileSync(
+              new URL(`./fixtures/v2-embedded/${filename}`, import.meta.url),
+            ),
+          ),
+        ],
+        { type: "application/pdf" },
+      );
+
+      const extracted = await MajikSignature.v2.extractEnvelope(file);
+      expect(extracted.envelope).not.toBeNull();
+      expect(extracted.envelope?.version).toBe(2);
+      expect(extracted.envelope?.signatures.length).toBeGreaterThan(0);
+      expect(extracted.envelope?.isSealed).toBe(sealed);
+
+      const verification = await MajikSignature.v2.verifyFile(file);
+      expect(verification.valid).toBe(true);
+      expect(verification.cryptographicallyValid).toBe(true);
+      expect(verification.results.length).toBeGreaterThan(0);
+      expect(
+        verification.results.every(
+          (result) => result.valid && result.cryptographicallyValid,
+        ),
+      ).toBe(true);
+      expect(verification.sealIntegrity.valid).toBe(true);
+
+      // Embedded keys prove signature validity, not the signer's external identity.
+      expect(verification.trusted).toBe(false);
+      expect(
+        verification.results.every(
+          (result) => !result.trusted && result.keySource === "embedded",
+        ),
+      ).toBe(true);
+
+      const sealVerification = await MajikSignature.v2.verifySeal(file);
+      expect(sealVerification.valid).toBe(sealed);
+      if (sealed) {
+        expect(sealVerification.sealedBy).toBe(
+          extracted.envelope?.toJSON().seal?.sealedBy,
+        );
+        expect(sealVerification.timestamp).toBe(
+          extracted.envelope?.toJSON().seal?.timestamp,
+        );
+      } else {
+        expect(sealVerification.reason).toMatch(/not sealed/i);
+      }
+    },
+  );
 });
