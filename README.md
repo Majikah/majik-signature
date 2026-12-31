@@ -225,6 +225,11 @@ The CLI uses V3 by default for single-file signing, verification, authenticated 
 
 ## Documentation
 
+- [V3 MJKSMAP manifest protocol](./MJKSMAP_V3_SPEC.md)
+- [V3 SignRoom protocol](./SIGNROOM_V3_SPEC.md)
+- [V3 revision, signing-order, and chain-anchor protocol](./V3_REVISION_ORDER_ANCHOR_SPEC.md)
+
+
 | Document | Covers |
 | --- | --- |
 | [INSTALLATION_GUIDE.md](./INSTALLATION_GUIDE.md) | Copy-ready Node.js and TypeScript setup, key preparation, signing, verification, multi-signer, strict-order, streaming, batch, and legacy workflows. |
