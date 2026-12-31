@@ -194,7 +194,7 @@ The explicit `migrate*V1ToV2()` helpers convert supported V1 records, envelopes,
 Majik Signature uses algorithm definitions and identifiers provided by Majik
 Key, together with an immutable signature-handler registry in this SDK. Only
 algorithms registered for the signature purpose and backed by an installed
-handler can be selected. The current registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The complete standalone list, standards lineage, and maturity status are maintained in the [Supported signature algorithms](./README.md#supported-signature-algorithms) table. The three composite handlers are distinct algorithm IDs rather than two separately selected component algorithms; see the [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
+handler can be selected. The current registry provides **29 standalone signature algorithms** and **3 RFC 10073 composite handlers**. The complete standalone list, standards lineage, and maturity status are maintained in the [Supported signature algorithms](./docs/README.md#supported-signature-algorithms) table. The three composite handlers are distinct algorithm IDs rather than two separately selected component algorithms; see the [RFC 10073 composite guide](./docs/ietf/composite-ml-dsa-65-ed25519.md).
 
 V2 accepts a non-empty, duplicate-free selected set of up to 32 algorithm
 entries per signer record. The value 32 is the parser/protocol bound, not a
