@@ -36,6 +36,8 @@ import type {
 export interface BatchFileInputV3 {
   path: string;
   file: FileLike;
+  mimeType?: string;
+  forceFallback?: boolean;
 }
 
 /** Shared controls for buffered V3 batch signing. */
@@ -102,6 +104,8 @@ export interface SignBatchMapStreamV3Result {
 export interface BatchVerifyFileInputV3 {
   path: string;
   file: FileLike;
+  mimeType?: string;
+  forceFallback?: boolean;
 }
 
 /** One exact one-shot stream supplied to V3 MJKSMAP verification. */
@@ -345,13 +349,20 @@ export class MajikSignatureBatchV3 {
     const entries = [];
     for (const input of files) {
       if (!input || !input.file) throw new TypeError("V3 batch file input must contain a file");
-      const bytes = await normalizeToBytes(input.file);
-      const result = await MajikSignatureEmbedV3.signFileDetached(input.file, signer, options.fileOptions ?? {});
-      signed.push({ path: normalizeBatchPath(input.path), size: bytes.byteLength, signed: result });
+      const prepared = await MajikSignatureEmbedV3.prepareDetachedContent(input.file, {
+        mimeType: options.fileOptions?.mimeType ?? input.mimeType,
+        forceFallback: options.fileOptions?.forceFallback ?? input.forceFallback,
+      });
+      const result = await MajikSignatureEmbedV3.signFileDetached(
+        prepared.content,
+        signer,
+        { ...options.fileOptions, mimeType: prepared.mimeType },
+      );
+      signed.push({ path: normalizeBatchPath(input.path), size: prepared.content.byteLength, signed: result });
       entries.push({
         path: normalizeBatchPath(input.path),
         contentHash: result.signature.contentHash.toJSON(),
-        size: bytes.byteLength,
+        size: prepared.content.byteLength,
         mimeType: result.mimeType,
         envelope: result.envelope.toJSON(),
       });
@@ -445,7 +456,11 @@ export class MajikSignatureBatchV3 {
     const usedEntries = new Set<string>();
     for (const input of files) {
       const path = normalizeBatchPath(input.path);
-      const bytes = await normalizeToBytes(input.file);
+      const prepared = await MajikSignatureEmbedV3.prepareDetachedContent(input.file, {
+        mimeType: input.mimeType,
+        forceFallback: input.forceFallback,
+      });
+      const bytes = prepared.content;
       const resolved = await manifest.resolveEntry(path, bytes);
       if (!resolved.entry || (resolved.status !== "path_match" && resolved.status !== "relocated")) {
         results.push({
