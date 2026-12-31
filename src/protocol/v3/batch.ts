@@ -558,11 +558,14 @@ export class MajikSignatureBatchV3 {
     manifest: MajikSignatureMapV3,
     files: readonly BatchVerifyFileInputV3[],
     key: MajikKey,
-    options: Omit<BatchVerifyOptionsV3, "trustProvider"> & { trustProvider?: TrustProvider } = {},
+    options: Omit<BatchVerifyOptionsV3, "trustProvider" | "expectedSignerId" | "requireTrustedSigners"> & {
+      trustProvider?: TrustProvider;
+    } = {},
   ): Promise<BatchMapVerificationV3> {
     return this.verifyMap(manifest, files, {
       ...options,
       expectedSignerId: key.fingerprint,
+      requireTrustedSigners: true,
       trustProvider: trustProviderForKey(key, options.trustProvider),
     });
   }
@@ -686,11 +689,14 @@ export class MajikSignatureBatchV3 {
     manifest: MajikSignatureMapV3,
     files: readonly StreamingBatchVerifyInputV3[],
     key: MajikKey,
-    options: Omit<BatchStreamingVerifyOptionsV3, "trustProvider"> & { trustProvider?: TrustProvider } = {},
+    options: Omit<BatchStreamingVerifyOptionsV3, "trustProvider" | "expectedSignerId" | "requireTrustedSigners"> & {
+      trustProvider?: TrustProvider;
+    } = {},
   ): Promise<BatchMapVerificationV3> {
     return this.verifyMapStream(manifest, files, {
       ...options,
       expectedSignerId: key.fingerprint,
+      requireTrustedSigners: true,
       trustProvider: trustProviderForKey(key, options.trustProvider),
     });
   }
