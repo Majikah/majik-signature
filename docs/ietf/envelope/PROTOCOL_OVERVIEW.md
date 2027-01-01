@@ -1,6 +1,6 @@
 # MJKSIG V3 Protocol Overview
 
-**Status:** Working design note for draft revision -01  
+**Status:** Working design note for draft revision -00  
 **Reference implementation baseline:** Majik Signature 3.0.1  
 **Logical envelope version:** 3  
 **Binary container version:** 2 (CBOR)
@@ -17,7 +17,7 @@ The envelope is self-contained with respect to the cryptographic verification ma
 - Embedded keys do not establish real-world identities or authorization. Trust must be resolved from an independent source.
 - Without original content bytes, a verifier can check a signature's commitment to a digest but cannot prove that a separate file matches that digest.
 
-The protocol is an alternative envelope design, not a replacement for X.509 certificates or the PKIX trust model.
+The protocol is an alternative envelope design, not a replacement for X.509 certificates or the PKIX trust model. Its differentiator is the combined envelope model, not the individual invention of multiple signatures, hashes, timestamps, or binary encoding.
 
 ## 2. Design goals
 
@@ -32,6 +32,8 @@ The protocol is an alternative envelope design, not a replacement for X.509 cert
 9. **Detached content and batch support.** Keep file content outside the envelope and support a separate manifest format for collections of signed files.
 
 ## 3. Architecture
+
+The base envelope combines per-signer algorithm sets with all-signatures-must-verify semantics, an issuer-authenticated policy shared by every participant, optional predecessor-linked co-signing order, an authenticated seal over the unsealed envelope snapshot, and separate structural, cryptographic, content, policy, order, seal, and caller-trust outcomes. Those properties are defined by the base V3 record and envelope model.
 
 An MJKSIG V3 artifact has three layers:
 
@@ -56,7 +58,7 @@ A signature-purpose identifier MUST resolve to a signature handler. A key-encaps
 
 The registry distinguishes implemented, experimental, reserved, and unsupported algorithms. Implementations MUST reject unknown or unavailable identifiers and MUST apply local algorithm lifecycle policy. Identifier presence alone does not authorize use.
 
-The current identifier registry is maintained by the Majik Key project; it is not an IANA registry. Its governance and change-control model are interoperability review items for deployment beyond the reference implementation.
+The current identifier registry is maintained by the Majik Key project; it is not an IANA registry. Its governance and change-control model are interoperability review items for deployment beyond the reference implementation. A draft intended for independent implementation should freeze the allowed base-profile identifier set, algorithm references, key/signature encoding lengths, lifecycle status, and registry-change rules in the normative text rather than require consumers to follow a mutable source repository.
 
 ## 5. Per-signer algorithm sets
 
