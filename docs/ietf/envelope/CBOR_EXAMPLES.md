@@ -16,7 +16,7 @@ The payload length is illustrative and MUST equal the exact number of payload oc
 
 ## 2. Example signer record
 
-The following view illustrates one signer using three independent signature algorithms:
+The following view illustrates a non-issuer co-signer using three independent signature algorithms. The issuer's first record omits `previousSignatureHash`; a later record includes the hash of the immediately preceding immutable signer record:
 
     {
       "version": 3,
@@ -40,10 +40,16 @@ The following view illustrates one signer using three independent signature algo
       "policyHash": {
         "alg": "hash:sha-256",
         "hash": "<base64-policy-commitment>"
+      },
+      "previousSignatureHash": {
+        "alg": "hash:sha-256",
+        "hash": "<base64-hash-of-immediately-previous-immutable-record>"
       }
     }
 
-All three signature handlers receive the same canonical V3 signing payload. The identifiers, key values, and content and policy digests are converted to their CBOR-native representation before the payload is encoded.
+All three signature handlers receive the same canonical V3 signing payload. The identifiers, key values, and content and policy digests are converted to their CBOR-native representation before the payload is encoded. For this co-signer, the payload map includes the predecessor descriptor under compact key `psh`. The issuer's first record omits this entry.
+
+The predecessor hash is computed using the `majikah-signature-chain-v3:` domain separator and SHA-256 over deterministic CBOR of the normalized prior signer record, excluding only its optional `tsa` attachment. This makes the co-signer's predecessor reference independent of timestamp evidence attached later.
 
 The example uses placeholders, not generated cryptographic values. It is not a test vector.
 
