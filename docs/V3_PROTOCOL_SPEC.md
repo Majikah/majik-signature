@@ -5,7 +5,7 @@
 ## Signature records and authenticated envelopes
 
 
-**Status:** Implementation specification for the Majik Signature 3.0.0 SDK.
+**Status:** Implementation specification aligned with the Majik Signature 3.0.1 SDK.
 
 ### 1. Version model
 
@@ -20,7 +20,7 @@ Majik Signature has several deliberately independent version numbers:
 | MJKSIG container header | `2` | Existing CBOR transport encoding; this is not the logical protocol version |
 | Embedded CBOR marker | Existing shared marker | The inner envelope's `version` selects V1, V2, or V3 |
 
-The release-candidate branch sets package metadata to **3.0.0**. The version is not evidence of publication; a protected release workflow and final release approval are still required.
+The implementation baseline for this document is **Majik Signature 3.0.1**. The package release number is independent of the logical V3 wire version. Neither the package version nor this implementation guide is a claim of independent cryptographic certification.
 
 ### 2. Deterministic CBOR profile
 
@@ -46,14 +46,14 @@ A V3 record has:
 - an algorithm-tagged content digest;
 - one signature value for every selected algorithm;
 - a mandatory algorithm-tagged `policyHash`;
-- optional content type, expiry, version-chain commitment, and session-context commitment fields.
+- optional content type, expiry, version-chain commitment, session-context commitment, and authenticated predecessor commitment (`previousSignatureHash`) fields.
 
 The canonical signing payload is:
 
 1. The UTF-8 domain prefix `majik-signature-v3:`.
 2. A deterministic-CBOR map with the version, signer fingerprint bytes, sorted KeyIds, matching public-key bytes, canonical timestamp, content type (or explicit `null`), content digest, policy digest, and optional commitments.
 
-All algorithms selected by a signer sign the exact same payload bytes. The parser requires unique and identically ordered KeyIds and keys, canonical Base64 in JSON representations, algorithm-specific key/signature lengths, and a valid mandatory policy hash. A V3 verifier never retries an invalid V3 record as V1 or V2.
+All algorithms selected by a signer sign the exact same payload bytes. Commitment-only verification checks each signer's signature over its own content-digest descriptor; it does not prove that every signer refers to the same original bytes. Applications requiring a common detached object must provide those bytes and verify every participant's digest against them. The parser requires unique and identically ordered KeyIds and keys, canonical Base64 in JSON representations, algorithm-specific key/signature lengths, and a valid mandatory policy hash. A V3 verifier never retries an invalid V3 record as V1 or V2.
 
 ### 4. Issuer policy and co-signer commitments
 
@@ -257,7 +257,10 @@ signed. Every V3 co-signer's canonical signature payload includes
 signature record using the domain `majikah-signature-chain-v3:`. The first
 (issuer) signature omits this field. Because each predecessor hash is inside
 the co-signer's signed payload, swapping, removing, or substituting signature
-records breaks the chain without requiring any private key.
+records break the chain without requiring any private key when a later
+record retains a reference to the changed or removed predecessor. Removing
+only one or more final records is different: the remaining prefix still has
+valid predecessor links, so the chain alone cannot detect suffix truncation.
 
 #### Concurrent submissions and append semantics
 

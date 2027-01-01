@@ -15,7 +15,7 @@ This directory contains the repository's standards-facing specifications and pre
 - [The Majik Signature Envelope Format (MJKSIG)](../../ietf/draft-fabian-majik-signature-00.xml)
 - [MajikTimestamp: A Signed Timestamp Attestation Format](../../ietf/draft-fabian-majiktimestamp-00.xml)
 
-The MJKSIG document specifies the signature envelope. The MajikTimestamp document specifies the separate timestamp-attestation format. The timestamp paper is not required to understand or verify a base MJKSIG envelope.
+The MJKSIG document specifies the signature envelope, including the 3.0.1-aligned caller-trust and authenticated co-signing-order semantics. The MajikTimestamp document specifies the separate timestamp-attestation format. The timestamp paper is not required to understand or verify a base MJKSIG envelope.
 
 ## Status and publication safeguards
 

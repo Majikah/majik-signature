@@ -23,7 +23,7 @@ Authoritative XML source:
 
 ## Scope
 
-The Internet-Draft specifies the MJKSIG V3 envelope, including the 12-octet binary header, deterministic CBOR, per-signer namespaced algorithm sets, embedded public keys, an issuer-authenticated policy commitment, signer admission and quorum rules, authenticated envelope sealing, and verification and trust semantics.
+The Internet-Draft specifies the MJKSIG V3 envelope, including the 12-octet binary header, deterministic CBOR, per-signer namespaced algorithm sets, embedded public keys, an issuer-authenticated policy commitment, signer admission and trusted-identity quorum rules, authenticated predecessor links for co-signing order, authenticated envelope sealing, and verification and trust semantics. The implementation mapping reflects the Majik Signature 3.0.1 reference release.
 
 It does not define a certificate authority, X.509 certificate profile, PKIX path-validation system, revocation protocol, trust-directory protocol, key-distribution service, or timestamp transport protocol. MJKSMAP and MajikTimestamp are companion formats with separate specifications.
 

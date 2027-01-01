@@ -1,6 +1,7 @@
 # MJKSIG V3 Protocol Overview
 
-**Status:** Working design note for the proposed Internet-Draft  
+**Status:** Working design note for draft revision -00  
+**Reference implementation baseline:** Majik Signature 3.0.1  
 **Logical envelope version:** 3  
 **Binary container version:** 2 (CBOR)
 
@@ -16,7 +17,7 @@ The envelope is self-contained with respect to the cryptographic verification ma
 - Embedded keys do not establish real-world identities or authorization. Trust must be resolved from an independent source.
 - Without original content bytes, a verifier can check a signature's commitment to a digest but cannot prove that a separate file matches that digest.
 
-The protocol is an alternative envelope design, not a replacement for X.509 certificates or the PKIX trust model.
+The protocol is an alternative envelope design, not a replacement for X.509 certificates or the PKIX trust model. Its differentiator is the combined envelope model, not the individual invention of multiple signatures, hashes, timestamps, or binary encoding.
 
 ## 2. Design goals
 
@@ -31,6 +32,8 @@ The protocol is an alternative envelope design, not a replacement for X.509 cert
 9. **Detached content and batch support.** Keep file content outside the envelope and support a separate manifest format for collections of signed files.
 
 ## 3. Architecture
+
+The base envelope combines per-signer algorithm sets with all-signatures-must-verify semantics, an issuer-authenticated policy shared by every participant, optional predecessor-linked co-signing order, an authenticated seal over the unsealed envelope snapshot, and separate structural, cryptographic, content, policy, order, seal, and caller-trust outcomes. Those properties are defined by the base V3 record and envelope model.
 
 An MJKSIG V3 artifact has three layers:
 
@@ -55,7 +58,7 @@ A signature-purpose identifier MUST resolve to a signature handler. A key-encaps
 
 The registry distinguishes implemented, experimental, reserved, and unsupported algorithms. Implementations MUST reject unknown or unavailable identifiers and MUST apply local algorithm lifecycle policy. Identifier presence alone does not authorize use.
 
-The current identifier registry is maintained by the Majik Key project; it is not an IANA registry. Its governance and change-control model are interoperability review items for deployment beyond the reference implementation.
+The current identifier registry is maintained by the Majik Key project; it is not an IANA registry. Its governance and change-control model are interoperability review items for deployment beyond the reference implementation. A draft intended for independent implementation should freeze the allowed base-profile identifier set, algorithm references, key/signature encoding lengths, lifecycle status, and registry-change rules in the normative text rather than require consumers to follow a mutable source repository.
 
 ## 5. Per-signer algorithm sets
 
@@ -92,7 +95,28 @@ The policy supports:
 - optional requiredSigners; and
 - optional quorum.minimumSigners, counting distinct signer fingerprints.
 
-Application-supplied requirements can strengthen but MUST NOT weaken the issuer's committed requirements.
+Application-supplied requirements can strengthen but MUST NOT weaken the issuer's committed requirements. In the 3.0.1 reference implementation, V3 required-signer and quorum checks are evaluated against caller-trusted identities, not simply against signatures that verify with keys carried by the envelope.
+
+By default, every V3 signer must match caller-established trust before verification returns an overall valid result. The trust match covers the signer fingerprint and exact algorithm/public-key set. An explicit `allowEmbeddedSigners: true` compatibility option permits cryptographic verification using embedded keys but does not make those keys trusted and does not satisfy trusted required-signer or quorum constraints.
+
+### 6.1 Authenticated co-signing order
+
+A co-signer's canonical V3 signing payload can include `previousSignatureHash`, which commits to the immediately preceding immutable signer record. The first issuer record omits this field. Later linked records include the predecessor hash in the signed payload under compact CBOR map label `psh`.
+
+The predecessor hash is SHA-256 over:
+
+```text
+UTF8("majikah-signature-chain-v3:")
+|| DeterministicCBOR(normalized preceding signer record without tsa)
+```
+
+The `tsa` field is excluded because timestamp evidence can be attached after the original signer statement. All other normalized record fields are committed, including the preceding record's own predecessor reference.
+
+When any predecessor commitments are present, the chain must verify from the issuer through the last record present. This detects changes that break a link referenced by a later retained record, including internal reordering, substitution, and removal. It does not detect truncation of final records: any valid prefix of a chain is itself valid. An application requiring proof of the exact terminal signer set must retain and verify a separate authenticated order/sequence attestation or a seal over the complete envelope, and must require that evidence to be present. Legacy V3 envelopes with no predecessor commitments remain readable under historical verification semantics, but their order is not authenticated and legacy multi-signer envelopes cannot be extended.
+
+Co-signers must sign against the latest accepted envelope. Applications accepting concurrent requests must atomically compare the expected envelope head and append the new record; stale submissions must be regenerated. The SDK checks the chain but does not provide distributed locking.
+
+The policy's `requiredSigners` remains a set, not an ordered list. A pre-announced or complete expected sequence requires separate application admission controls and, where evidence is required, a separately authenticated issuer order attestation. A predecessor chain alone does not prove that no valid suffix was omitted.
 
 ## 7. Authenticated sealing
 
@@ -109,12 +133,14 @@ A verifier SHOULD report separate results for:
 1. structural and canonical-encoding validity;
 2. cryptographic validity of every signature algorithm;
 3. policy-commitment integrity;
-4. issuer policy satisfaction and quorum;
-5. whether original content bytes were checked;
-6. seal integrity; and
-7. external signer and sealer trust.
+4. predecessor-chain integrity, when present;
+5. issuer policy satisfaction over cryptographically verified identities;
+6. issuer and caller policy satisfaction over caller-trusted identities;
+7. whether original content bytes were checked;
+8. seal presence and seal cryptographic integrity; and
+9. external signer and sealer trust.
 
-A single boolean is insufficient for applications that need to distinguish a valid signature from a trusted identity or from a file whose bytes have actually been checked.
+A single boolean is insufficient for applications that need to distinguish a valid signature from a trusted identity or from a file whose bytes have actually been checked. The SDK's `requireSealed` option requires a seal to be present; `requireTrustedSealer` and an explicit expected sealer also fail when the envelope has no seal. An `expectedPolicyHash` option pins the canonical issuer policy digest.
 
 ## 9. Companion formats
 

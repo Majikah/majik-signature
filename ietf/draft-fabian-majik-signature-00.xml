@@ -28,7 +28,7 @@
       </t>
       <t>
         The envelope supports multiple independently identified signature
-        algorithms for one signer, embedded public-key material for
+        algorithms for one signer, embedded public key material for
         cryptographic verification, issuer-defined signer admission and
         algorithm rules, required signers and distinct-signer quorum, and an
         optional authenticated seal over a deterministic-CBOR snapshot of
@@ -37,7 +37,7 @@
       </t>
       <t>
         MJKSIG is a signature-envelope format, not an X.509 certificate
-        profile or public-key infrastructure. Embedded public keys allow
+        profile or public key infrastructure. Embedded public keys allow
         cryptographic verification without key-directory retrieval, but do
         not establish real-world identity or trust. Original content remains
         detached; commitment-only verification does not prove that a
@@ -45,6 +45,13 @@
         defines the base V3 envelope and does not specify the companion
         MJKSMAP batch-manifest or MajikTimestamp timestamp-attestation
         protocols.
+      </t>
+      <t>
+        V3 signer records can authenticate co-signing order by committing
+        each subsequent signer to the immediately preceding immutable
+        signer record. Verification distinguishes cryptographic validity
+        from caller-established signer identity and applies trusted-identity
+        requirements to V3 verification and identity-based policy evaluation.
       </t>
       <t>
         This document is an author-proposed Informational specification
@@ -81,11 +88,11 @@
       </t>
       <t>
         An envelope contains at most one signer record for a given signer
-        fingerprint. A signer record MAY select multiple independent
+        fingerprint. A signer record <bcp14>MAY</bcp14> select multiple independent
         signature algorithms, subject to the envelope policy and local
         algorithm policy. Every selected algorithm produces a signature
-        over the same canonical payload, and a verifier MUST validate every
-        selected signature. A verifier MUST NOT silently discard an
+        over the same canonical payload, and a verifier <bcp14>MUST</bcp14> validate every
+        selected signature. A verifier <bcp14>MUST NOT</bcp14> silently discard an
         algorithm or accept only a subset of the declared signatures.
       </t>
       <t>
@@ -99,7 +106,7 @@
       </t>
       <t>
         MJKSIG is self-contained only in the sense that the envelope carries
-        the public-key material needed to verify the signatures it contains.
+        the public key material needed to verify the signatures it contains.
         It does not contain the original detached file, create trust in its
         embedded keys, define certificate-path validation, or establish
         trusted time. These boundaries are important to the verification
@@ -116,16 +123,6 @@
     </section>
     <section anchor="conventions">
       <name>Conventions and Terminology</name>
-      <t>
-        The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>",
-        "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>",
-        "<bcp14>SHALL NOT</bcp14>", "<bcp14>SHOULD</bcp14>",
-        "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>",
-        "<bcp14>NOT RECOMMENDED</bcp14>", "<bcp14>MAY</bcp14>", and
-        "<bcp14>OPTIONAL</bcp14>" are to be interpreted as described in BCP 14
-        <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only
-        when, they appear in all capitals.
-      </t>
       <dl>
         <dt>Envelope</dt>
         <dd>A logical MJKSIG object containing the issuer policy, signer records, algorithm summary, and optional authenticated seal.</dd>
@@ -134,7 +131,7 @@
         <dt>Signer record</dt>
         <dd>A versioned record for one distinct signer fingerprint, containing selected algorithms, associated public keys, content digest, policy commitment, timestamp assertion, and signature values.</dd>
         <dt>Issuer</dt>
-        <dd>The signer identified by the envelope policy as its policy issuer. The issuer MUST provide the first signer record.</dd>
+        <dd>The signer identified by the envelope policy as its policy issuer. The issuer <bcp14>MUST</bcp14> provide the first signer record.</dd>
         <dt>Co-signer</dt>
         <dd>A signer other than the issuer whose record authenticates the same policy commitment.</dd>
         <dt>Sealer</dt>
@@ -146,6 +143,18 @@
         <dt>External trust</dt>
         <dd>Acceptance of a signer or sealer identity based on information obtained independently of the untrusted envelope.</dd>
       </dl>
+
+            <section anchor="requirements-language">
+        <name>Requirements Language</name>
+        <t>
+          The key words "MUST", "MUST NOT", "REQUIRED", "SHALL",
+          "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED",
+          "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are
+          to be interpreted as described in BCP 14 <xref target="RFC2119"/>
+          <xref target="RFC8174"/> when, and only when, they appear in
+          all capitals, as shown here.
+        </t>
+      </section>
     </section>
     <section anchor="design-goals">
       <name>Design Goals and Scope</name>
@@ -161,12 +170,46 @@
           <li>Provide an optional authenticated seal over a deterministic snapshot of the unsealed envelope.</li>
           <li>Separate container encoding version from logical protocol version and prevent silent cross-version fallback.</li>
         </ul>
+        <t>
+          The following properties describe the integrated base-envelope
+          design. They are not claims that individual concepts such as
+          multiple signatures, content digests, timestamps, or binary
+          serialization are unique to MJKSIG.
+        </t>
+        <dl>
+          <dt>Per-signer algorithm sets</dt>
+          <dd>One signer record binds one or more independent algorithm,
+          public key, and signature entries to the same canonical payload.
+          Every declared signature is required to verify.</dd>
+          <dt>Issuer-authenticated co-signer policy</dt>
+          <dd>The issuer commits to signer admission, algorithm rules,
+          required signer identities, and a distinct-signer quorum before
+          co-signing. Each participant authenticates the same policy hash.</dd>
+          <dt>Authenticated append order</dt>
+          <dd>Each later signer can authenticate the immediately preceding
+          immutable record. The chain detects internal alteration and
+          reordering, but a valid prefix does not prove that no later record
+          was omitted.</dd>
+          <dt>Participant-authenticated envelope seal</dt>
+          <dd>An existing participant signs a statement committing to the
+          complete unsealed envelope snapshot. Seal presence is optional
+          unless a verifier independently requires it.</dd>
+          <dt>Separated verification outcomes</dt>
+          <dd>Structural parsing, signature validity, predecessor-chain
+          integrity, policy satisfaction, content verification, seal
+          integrity, and caller-established identity trust are distinct
+          results.</dd>
+          <dt>Signed context metadata</dt>
+          <dd>Signer records can bind content type, expiry, and optional
+          revision-chain and session-context commitments into the canonical
+          signer payload.</dd>
+        </dl>
       </section>
       <section anchor="out-of-scope">
         <name>Out of Scope</name>
         <t>
           This document does not define X.509 certificate issuance, PKIX
-          certification paths, a certificate authority, public-key
+          certification paths, a certificate authority, public key
           distribution, identity proofing, revocation, encryption,
           timestamp transport, key-management transport, or archive
           completeness. These functions require separate protocols or
@@ -186,12 +229,11 @@
         Multi-octet integers in the header are unsigned and encoded in
         network byte order (big-endian).
       </t>
-      <artwork type="ascii-art"><![CDATA[
-Offset  Length  Field
+      <artwork type="ascii-art"><![CDATA[Offset  Length  Field
 ------  ------  -------------------------------------------------
 0       6       Magic octets: ASCII "MJKSIG"
 6       1       Container version: 0x02 for CBOR
-7       1       Reserved octet: MUST be 0x00
+7       1       Reserved octet: fixed value 0x00
 8       4       Payload length: unsigned big-endian uint32
 12      N       Encoded logical envelope payload
 ]]></artwork>
@@ -199,13 +241,13 @@ Offset  Length  Field
         The six magic octets are 0x4D 0x4A 0x4B 0x53 0x49 0x47.
         Container version 0x02 selects CBOR. Container version 0x01 is the
         historical JSON representation and is not valid for a V3 envelope.
-        A V3 implementation MUST use container version 0x02 when encoding
-        a binary V3 artifact and MUST reject other container versions for
+        A V3 implementation <bcp14>MUST</bcp14> use container version 0x02 when encoding
+        a binary V3 artifact and <bcp14>MUST</bcp14> reject other container versions for
         V3 processing.
       </t>
       <t>
-        The reserved octet MUST be zero. The payload length MUST equal the
-        number of octets following the header. A parser MUST reject an
+        The reserved octet <bcp14>MUST</bcp14> be zero. The payload length <bcp14>MUST</bcp14> equal the
+        number of octets following the header. A parser <bcp14>MUST</bcp14> reject an
         input whose declared length is zero, exceeds the implementation's
         configured limit, is shorter than the actual payload, or leaves
         trailing octets after the payload.
@@ -213,9 +255,9 @@ Offset  Length  Field
       <t>
         The current reference implementation limits an MJKSIG envelope
         payload to 16 MiB. An implementation conforming to this reference
-        profile MUST reject a payload larger than 16 MiB. An implementation
-        MAY impose a smaller limit based on device and application
-        constraints and MUST enforce the limit before unbounded allocation.
+        profile <bcp14>MUST</bcp14> reject a payload larger than 16 MiB. An implementation
+        <bcp14>MAY</bcp14> impose a smaller limit based on device and application
+        constraints and <bcp14>MUST</bcp14> enforce the limit before unbounded allocation.
       </t>
       <t>
         The container version and logical envelope version are independent.
@@ -227,34 +269,47 @@ Offset  Length  Field
       <name>Deterministic CBOR Encoding</name>
       <t>
         V3 uses the core deterministic encoding requirements defined in
-        Section 4.2 of RFC 8949 <xref target="RFC8949"/> and further
-        restricts the permitted data model. This profile applies to V3
+        Section 4.2.1 of RFC 8949 <xref target="RFC8949"/> together with
+        the length-first map-key ordering defined in Section 4.2.3 of
+        RFC 8949, and further restricts the permitted data model. This profile applies to V3
         signer preimages, issuer-policy commitments, envelope snapshots,
         seal payloads, and V3 CBOR envelope serialization.
       </t>
       <t>
         The permitted data model consists of null, booleans, safe signed
         integers, UTF-8 text strings, byte strings, dense arrays, and plain
-        maps with text-string keys. Integer and length arguments MUST use
-        their shortest valid representation. Map keys MUST be ordered by
+        maps with text-string keys. Integer and length arguments <bcp14>MUST</bcp14> use
+        their shortest valid representation. Map keys <bcp14>MUST</bcp14> be ordered by
         the length of their deterministic CBOR encoding and then by
         bytewise lexical order of their deterministic encodings.
       </t>
       <t>
         The V3 profile does not permit indefinite-length items, floating
         point values, CBOR tags, sparse arrays, unsupported map-key types,
-        or application-specific object encodings. A V3 decoder MUST reject
+        or application-specific object encodings. A V3 decoder <bcp14>MUST</bcp14> reject
         non-deterministic encodings and trailing top-level CBOR data.
-        A decoder SHOULD validate deterministic form by decoding and
+        A decoder <bcp14>SHOULD</bcp14> validate deterministic form by decoding and
         re-encoding the value and comparing the complete byte sequences.
       </t>
       <t>
-        Binary key, signature, and digest values MUST be represented as
-        CBOR byte strings. Algorithm identifiers and other textual
-        identifiers MUST be represented as UTF-8 text strings. JSON
-        diagnostic representations MAY be provided, but JSON serialization
-        is not the V3 cryptographic canonicalization mechanism. In JSON
-        representations, binary fields use canonical Base64.
+        CBOR value types are defined per structure. In a signer-record CBOR
+        map, the signer fingerprint, public key octets, signature octets,
+        and digest octets are byte strings. The normalized issuer-policy
+        map is a deliberate exception: its issuer fingerprint, allowlisted
+        signer fingerprints, allowlisted public keys, and required signer
+        fingerprints remain canonical Base64 UTF-8 text strings in both the
+        envelope CBOR map and the issuer-policy commitment preimage. The
+        envelope seal's <tt>sealedBy</tt> wire field is also Base64 text.
+        The seal-signing preimage converts that fingerprint to a byte string.
+      </t>
+      <t>
+        In the JSON representation, signer fingerprints, public keys,
+        signatures, and nonce values that represent binary octets use
+        canonical padded Base64. The canonical <tt>MajikHashJSON</tt>
+        representation uses lowercase hexadecimal for its <tt>hash</tt>
+        member. In CBOR hash descriptors, that member is a byte string.
+        JSON object serialization is not used as a signer, policy, chain,
+        snapshot, or seal signing preimage.
       </t>
       <t>
         These restrictions define an application profile of CBOR. They do
@@ -271,10 +326,9 @@ Offset  Length  Field
           container version is independently set to 0x02 for CBOR.
         </t>
         <t>
-          A V3 implementation MUST select parsing and verification behavior
-          from the declared logical version and container version. It MUST
-          reject unknown versions. A failed V3 parse or verification MUST
-          NOT be retried as V1 or V2. A legacy V1 or V2 record MUST NOT be
+          A V3 implementation <bcp14>MUST</bcp14> select parsing and verification behavior
+          from the declared logical version and container version. It <bcp14>MUST</bcp14>
+          reject unknown versions. A failed V3 parse or verification <bcp14>MUST NOT</bcp14> be retried as V1 or V2. A legacy V1 or V2 record <bcp14>MUST NOT</bcp14> be
           silently relabeled or reissued as V3.
         </t>
       </section>
@@ -282,8 +336,8 @@ Offset  Length  Field
         <name>Envelope Structure</name>
         <t>A V3 envelope contains the following logical fields:</t>
         <dl>
-          <dt>version</dt><dd>Integer. MUST equal 3.</dd>
-          <dt>alg</dt><dd>A sorted, unique array containing the union of all signature algorithm identifiers used in the envelope's signer records. It MUST match that derived union exactly.</dd>
+          <dt>version</dt><dd>Integer. <bcp14>MUST</bcp14> equal 3.</dd>
+          <dt>alg</dt><dd>A sorted, unique array containing the union of all signature algorithm identifiers used in the envelope's signer records. It <bcp14>MUST</bcp14> match that derived union exactly.</dd>
           <dt>policy</dt><dd>The normalized V3 issuer policy.</dd>
           <dt>signatures</dt><dd>An array containing one V3 signer record per distinct signer fingerprint. Duplicate signer fingerprints are prohibited.</dd>
           <dt>seal</dt><dd>An optional authenticated V3 envelope seal.</dd>
@@ -291,36 +345,328 @@ Offset  Length  Field
         <t>
           The reference implementation limits an envelope to 1,024 signer
           records and each signer record to 32 selected signature algorithms.
-          These limits are protocol-profile bounds, not recommendations
-          that applications use the maximum values.
+          These are independent upper bounds. They do not imply that every
+          combination of the maximum signer count and maximum algorithms per
+          signer fits within the 16 MiB envelope-payload limit; the complete
+          payload-size limit also applies. These limits are protocol-profile
+          bounds, not recommendations that applications use the maximum values.
         </t>
       </section>
       <section anchor="signer-record">
         <name>Signer Record</name>
         <t>A V3 signer record contains the following fields:</t>
         <dl>
-          <dt>version and payloadVersion</dt><dd>Both integer values MUST equal 3.</dd>
+          <dt>version and payloadVersion</dt><dd>Both integer values <bcp14>MUST</bcp14> equal 3.</dd>
           <dt>signerId</dt><dd>A 32-octet Majik Key fingerprint identifying the signer record. Its derivation is defined by the Majik Key identity format.</dd>
-          <dt>keys</dt><dd>A non-empty array of algorithm identifier and public-key pairs. It MUST be sorted by algorithm identifier and MUST NOT contain duplicates.</dd>
+          <dt>keys</dt><dd>A non-empty array of algorithm identifier and public key pairs. It <bcp14>MUST</bcp14> be sorted by algorithm identifier and <bcp14>MUST NOT</bcp14> contain duplicates.</dd>
           <dt>contentHash</dt><dd>An algorithm-tagged digest descriptor containing a hash identifier and digest octets for the detached content.</dd>
           <dt>timestamp</dt><dd>A canonical ISO 8601 timestamp assertion.</dd>
-          <dt>signatures</dt><dd>An array containing one algorithm identifier and signature value for each selected algorithm. It MUST match the keys array's algorithm identifiers exactly.</dd>
+          <dt>signatures</dt><dd>An array containing one algorithm identifier and signature value for each selected algorithm. It <bcp14>MUST</bcp14> match the keys array's algorithm identifiers exactly.</dd>
           <dt>policyHash</dt><dd>A mandatory algorithm-tagged digest commitment to the normalized issuer policy.</dd>
           <dt>contentType</dt><dd>Optional content-type metadata. The canonical signing payload uses an explicit null when this field is absent.</dd>
           <dt>validUntil</dt><dd>Optional signed expiry assertion. If present, it is included in the canonical signing payload.</dd>
           <dt>versionChainHash</dt><dd>Optional signed commitment to a separately defined revision chain.</dd>
           <dt>sessionContextHash</dt><dd>Optional signed commitment to a separately defined signing-session context.</dd>
+          <dt>previousSignatureHash</dt><dd>Optional algorithm-tagged SHA-256 commitment to the immediately preceding immutable signer record. It is omitted from the issuer's first record and included in each subsequent co-signer's canonical signing payload.</dd>
           <dt>tsa</dt><dd>An optional timestamp token defined by the companion MajikTimestamp protocol. It is not required for base envelope verification.</dd>
         </dl>
         <t>
-          The key and signature arrays MUST have equal length and identical
-          ordered algorithm identifiers. Each public key and signature MUST
+          The key and signature arrays <bcp14>MUST</bcp14> have equal length and identical
+          ordered algorithm identifiers. Each public key and signature <bcp14>MUST</bcp14>
           satisfy the encoding and length requirements for its selected
-          algorithm. Unknown or unavailable algorithms MUST cause the
-          record to be rejected or reported as unsupported; they MUST NOT
+          algorithm. Unknown or unavailable algorithms <bcp14>MUST</bcp14> cause the
+          record to be rejected or reported as unsupported; they <bcp14>MUST NOT</bcp14>
           be silently ignored.
         </t>
       </section>
+    </section>
+    <section anchor="wire-cddl">
+      <name>CBOR Wire Structures and Canonical Preimages</name>
+      <t>
+        The following Concise Data Definition Language (CDDL) describes the
+        V3 CBOR wire structures and the distinct normalized data model used
+        for the authenticated envelope snapshot. CDDL is specified in
+        <xref target="RFC8610"/>. The definitions are supplemented by the
+        ordering, semantic, canonicalization, and size constraints in this
+        document.
+      </t>
+      <sourcecode type="text"><![CDATA[
+; MJKSIG V3 wire structures. All map keys are CBOR text strings.
+
+algorithm-id = tstr
+fingerprint-b64 = tstr
+base64-value = tstr
+hash-id = "hash:sha-256" / "hash:sha-384" / "hash:sha-512" /
+          "hash:sha3-256" / "hash:sha3-512"
+canonical-time = tstr
+
+hash-descriptor = {
+  alg: hash-id,
+  hash: bstr
+}
+
+; The policy deliberately retains Base64 text values in CBOR.
+policy-key = {
+  id: algorithm-id,
+  publicKey: base64-value
+}
+expected-signer = {
+  signerId: fingerprint-b64,
+  keys: [1*32 policy-key]
+}
+signer-rule = { mode: "open" } /
+              { mode: "allowlist",
+                allowedSigners: [1*1024 expected-signer] }
+algorithm-rule = { mode: "open" } /
+                 { mode: "issuer" } /
+                 { mode: "allowlist",
+                   allowedAlgorithms: [1*32 algorithm-id] }
+
+issuer-policy = {
+  version: 3,
+  issuerSignerId: fingerprint-b64,
+  issuerAlgorithms: [1*32 algorithm-id],
+  signers: signer-rule,
+  algorithms: algorithm-rule,
+  ? requiredSigners: [* fingerprint-b64],
+  ? quorum: { minimumSigners: 1..1024 }
+}
+
+signer-key = {
+  id: algorithm-id,
+  publicKey: bstr
+}
+signature-entry = {
+  alg: algorithm-id,
+  signature: bstr
+}
+
+signer-record-fields = (
+  version: 3,
+  payloadVersion: 3,
+  signerId: bstr .size 32,
+  keys: [1*32 signer-key],
+  contentHash: hash-descriptor,
+  ? contentType: tstr,
+  timestamp: canonical-time,
+  signatures: [1*32 signature-entry],
+  policyHash: hash-descriptor,
+  ? validUntil: canonical-time,
+  ? versionChainHash: hash-descriptor,
+  ? sessionContextHash: hash-descriptor,
+  ? previousSignatureHash: hash-descriptor
+)
+
+signer-record-no-tsa = { signer-record-fields }
+signer-record = { signer-record-fields, ? tsa: timestamp-token }
+
+timestamp-token = {
+  version: 3,
+  payloadVersion: 3,
+  id: tstr,
+  payload: {
+    requestId: tstr,
+    digest: hash-descriptor,
+    scope: "content" / "signature",
+    nonce: bstr .size 32,
+    timestamp: canonical-time,
+    ? accuracyMs: 0..86400000,
+    tsa: {
+      id: tstr,
+      signerFingerprint: bstr .size 32,
+      ? policyId: tstr
+    }
+  },
+  policy: {
+    version: 3,
+    tsaId: tstr,
+    signerId: bstr .size 32,
+    algorithms: [1*32 algorithm-id]
+  },
+  signature: signer-record
+}
+
+envelope-seal = {
+  version: 3,
+  timestamp: canonical-time,
+  sealedBy: fingerprint-b64,
+  snapshotHash: hash-descriptor,
+  signature: signer-record
+}
+
+mjksig-envelope = {
+  version: 3,
+  alg: [* algorithm-id],
+  policy: issuer-policy,
+  signatures: [* signer-record],
+  ? seal: envelope-seal
+}
+
+; Compact canonical V3 signature payload. It is not a wire record.
+v3-signing-payload = {
+  v: 3,
+  id: bstr .size 32,
+  alg: [1*32 algorithm-id],
+  keys: [1*32 signer-key],
+  ts: canonical-time,
+  ct: tstr / nil,
+  hash: hash-descriptor,
+  ph: hash-descriptor,
+  ? vu: canonical-time,
+  ? vch: hash-descriptor,
+  ? sch: hash-descriptor,
+  ? psh: hash-descriptor
+}
+
+policy-preimage = {
+  v: 3,
+  policy: issuer-policy
+}
+
+; The chain hash input is signer-record-no-tsa.
+; Hash: SHA-256(UTF8("majikah-signature-chain-v3:") ||
+;              DeterministicCBOR(
+;                preceding signer record without tsa))
+
+seal-statement-preimage = {
+  v: 3,
+  snapshotHash: hash-descriptor,
+  timestamp: canonical-time,
+  sealedBy: bstr .size 32,
+  policyHash: hash-descriptor
+}
+
+; The authenticated snapshot is intentionally encoded from the
+; normalized JSON projection, not the CBOR-native
+; mjksig-envelope wire model.
+json-hash-descriptor = {
+  alg: hash-id,
+  hash: tstr
+}
+json-signer-key = {
+  id: algorithm-id,
+  publicKey: base64-value
+}
+json-signature-entry = {
+  alg: algorithm-id,
+  signature: base64-value
+}
+
+json-timestamp-digest = {
+  alg: hash-id,
+  hash: tstr,
+  scope: "content" / "signature"
+}
+
+json-timestamp-token = {
+  version: 3,
+  payloadVersion: 3,
+  id: tstr,
+  payload: {
+    requestId: tstr,
+    digest: json-timestamp-digest,
+    nonce: base64-value,
+    timestamp: canonical-time,
+    ? accuracyMs: 0..86400000,
+    tsa: {
+      id: tstr,
+      signerFingerprint: fingerprint-b64,
+      ? policyId: tstr
+    }
+  },
+  policy: {
+    version: 3,
+    tsaId: tstr,
+    signerId: fingerprint-b64,
+    algorithms: [1*32 algorithm-id]
+  },
+  signature: json-signer-record
+}
+
+json-signer-record-fields = (
+  version: 3,
+  payloadVersion: 3,
+  signerId: fingerprint-b64,
+  keys: [1*32 json-signer-key],
+  contentHash: json-hash-descriptor,
+  ? contentType: tstr,
+  timestamp: canonical-time,
+  signatures: [1*32 json-signature-entry],
+  policyHash: json-hash-descriptor,
+  ? validUntil: canonical-time,
+  ? versionChainHash: json-hash-descriptor,
+  ? sessionContextHash: json-hash-descriptor,
+  ? previousSignatureHash: json-hash-descriptor
+)
+json-signer-record-no-tsa = { json-signer-record-fields }
+json-signer-record = {
+  json-signer-record-fields,
+  ? tsa: json-timestamp-token
+}
+
+json-envelope-snapshot = {
+  version: 3,
+  alg: [* algorithm-id],
+  policy: issuer-policy,
+  signatures: [* json-signer-record]
+}
+      ]]></sourcecode>
+      <t>
+        A <tt>canonical-time</tt> value <bcp14>MUST</bcp14> be exactly the string produced
+        by ECMAScript <tt>Date.prototype.toISOString()</tt> for the
+        represented instant. For years from 0000 through 9999, this has
+        the form <tt>YYYY-MM-DDTHH:mm:ss.sssZ</tt>. For years outside that
+        range, the extended signed six-digit year form produced by
+        <tt>toISOString()</tt> is used. Implementations <bcp14>MUST</bcp14> validate by
+        parsing the timestamp and requiring an exact round trip to the
+        same <tt>toISOString()</tt> result; they <bcp14>MUST NOT</bcp14> normalize a
+        different input spelling into an accepted timestamp.
+      </t>
+      <t>
+        The reference profile accepts at most 1,024 signer records,
+        32 algorithms per signer, 32 distinct identifiers in the envelope
+        algorithm union, and 1,024 allowlisted signers. These bounds are
+        independent, and the 16 MiB envelope payload limit can bind first.
+        A <tt>fingerprint</tt> text value is canonical padded Base64 for
+        exactly 32 octets. Public key and signature Base64 values are
+        validated against the corresponding algorithm identifiers.
+        JSON <tt>MajikHashJSON</tt> descriptors use lowercase hexadecimal;
+        the CBOR <tt>hash-descriptor</tt> uses a byte string whose length is
+        32 octets for SHA-256 and SHA3-256, 48 octets for SHA-384, and
+        64 octets for SHA-512 and SHA3-512.
+      </t>
+      <t>
+        The <tt>issuer-policy</tt> map retains Base64 text for issuer and
+        allowlisted signer fingerprints, allowlisted public keys, and
+        required signer fingerprints. The policy preimage is
+        <tt>UTF8("majik-envelope-policy-v3:")</tt> followed by deterministic
+        CBOR encoding of <tt>policy-preimage</tt>; these values are not
+        converted to byte strings for that operation.
+      </t>
+      <t>
+        The <tt>v3-signing-payload</tt> is a compact map and is not the
+        descriptive signer-record wire map. Its fingerprint, public keys,
+        and digest values use byte strings. A present <tt>psh</tt> descriptor
+        <bcp14>MUST</bcp14> identify <tt>hash:sha-256</tt> and contain 32 digest
+        octets. The chain hash input is a full normalized
+        <tt>signer-record-no-tsa</tt> map using descriptive field names,
+        rather than the compact signing-payload map.
+      </t>
+      <t>
+        The seal snapshot preimage is
+        <tt>UTF8("majik-envelope-snapshot-v3:")</tt> followed by deterministic
+        CBOR encoding of <tt>json-envelope-snapshot</tt>. It is the normalized
+        JSON projection returned by the reference implementation: signer
+        fingerprints, public keys, signatures, and nonces remain Base64 text,
+        and JSON hash descriptor values remain lowercase hexadecimal text.
+        It is not the CBOR-native <tt>mjksig-envelope</tt> wire model.
+      </t>
+      <t>
+        The seal wire map keeps <tt>sealedBy</tt> as Base64 text, while
+        <tt>seal-statement-preimage</tt> converts it to a 32-octet byte string.
+        Its <tt>snapshotHash</tt> and <tt>policyHash</tt> are CBOR-native
+        algorithm-tagged digest descriptors.
+      </t>
     </section>
     <section anchor="algorithm-identifiers">
       <name>Algorithm and Hash Identifiers</name>
@@ -336,24 +682,25 @@ Offset  Length  Field
         <li><tt>pq:ml-dsa-87</tt> for ML-DSA-87, specified in FIPS 204 <xref target="FIPS204"/>;</li>
         <li><tt>pq:slh-dsa-sha2-256s</tt> for SLH-DSA-SHA2-256s, specified in FIPS 205 <xref target="FIPS205"/>;</li>
         <li><tt>pq:composite-ml-dsa-65-ed25519</tt> for the corresponding composite algorithm; and</li>
-        <li><tt>hash:sha-256</tt> or <tt>hash:sha3-512</tt> for digest algorithms.</li>
+        <li><tt>hash:sha-256</tt>, <tt>hash:sha-384</tt>, <tt>hash:sha-512</tt>,
+            <tt>hash:sha3-256</tt>, and <tt>hash:sha3-512</tt> for digest algorithms.</li>
       </ul>
       <t>
-        Identifiers are case-sensitive. An identifier MUST have one stable
-        algorithm meaning and MUST NOT be reassigned to a different
-        algorithm. A parser MUST reject an unknown identifier. An
-        implementation MUST verify that a signature identifier designates
+        Identifiers are case-sensitive. An identifier <bcp14>MUST</bcp14> have one stable
+        algorithm meaning and <bcp14>MUST NOT</bcp14> be reassigned to a different
+        algorithm. A parser <bcp14>MUST</bcp14> reject an unknown identifier. An
+        implementation <bcp14>MUST</bcp14> verify that a signature identifier designates
         an algorithm with signature purpose; key-encapsulation and
-        key-agreement identifiers MUST NOT be treated as signature
+        key-agreement identifiers <bcp14>MUST NOT</bcp14> be treated as signature
         algorithms.
       </t>
       <t>
         The current namespace and registry are maintained by the Majik Key
-        project and are not an IANA registry. Implementations MUST apply
-        algorithm-lifecycle policy and MUST NOT infer that an identifier
+        project and are not an IANA registry. Implementations <bcp14>MUST</bcp14> apply
+        algorithm-lifecycle policy and <bcp14>MUST NOT</bcp14> infer that an identifier
         is enabled merely because it is syntactically valid or appears in
         a registry. A reserved, unsupported, or unimplemented identifier
-        MUST NOT be used to create a new signature. Applications SHOULD
+        <bcp14>MUST NOT</bcp14> be used to create a new signature. Applications <bcp14>SHOULD</bcp14>
         define allowed algorithm sets appropriate to their security
         requirements.
       </t>
@@ -384,15 +731,29 @@ DeterministicCBOR({
   ph: { alg, hash bytes },
   vu?: expiry,
   vch?: version-chain hash descriptor,
-  sch?: session-context hash descriptor
+  sch?: session-context hash descriptor,
+  psh?: previous-signature hash descriptor
 })
 ]]></sourcecode>
       <t>
-        The field names above are the compact V3 CBOR map labels. The
-        signer fingerprint and all binary values are encoded as byte
-        strings. Optional fields MUST be omitted when absent. The content
-        type slot MUST be present with either a text value or null. The
-        alg and keys arrays MUST be sorted and correspond exactly.
+        The labels in this map correspond to the descriptive signer-record
+        fields as follows: id is signerId; alg is the sorted algorithm list;
+        keys is the sorted key list; ts is timestamp; ct is contentType;
+        hash is contentHash; ph is policyHash; vu is validUntil; vch is
+        versionChainHash; sch is sessionContextHash; and psh is
+        previousSignatureHash. The signer-record wire representation uses
+        descriptive field names; this compact map is the signed preimage.
+        Signature values are not included in this map. The optional tsa
+        attachment is also excluded from this original signing payload.
+        The signer fingerprint, each public key, and each digest value
+        in this preimage are byte strings; algorithm identifiers and
+        timestamps are text strings. Every digest descriptor is a map
+        containing <tt>alg</tt> and a byte-string <tt>hash</tt>. When
+        <tt>psh</tt> is present, its <tt>alg</tt> value <bcp14>MUST</bcp14> be
+        <tt>hash:sha-256</tt> and its digest <bcp14>MUST</bcp14> contain exactly
+        32 octets. Optional fields <bcp14>MUST</bcp14> be omitted when absent. The
+        content type slot <bcp14>MUST</bcp14> be present with either a text value or null.
+        The alg and keys arrays <bcp14>MUST</bcp14> be sorted and correspond exactly.
       </t>
       <t>
         Every selected signature algorithm signs these exact payload
@@ -402,10 +763,98 @@ DeterministicCBOR({
         algorithm or key changes the signing payload.
       </t>
       <t>
-        The hash descriptor is algorithm-tagged. A verifier MUST compute
+        The hash descriptor is algorithm-tagged. A verifier <bcp14>MUST</bcp14> compute
         or accept only a digest using the algorithm named in the descriptor,
         validate its expected digest length, and reject unsupported hash
         identifiers.
+      </t>
+    </section>
+    <section anchor="authenticated-signing-order">
+      <name>Authenticated Co-Signing Order</name>
+      <t>
+        A V3 envelope stores signer records in their accepted sequence. The
+        policy issuer <bcp14>MUST</bcp14> provide the first signer record. The first
+        (issuer) record <bcp14>MUST</bcp14> omit previousSignatureHash. Each subsequent
+        signer record in a newly linked sequence <bcp14>MUST</bcp14> include
+        previousSignatureHash, an algorithm-tagged hash of the immediately
+        preceding immutable signer record.
+      </t>
+      <t>
+        The predecessor record hash is computed as hash:sha-256 over the
+        concatenation of UTF-8
+        <tt>majikah-signature-chain-v3:</tt> and deterministic-CBOR encoding
+        of the preceding signer's normalized CBOR record model using the
+        descriptive wire field names and the CBOR-native byte-string
+        conversions defined for a signer record. The optional tsa field
+        <bcp14>MUST</bcp14> be omitted from this hash input because timestamp evidence may
+        be attached after the original signer statement. All other fields
+        of the normalized signer record, including its own
+        previousSignatureHash when present, are included. The domain
+        separator is intentionally spelled
+        <tt>majikah-signature-chain-v3:</tt>; its exact UTF-8 octets are
+        protocol-significant and <bcp14>MUST NOT</bcp14> be normalized to another
+        <tt>majik-</tt> or <tt>majikah-</tt> prefix.
+      </t>
+      <t>
+        When present, previousSignatureHash <bcp14>MUST</bcp14> also be included in the
+        current signer's canonical V3 signing payload under the compact map
+        label <tt>psh</tt>. The descriptor is a map containing
+        <tt>alg: "hash:sha-256"</tt> and a 32-octet digest byte string; it is
+        not a bare digest byte string. It <bcp14>MUST</bcp14> identify the immediately preceding
+        record in the envelope sequence, not merely any earlier record or
+        any record belonging to the same signer. A signer <bcp14>MUST</bcp14> authenticate
+        this value as part of the same canonical payload as the content
+        digest, selected algorithms, public keys, and issuer policy hash.
+      </t>
+      <t>
+        A verifier that encounters any previousSignatureHash commitment
+        <bcp14>MUST</bcp14> validate the predecessor chain from the issuer record
+        through the last record present: the first record has no
+        predecessor; every later record has a predecessor hash; and each
+        hash equals the recomputed hash of the immediately preceding
+        immutable record. This detects alteration, reordering,
+        substitution, and removal of a record when a later retained record
+        refers to that record. A predecessor chain alone does not detect
+        truncation of one or more final records, because any valid prefix
+        of a chain is itself a valid chain. A verifier <bcp14>MUST NOT</bcp14>
+        describe chain validity alone as proof that no later signer record
+        was omitted, or infer authenticated order from CBOR array order
+        alone.
+      </t>
+      <t>
+        Historical V3 envelopes in which no signer record contains
+        previousSignatureHash remain parseable and <bcp14>MAY</bcp14> be checked using
+        their historical signature and policy semantics. Such an envelope
+        <bcp14>MUST NOT</bcp14> be represented as having authenticated signing order.
+        An implementation <bcp14>MUST NOT</bcp14> extend a historical multi-signer V3
+        envelope without a complete predecessor chain by appending another
+        signer. A single issuer record with no predecessor is a valid chain
+        root from which a new linked sequence can begin.
+      </t>
+      <t>
+        Co-signing is sequential at the envelope-append boundary. A
+        co-signer <bcp14>MUST</bcp14> prepare its record against the latest accepted
+        envelope and commit the hash of its current final signer record.
+        Concurrent requests prepared from the same earlier snapshot become
+        stale after one request is accepted and <bcp14>MUST</bcp14> be regenerated against
+        the new envelope state. An application accepting concurrent
+        submissions <bcp14>MUST</bcp14> serialize compare-and-append operations atomically;
+        this format does not define distributed locking or a global
+        transaction coordinator.
+      </t>
+      <t>
+        The requiredSigners policy member is a set of required identities,
+        not an ordered sequence. An application that requires proof of the
+        exact terminal signer set or a pre-announced participant sequence
+        <bcp14>MUST</bcp14> retain and verify an independent authenticated completeness
+        commitment. A separately authenticated signing-order attestation
+        can commit to the exact ordered signer identities and ordered
+        immutable signer-record sequence. Alternatively, an authenticated
+        seal commits to the complete unsealed envelope snapshot, but seal
+        presence is optional in the base format and its absence is
+        undetectable unless the application requires a seal. These
+        attestations and application requirements are not part of the
+        base MJKSIG envelope defined here.
       </t>
     </section>
     <section anchor="algorithm-composition">
@@ -419,23 +868,24 @@ DeterministicCBOR({
       <t>
         This model differs from an algorithm-level composite signature.
         RFC 10073 <xref target="RFC10073"/> specifies defined composite
-        ML-DSA algorithms for X.509/PKIX structures. Such a composite
-        algorithm is represented by its own identifier and its defined
-        composite public-key and signature encoding. MJKSIG can carry that
-        composite algorithm as one entry, or carry several independent
-        algorithm entries in one signer record.
+        ML-DSA algorithms for X.509/PKIX structures, and RFC 10082
+        <xref target="RFC10082"/> specifies their use with CMS. Such a
+        composite algorithm is represented by its own identifier and its
+        defined composite public key and signature encoding. MJKSIG can
+        carry a supported composite algorithm as one entry, or carry
+        several independent algorithm entries in one signer record.
       </t>
       <t>
         The protocol does not define the cryptographic internals of any
-        selected algorithm. Implementations MUST follow the selected
+        selected algorithm. Implementations <bcp14>MUST</bcp14> follow the selected
         algorithm's own specification, including composite key and
         signature layout where applicable.
       </t>
       <t>
-        All declared signature entries MUST verify. A verifier MUST fail
+        All declared signature entries <bcp14>MUST</bcp14> verify. A verifier <bcp14>MUST</bcp14> fail
         the signer record if any selected signature is invalid, malformed,
         unavailable, or prohibited by local algorithm policy. A verifier
-        MUST NOT treat an unverified subset as a valid multi-algorithm
+        <bcp14>MUST NOT</bcp14> treat an unverified subset as a valid multi-algorithm
         record.
       </t>
     </section>
@@ -449,54 +899,95 @@ DeterministicCBOR({
       </t>
       <t>
         The signer admission rule is open or allowlist. An allowlist
-        contains signer fingerprints and exact public-key sets expected
+        contains signer fingerprints and exact public key sets expected
         for those signers. The algorithm rule is open, issuer, or allowlist.
-        Under issuer mode, every signer MUST use the issuer's exact
-        algorithm set. Under allowlist mode, each signer MUST use a
+        Under issuer mode, every signer <bcp14>MUST</bcp14> use the issuer's exact
+        algorithm set. Under allowlist mode, each signer <bcp14>MUST</bcp14> use a
         non-empty subset of the committed allowed algorithm set. Under
         open mode, the policy does not impose a further algorithm-set
         restriction beyond supported handlers and local policy.
       </t>
       <t>
-        The policy commitment is the selected digest over the concatenation
-        of UTF-8 <tt>majik-envelope-policy-v3:</tt> and deterministic-CBOR
-        encoding of the map containing version 3 and the normalized policy.
+        The policy commitment is a digest over the concatenation of UTF-8
+        <tt>majik-envelope-policy-v3:</tt> and deterministic-CBOR encoding
+        of the map containing version 3 and the normalized policy. The policy
+        map retains Base64 text for its issuer fingerprint, allowed signer
+        fingerprints, allowlisted public keys, and required signer
+        fingerprints; those values are not converted to byte strings for
+        this preimage. The algorithm is selected by the <tt>alg</tt> member
+        of the algorithm-tagged policyHash descriptor in each signer record.
+        A verifier <bcp14>MUST</bcp14> use that identifier to recompute the commitment
+        and <bcp14>MUST</bcp14> reject an unknown or unsupported digest identifier; it
+        <bcp14>MUST NOT</bcp14> infer the digest algorithm from the contentHash
+        descriptor or the logical protocol version. The reference profile
+        currently supports <tt>hash:sha-256</tt>, <tt>hash:sha-384</tt>,
+        <tt>hash:sha-512</tt>, <tt>hash:sha3-256</tt>, and
+        <tt>hash:sha3-512</tt>.
       </t>
       <t>
-        The issuer MUST provide the first signer record. That record MUST
+        The issuer <bcp14>MUST</bcp14> provide the first signer record. That record <bcp14>MUST</bcp14>
         use the exact algorithm set in issuerAlgorithms. Every subsequent
-        signer record MUST contain the same policy commitment in its own
+        signer record <bcp14>MUST</bcp14> contain the same policy commitment in its own
         canonical signing payload. A record with a different policy
-        commitment MUST NOT be accepted as a co-signer in that envelope.
+        commitment <bcp14>MUST NOT</bcp14> be accepted as a co-signer in that envelope.
       </t>
       <t>
-        The policy MAY include requiredSigners, a list of distinct signer
-        fingerprints that must be present. It MAY include
+        The policy <bcp14>MAY</bcp14> include requiredSigners, a list of distinct signer
+        fingerprints that must be present. It <bcp14>MAY</bcp14> include
         quorum.minimumSigners, the minimum number of distinct signer
         fingerprints required. Quorum counts signer identities, not
-        algorithms or signature values. The issuer MUST be eligible under
+        algorithms or signature values. The issuer <bcp14>MUST</bcp14> be eligible under
         the policy's signer rule.
       </t>
       <t>
-        Caller-supplied verification requirements MAY add required signer
-        or quorum constraints. Caller requirements MUST NOT weaken the
-        requirements authenticated by the issuer. A verifier SHOULD report
-        separately whether requirements are met by cryptographically
-        verified signers and independently trusted signers.
+        Caller-supplied verification requirements <bcp14>MAY</bcp14> add required signer
+        or quorum constraints. Caller requirements <bcp14>MUST NOT</bcp14> weaken the
+        requirements authenticated by the issuer. The requiredSigners
+        member is a set, not a signing-order instruction.
+      </t>
+      <t>
+        For V3 verification, the reference implementation requires every
+        signer to match caller-established trust by default before the
+        overall result is valid. A trust match <bcp14>MUST</bcp14> bind the signer
+        fingerprint to the exact public key set used by the record; a
+        claimed fingerprint alone is insufficient. Trust can be supplied
+        through expected signer descriptors or an authenticated trust
+        provider. Embedded public keys by themselves are not trusted
+        identities.
+      </t>
+      <t>
+        An implementation <bcp14>MAY</bcp14> expose an explicit compatibility option
+        to permit cryptographic checking with embedded keys when caller
+        trust is unavailable. This option <bcp14>MUST NOT</bcp14> promote an embedded key to a trusted identity. Issuer and
+        caller requiredSigners and quorum constraints <bcp14>MUST</bcp14> be evaluated
+        against caller-trusted identities, even when embedded-key
+        compatibility is enabled. The verifier <bcp14>SHOULD</bcp14> report
+        cryptographic satisfaction and trusted-identity satisfaction
+        separately.
       </t>
     </section>
     <section anchor="authenticated-seal">
       <name>Authenticated Envelope Seal</name>
       <t>
-        A V3 envelope MAY contain an authenticated seal. The seal commits
+        A V3 envelope <bcp14>MAY</bcp14> contain an authenticated seal. The seal commits
         to a deterministic-CBOR snapshot of the complete unsealed envelope
         state, including its version, algorithm union, policy, and complete
         signer-record list. The snapshot excludes the seal itself.
       </t>
       <t>
+        The snapshot input is the normalized JSON projection of the
+        unsealed envelope: the envelope version, derived algorithm union,
+        normalized issuer policy, and complete signer-record JSON
+        representations. It is encoded as deterministic CBOR. In this
+        projection, fingerprint, public key, signature, and nonce values
+        remain Base64 text, while MajikHashJSON digest values remain
+        lowercase hexadecimal text. The snapshot input is not the
+        CBOR-native envelope wire map.
+      </t>
+      <t>
         The snapshot preimage is the concatenation of UTF-8
         <tt>majik-envelope-snapshot-v3:</tt> and deterministic-CBOR encoding
-        of the unsealed envelope snapshot. The default snapshot digest
+        of that unsealed envelope snapshot. The default snapshot digest
         algorithm is hash:sha3-512. The digest is stored with its algorithm
         identifier.
       </t>
@@ -504,65 +995,106 @@ DeterministicCBOR({
         The sealer constructs a separate seal payload by concatenating
         UTF-8 <tt>majik-envelope-seal-v3:</tt> and deterministic-CBOR
         encoding of version 3, the snapshot hash, seal timestamp, sealer
-        fingerprint, and envelope policy hash. The sealer signs this
+        fingerprint, and envelope policy hash. The seal wire representation
+        keeps <tt>sealedBy</tt> as Base64 text, but the separate seal-signing
+        preimage converts it to a 32-octet byte string. The sealer signs this
         payload using a V3 signature record.
       </t>
       <t>
-        The sealer MUST be an existing participant. The sealer's public-key
-        set and algorithm set MUST match the participant record. The seal
-        signature MUST authenticate the same policy commitment as the
+        The sealer <bcp14>MUST</bcp14> be an existing participant. The sealer's public key
+        set and algorithm set <bcp14>MUST</bcp14> match the participant record. The seal
+        signature <bcp14>MUST</bcp14> authenticate the same policy commitment as the
         participant record. The seal structure contains its version,
         timestamp, sealer fingerprint, snapshot hash, and V3 signature.
       </t>
       <t>
         A seal is not merely a digest or checksum. The snapshot digest
         commits to envelope state; the V3 signature authenticates the seal
-        statement. A verifier MUST recompute the snapshot digest and MUST
+        statement. A verifier <bcp14>MUST</bcp14> recompute the snapshot digest and <bcp14>MUST</bcp14>
         verify the sealer signature. A digest match without a valid sealer
         signature is not an authenticated seal.
       </t>
       <t>
-        A sealed V3 envelope is immutable under this profile. It MUST NOT
+        A sealed V3 envelope is immutable under this profile. It <bcp14>MUST NOT</bcp14>
         accept additional signer records or timestamp attachments after
         sealing. Any modification to covered envelope state causes seal
         verification to fail.
       </t>
     </section>
-    <section anchor="verification">
+        <section anchor="verification">
       <name>Verification Procedure and Result Semantics</name>
       <t>A conforming verifier performs these logical steps:</t>
       <ol>
         <li>Validate the magic bytes, container version, reserved octet, and exact payload length.</li>
-        <li>Decode the payload as deterministic CBOR and reject malformed, non-canonical, over-limit, or unsupported structures.</li>
+        <li>Decode the payload as deterministic CBOR and reject malformed, non-canonical, over-limit, or unsupported structures. Structural parsing alone <bcp14>MUST NOT</bcp14> be treated as semantic or cryptographic verification.</li>
         <li>Require logical envelope, record, and payload versions equal to 3.</li>
-        <li>Validate the exact envelope fields, issuer policy, signer uniqueness, algorithm union, key lengths, signature lengths, and hash descriptors.</li>
+        <li>Validate the exact envelope fields, issuer policy, issuer-first position, signer uniqueness, algorithm union, key lengths, signature lengths, and hash descriptors.</li>
         <li>Recompute the issuer policy commitment and verify that the issuer and every co-signer authenticate the same value.</li>
         <li>Reconstruct the canonical V3 payload for each signer and verify every selected algorithm-specific signature.</li>
+        <li>If predecessor commitments are present, verify the complete previousSignatureHash chain over the ordered immutable signer records.</li>
         <li>If original content bytes are supplied, recompute the content digest and compare it with every signer record's digest descriptor.</li>
-        <li>Evaluate issuer policy, required signers, and distinct-signer quorum.</li>
-        <li>If a seal is present, recompute the unsealed snapshot digest and verify the sealer signature.</li>
+        <li>Evaluate issuer policy and caller requirements. Required signer identities and distinct-signer quorum <bcp14>MUST</bcp14> be evaluated against caller-trusted identities, not merely signatures verified with embedded keys.</li>
+        <li>If a caller-pinned expected policy hash is supplied, compare it with the recomputed normalized issuer policy hash and fail on mismatch.</li>
+        <li>If a seal is present, recompute the unsealed snapshot digest and verify the sealer signature. Apply caller requirements for seal presence and sealer identity separately.</li>
         <li>Evaluate signer and sealer trust against independently configured trust information when trust is required.</li>
         <li>Evaluate attached timestamp tokens separately according to the companion timestamp protocol and application policy.</li>
       </ol>
       <t>
-        A verifier MUST distinguish structural validity, cryptographic
-        validity, policy satisfaction, content verification, seal
-        integrity, and external trust. Applications SHOULD expose these
-        outcomes separately.
+        A verifier <bcp14>MUST</bcp14> distinguish structural validity, cryptographic
+        validity, signing-order integrity, policy satisfaction, content
+        verification, seal integrity, and external trust. Applications
+        <bcp14>SHOULD</bcp14> expose these outcomes separately. The base envelope
+        does not require every signer record to contain an identical
+        contentHash descriptor. Commitment-only verification validates
+        each signer's signature over the digest descriptor carried by that
+        record, but it <bcp14>MUST NOT</bcp14> be reported as content verification
+        or proof that all records identify the same byte sequence. An application requiring every participant to
+        attest one common detached object <bcp14>MUST</bcp14> supply the original bytes
+        and validate every signer's content digest against those bytes.
+        The verifier <bcp14>MUST</bcp14> hash the exact bytes required by the format
+        adapter and compare the result with each signer's signed digest.
       </t>
       <t>
-        Commitment-only verification can verify the signature over the
-        embedded content digest without original file bytes. It MUST NOT
-        be reported as content verification. When content bytes are
-        supplied, the verifier MUST hash the exact bytes required by the
-        format adapter and compare the result with the signed digest.
+        The reference verification profile <bcp14>MUST</bcp14> require caller-trusted
+        identities for every signer by default before returning an
+        overall valid result. An explicit compatibility mode <bcp14>MAY</bcp14>
+        permit cryptographic checking with embedded keys when caller trust
+        is unavailable, but it <bcp14>MUST NOT</bcp14> change their trust status or
+        allow them to satisfy a required-signer or trusted-quorum
+        constraint.
       </t>
       <t>
-        Embedded public keys are used to verify signatures but MUST NOT
+        The V3 issuer-policy schema has no member that makes a seal
+        mandatory. A caller <bcp14>MAY</bcp14> require a seal to be present and
+        <bcp14>MAY</bcp14> pin the expected issuer policy hash using information
+        obtained independently of the envelope. When seal presence is required,
+        verification <bcp14>MUST</bcp14> fail if no seal is present. Requiring a trusted
+        sealer or naming an expected sealer <bcp14>MUST</bcp14> also fail when the
+        envelope has no seal. Seal presence, seal cryptographic validity,
+        and the sealer's caller-established identity are distinct
+        outcomes. Because the base format makes the seal optional, removal
+        of a seal cannot be detected from an otherwise valid unsealed
+        envelope unless the application requires seal presence or retains
+        an independent expected-sequence or envelope commitment.
+      </t>
+      <t>
+        Embedded public keys are used to verify signatures but <bcp14>MUST NOT</bcp14>
         by themselves be treated as trusted identity assertions. When
-        trusted signer or sealer identity is required, the verifier MUST
+        trusted signer or sealer identity is required, the verifier <bcp14>MUST</bcp14>
         use externally supplied expected signer data or an authenticated
-        trust provider.
+        trust provider. A signer fingerprint <bcp14>MUST</bcp14> be checked against the
+        complete expected key set, including algorithm identifiers and
+        public key bytes.
+      </t>
+      <t>
+        Parsing from JSON or CBOR establishes structural validity only.
+        JSON is a diagnostic and interchange representation, not a canonical
+        substitute for the V3 CBOR wire object. A parser <bcp14>MAY</bcp14> preserve a
+        structurally valid envelope whose issuer position, policy integrity,
+        or predecessor chain is semantically invalid so that verification
+        can return an explicit invalid result. Applications <bcp14>MUST</bcp14> run
+        semantic and cryptographic verification before treating parsed
+        signer, policy, or order claims as authenticated.
       </t>
     </section>
     <section anchor="detached-content">
@@ -574,16 +1106,19 @@ DeterministicCBOR({
         separately.
       </t>
       <t>
-        Applications MAY embed envelope bytes in a supported file format
-        using a format-specific adapter. Such an adapter MUST define
+        Applications <bcp14>MAY</bcp14> embed envelope bytes in a supported file format
+        using a format-specific adapter. Such an adapter <bcp14>MUST</bcp14> define
         exactly which bytes are hashed and how embedded signature metadata
         is excluded from the content being signed. The transformations
-        MUST be applied consistently by signers and verifiers. An adapter
-        MUST NOT change the canonical V3 envelope schema.
+        <bcp14>MUST</bcp14> be applied consistently by signers and verifiers. An adapter
+        <bcp14>MUST NOT</bcp14> change the canonical V3 envelope schema. File-format
+        embedding is an adapter capability, not a property required of every
+        MJKSIG implementation; detached envelopes remain the format-independent
+        base representation.
       </t>
       <t>
         A content-type field is signed metadata. It is not proof that the
-        content has the declared media type. Applications MUST NOT trust
+        content has the declared media type. Applications <bcp14>MUST NOT</bcp14> trust
         or execute a file solely on the basis of its declared content type
         or the presence of a valid signature.
       </t>
@@ -609,6 +1144,15 @@ DeterministicCBOR({
           the signature for its file.
         </t>
         <t>
+          The V3 SDK verifies the manifest root before reporting a verified
+          entry. Its path resolver distinguishes a path match, content that
+          does not match the digest committed at the supplied path, and a
+          relocated file whose bytes match a different manifest entry.
+          Relocation detection is a companion-manifest behavior; it does not
+          authorize filesystem paths or replace archive-extraction safety
+          checks.
+        </t>
+        <t>
           The MJKSMAP wire format and verification requirements are
           specified separately. This document does not redefine the
           MJKSMAP schema or batch verification procedure.
@@ -618,17 +1162,34 @@ DeterministicCBOR({
         <name>MajikTimestamp</name>
         <t>
           MajikTimestamp is a separate signed timestamp-attestation format.
-          A V3 timestamp token MAY be attached to a V3 signature record.
+          A V3 timestamp token <bcp14>MAY</bcp14> be attached to a V3 signature record.
           Timestamp issuance, nonce binding, timestamp-authority policy,
           freshness, and trust are governed by the companion MajikTimestamp
-          specification. A timestamp string in a signer record alone MUST
-          NOT be treated as trusted time.
+          specification. A timestamp string in a signer record alone <bcp14>MUST NOT</bcp14> be treated as trusted time.
         </t>
         <t>
-          This document does not define an RFC 3161 Time-Stamp Protocol
-          token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
-          standards-compliant adapter and MUST preserve the semantic
+          This document does not define an RFC 3161 timestamp token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
+          standards-compliant adapter and <bcp14>MUST</bcp14> preserve the semantic
           distinction between the native token and an RFC 3161 token.
+        </t>
+      </section>
+      <section anchor="signing-order-attestation">
+        <name>Authenticated Signing-Order Attestation</name>
+        <t>
+          The reference SDK also defines a separate issuer-signed
+          <tt>MajikSignatureOrderV3</tt> attestation. It commits to an
+          issuer-required signer sequence and to the exact ordered immutable
+          signer-record sequence observed in the envelope. Verification
+          checks the attestation, predecessor chain, every participant
+          signature, the original content bytes, and caller-trusted key
+          descriptors for every participant.
+        </t>
+        <t>
+          The attestation can establish the exact terminal sequence when
+          it is retained and verified with the envelope. It is not part of
+          the base MJKSIG envelope or container schema, and it does not
+          provide admission control or distributed locking for an
+          application coordinating concurrent signers.
         </t>
       </section>
     </section>
@@ -639,11 +1200,11 @@ DeterministicCBOR({
         <t>
           X.509 certificates bind public keys to subject and issuer
           information and are validated through a PKIX trust model
-          <xref target="RFC5280"/>. MJKSIG carries public-key material
+          <xref target="RFC5280"/>. MJKSIG carries public key material
           directly in signer records and can verify those records without
           retrieving a certificate chain. It does not provide certificate
           issuance, path validation, name constraints, certificate policy,
-          or revocation. An embedded MJKSIG public key MUST NOT be treated
+          or revocation. An embedded MJKSIG public key <bcp14>MUST NOT</bcp14> be treated
           as an X.509 certificate or as a trusted identity assertion.
         </t>
       </section>
@@ -652,11 +1213,14 @@ DeterministicCBOR({
         <t>
           CMS defines an ASN.1-based syntax for signed and protected
           messages and supports multiple signers and certificate-related
-          material <xref target="RFC5652"/>. MJKSIG instead uses a
-          deterministic-CBOR envelope model with per-signer algorithm sets,
-          an issuer-authenticated policy commitment, and a participant-
-          authenticated seal over an envelope snapshot. This document does
-          not claim that CMS lacks multi-signer or certificate-carrying
+          material <xref target="RFC5652"/>. RFC 10082
+          <xref target="RFC10082"/> specifies the use of Composite ML-DSA
+          algorithms within CMS. MJKSIG instead uses a deterministic-CBOR
+          envelope model with per-signer algorithm sets, an issuer-
+          authenticated policy commitment, predecessor-linked co-signing,
+          and a participant-authenticated seal over an envelope snapshot.
+          This document does not claim that CMS lacks multi-signer,
+          certificate-carrying, or standardized composite-signature
           capabilities.
         </t>
       </section>
@@ -672,7 +1236,19 @@ DeterministicCBOR({
           objects and are not directly interoperable with them.
         </t>
         <t>
-          Implementers SHOULD evaluate whether COSE or an extension to
+          The design requirements that led to MJKSIG's separate envelope
+          model are the integration of per-signer sets of independently
+          identified algorithms and keys into one signed payload; an issuer
+          policy commitment shared by all co-signers before they sign; signed
+          predecessor links for observed co-signing order; and a participant
+          signature over a snapshot of the entire unsealed envelope. These
+          requirements describe the MJKSIG data model, not a claim that COSE
+          cannot represent comparable application behavior through existing
+          structures or extensions. This document does not define a COSE
+          mapping or interoperability profile.
+        </t>
+        <t>
+          Implementers <bcp14>SHOULD</bcp14> evaluate whether COSE or an extension to
           COSE meets their requirements before adopting a separate
           envelope protocol.
         </t>
@@ -685,7 +1261,7 @@ DeterministicCBOR({
           a relevant comparison because MJKSIG also signs detached content
           commitments. MJKSIG's additional scope is the integrated
           multi-signer envelope: each signer carries its own algorithm
-          and public-key set, all participants authenticate one issuer
+          and public key set, all participants authenticate one issuer
           policy commitment, the verifier evaluates distinct-signer
           quorum, and an existing participant can authenticate a snapshot
           of the complete unsealed envelope.
@@ -700,9 +1276,9 @@ DeterministicCBOR({
         <name>Composite Signature Algorithms</name>
         <t>
           RFC 10073 specifies defined ML-DSA and traditional-algorithm
-          composite signatures for use with X.509 public-key infrastructure
+          composite signatures for use with X.509 public key infrastructure
           <xref target="RFC10073"/>. A composite is selected as one
-          algorithm identifier and uses its specified composite public-key
+          algorithm identifier and uses its specified composite public key
           and signature representations. MJKSIG can carry such a composite
           as one selected algorithm entry. It can also carry several
           independent algorithm entries in one signer record, each with
@@ -713,30 +1289,61 @@ DeterministicCBOR({
       </section>
     </section>
 
-    <section anchor="versioning">
+        <section anchor="versioning">
       <name>Versioning, Compatibility, and Downgrade Protection</name>
       <t>
         The container version selects the transport encoding. The logical
         envelope version selects the record, policy, and seal semantics.
-        Implementations MUST validate both layers.
+        Implementations <bcp14>MUST</bcp14> validate both layers. The logical V3
+        envelope, signer-record, and payload versions remain 3; the
+        reference implementation's package release number is independent
+        of those wire-protocol version fields.
+      </t>
+      <t>
+        The reference implementation's 3.0.1 release adds
+        previousSignatureHash to newly linked V3 signer records. This is
+        a V3 schema and canonical-signing-payload extension, not a change
+        to the logical version number. Readers based on 3.0.0 do not
+        recognize this field and reject newly linked records. Applications
+        exchanging linked V3 envelopes <bcp14>MUST</bcp14> use readers that support the
+        field, including the 3.0.1 release or a later compatible release.
+      </t>
+      <t>
+        Historical V3 envelopes without previousSignatureHash remain
+        parseable and retain their historical cryptographic verification
+        behavior. Their record-array order is not authenticated. A
+        historical multi-signer envelope without a complete predecessor
+        chain <bcp14>MUST NOT</bcp14> be extended with another co-signature. A
+        single-issuer record can serve as the root for a newly linked
+        sequence.
+      </t>
+      <t>
+        Parsing is structural, not semantic verification. Implementations
+        <bcp14>MAY</bcp14> preserve a structurally valid record or envelope whose policy
+        integrity, issuer position, or predecessor chain is invalid.
+        Applications <bcp14>MUST</bcp14> call the verification operation and inspect
+        its explicit policy, order, content, seal, and trust outcomes
+        before making authenticated claims.
       </t>
       <t>
         V1 and V2 are historical logical protocols with their own
-        canonicalization and verification rules. V3 MUST NOT reinterpret
-        their canonical payloads. A legacy artifact MAY be preserved as
-        evidence, but preservation MUST NOT be described as translating,
-        upgrading, or re-signing the legacy artifact.
+        canonicalization and verification rules. V3 <bcp14>MUST NOT</bcp14> reinterpret
+        their canonical payloads. V1 and V2 wire formats are unchanged by
+        the 3.0.1 V3 additions. The historical V2 hash-only seal result
+        represents digest integrity only and <bcp14>MUST</bcp14> be reported as
+        unauthenticated; the 3.0.1 reference implementation reports
+        <tt>authenticated: false</tt>. It is not a signer-authenticated
+        seal or proof of identity, authorization, or approval.
       </t>
       <t>
-        A V3 verifier MUST reject an unsupported logical version and MUST
-        NOT retry verification under another version. This prevents an
+        A V3 verifier <bcp14>MUST</bcp14> reject an unsupported logical version and <bcp14>MUST NOT</bcp14> retry verification under another version. This prevents an
         invalid V3 artifact from receiving a weaker interpretation through
         automatic fallback.
       </t>
       <t>
-        Future logical versions MUST define their own canonical payload,
+        Future logical versions <bcp14>MUST</bcp14> define their own canonical payload,
         domain separators, schemas, and compatibility behavior. A future
-        version MUST NOT silently change the meaning of fields or canonical
+        version <bcp14>MUST NOT</bcp14> silently change the meaning of fields or canonical
         bytes already assigned to V3.
       </t>
     </section>
@@ -746,10 +1353,20 @@ DeterministicCBOR({
         <name>Reference Implementation and Command-Line Interface</name>
         <t>
           The reference TypeScript implementation provides a software
-          development kit and the mjksig command-line executable. The CLI
-          uses V3 by default for supported single-file signing,
-          verification, inspection, and authenticated sealing. Explicit
-          version selectors are available for legacy workflows.
+          development kit and the mjksig command-line executable. The
+          implementation snapshot described for this revision is Majik
+          Signature 3.0.1; this package release number does not alter the
+          logical V3 wire version. The CLI uses V3 by default for supported
+          single-file signing, verification, inspection, and authenticated
+          sealing. Explicit version selectors are available for legacy
+          workflows. V3 verification defaults to caller-trusted signers and exposes
+          explicit embedded-key compatibility, seal-presence, and
+          expected-policy-hash controls. The SDK option names are
+          <tt>allowEmbeddedSigners</tt>, <tt>requireSealed</tt>, and
+          <tt>expectedPolicyHash</tt>. Unless a caller selects another
+          supported digest, the SDK defaults to SHA-256 for content and
+          policy commitments; co-signing uses the issuer record's
+          policyHash algorithm.
         </t>
         <t>
           The current CLI exposes a narrower V3 surface than the SDK.
@@ -759,10 +1376,17 @@ DeterministicCBOR({
           schema.
         </t>
         <t>
-          A command-line interface is an implementation choice and is not
-          required for wire-format conformance. Other implementations MAY
-          expose equivalent operations through libraries, services,
-          embedded systems, or other interfaces.
+          The reference SDK also provides a separate issuer-signed V3
+          signing-order attestation that can express a required participant
+          sequence and commit to the observed immutable signer-record
+          sequence. That attestation is a companion implementation feature,
+          not part of the base MJKSIG container schema defined here. Its
+          verification requires the participant signatures, original
+          content bytes, and caller-trusted key descriptors for every
+          participant. A command-line interface is an implementation
+          choice and is not required for wire-format conformance. Other
+          implementations <bcp14>MAY</bcp14> expose equivalent operations through
+          libraries, services, embedded systems, or other interfaces.
         </t>
       </section>
       <section anchor="constrained-environments">
@@ -779,13 +1403,13 @@ DeterministicCBOR({
           inexpensive. Some post-quantum signatures and public keys are
           comparatively large, and verification cost depends on the
           selected algorithm set. Implementations targeting hardware
-          devices SHOULD define supported profiles, enforce resource
+          devices <bcp14>SHOULD</bcp14> define supported profiles, enforce resource
           limits, and measure memory, latency, code size, and verification
           cost on the target platform.
         </t>
         <t>
-          Devices MAY support a subset of registered algorithms. A device
-          that cannot verify every algorithm in a signer record MUST
+          Devices <bcp14>MAY</bcp14> support a subset of registered algorithms. A device
+          that cannot verify every algorithm in a signer record <bcp14>MUST</bcp14>
           report the record as unsupported or unverifiable rather than
           treating a subset as valid.
         </t>
@@ -793,15 +1417,46 @@ DeterministicCBOR({
     </section>
     <section anchor="security-considerations">
       <name>Security Considerations</name>
-      <section anchor="trust">
-        <name>Embedded Keys and Trust</name>
+            <section anchor="trust">
+        <name>Embedded Keys, Signer Identity, and Trust</name>
         <t>
           Embedded keys support self-contained cryptographic verification,
           but they do not prove who controls those keys. An attacker can
-          create a new envelope with attacker-controlled keys and valid
-          signatures. A verifier MUST obtain identity trust from an
-          independent authenticated source when identity or authorization
-          is required. The same requirement applies to the sealer.
+          create an envelope that asserts the fingerprint of a trusted
+          signer while carrying a different attacker-controlled public key
+          set and valid signatures under those keys. A verifier <bcp14>MUST</bcp14>
+          compare the signer fingerprint and the complete algorithm/key
+          set against caller-established trust. Matching only the asserted
+          fingerprint is insufficient.
+        </t>
+        <t>
+          The reference implementation's V3 verification default requires
+          every signer to match caller-established trust before the
+          overall result is valid. Caller trust can be supplied through
+          expected signer descriptors or an authenticated trust provider.
+          The trusted descriptor <bcp14>MUST</bcp14> match the signer's fingerprint,
+          algorithm identifiers, and exact public key bytes. Trust
+          resolution is independent of cryptographic signature checking
+          and may also evaluate identity status, authorization, and key
+          lifecycle.
+        </t>
+        <t>
+          An explicit embedded-key compatibility option, exposed by the
+          reference SDK as allowEmbeddedSigners, <bcp14>MAY</bcp14> allow cryptographic
+          verification against keys carried in the envelope when no
+          caller-trusted descriptor is available. This option <bcp14>MUST NOT</bcp14>
+          cause an embedded key to be reported as trusted. It <bcp14>MUST NOT</bcp14>
+          satisfy a required signer or quorum requirement that is defined
+          over caller-trusted identities. Applications <bcp14>MUST NOT</bcp14> use this
+          compatibility mode where signer identity or authorization is
+          required unless independent policy checks provide those
+          properties.
+        </t>
+        <t>
+          The same separation applies to the sealer. A valid seal proves
+          that the key set associated with the sealer record signed the
+          seal statement; it does not prove that the sealer is trusted or
+          authorized. Sealer trust <bcp14>MUST</bcp14> be resolved independently.
         </t>
       </section>
       <section anchor="algorithm-policy">
@@ -809,28 +1464,38 @@ DeterministicCBOR({
         <t>
           Selected algorithm identifiers and matching public keys are
           included in each signer's canonical payload. Every declared
-          signature MUST verify. Implementations MUST NOT omit, substitute,
+          signature <bcp14>MUST</bcp14> verify. Implementations <bcp14>MUST NOT</bcp14> omit, substitute,
           or silently weaken selected algorithms. Unknown, unavailable,
-          reserved, unsupported, or locally disallowed algorithms MUST
-          NOT be accepted as valid signature entries.
+          reserved, unsupported, or locally disallowed algorithms <bcp14>MUST NOT</bcp14> be accepted as valid signature entries.
         </t>
         <t>
           Cryptographic agility creates policy complexity. Applications
-          SHOULD specify minimum algorithm profiles and SHOULD account for
+          <bcp14>SHOULD</bcp14> specify minimum algorithm profiles and <bcp14>SHOULD</bcp14> account for
           experimental and deprecated algorithm status. A set of several
           algorithms does not imply that aggregate security strength is
-          the sum of component strengths.
+          the sum of component strengths. Domain separation prevents a
+          payload for one protocol operation from being reused as another
+          operation's preimage; it does not establish independence between
+          algorithms, implementations, or key-generation paths. Deployments
+          <bcp14>SHOULD</bcp14> define cross-protocol key-use policy and <bcp14>SHOULD NOT</bcp14>
+          infer independent security merely from placing several algorithm
+          entries in one signer record.
         </t>
       </section>
       <section anchor="canonicalization">
         <name>Canonicalization and Parser Safety</name>
         <t>
-          A parser MUST enforce deterministic CBOR and the exact V3 schema.
-          Inputs are untrusted. Implementations MUST bound envelope size,
+          A parser <bcp14>MUST</bcp14> enforce deterministic CBOR and the exact V3 schema.
+          Inputs are untrusted. Implementations <bcp14>MUST</bcp14> bound envelope size,
           nesting, collection counts, text lengths, key lengths, and
-          signature lengths. They MUST reject malformed or non-canonical
+          signature lengths. They <bcp14>MUST</bcp14> reject malformed or non-canonical
           input before unbounded allocation or expensive cryptographic
-          operations.
+          operations. Verifiers <bcp14>SHOULD</bcp14> also bound aggregate signature-verification
+          work and concurrency. The 1,024-record and 32-algorithm limits are
+          independent upper bounds, and a theoretical maximum configuration
+          would require many individual signature checks even though the
+          aggregate 16 MiB payload limit will usually bind earlier. Applications
+          <bcp14>SHOULD</bcp14> choose lower operational limits where appropriate.
         </t>
       </section>
       <section anchor="content-digest">
@@ -838,28 +1503,57 @@ DeterministicCBOR({
         <t>
           The envelope authenticates a digest of detached content.
           Commitment-only verification does not verify absent file bytes.
-          When content is supplied, applications MUST hash the exact bytes
-          specified by the relevant format adapter. Applications SHOULD
+          When content is supplied, applications <bcp14>MUST</bcp14> hash the exact bytes
+          specified by the relevant format adapter. Applications <bcp14>SHOULD</bcp14>
           defend against file substitution, cross-format confusion, and
           time-of-check/time-of-use errors.
         </t>
       </section>
-      <section anchor="policy-and-seal">
-        <name>Policy, Quorum, and Seal</name>
+            <section anchor="policy-and-seal">
+        <name>Policy, Quorum, Signing Order, and Seal</name>
         <t>
-          The verifier MUST recompute the issuer policy hash and verify
+          The verifier <bcp14>MUST</bcp14> recompute the issuer policy hash and verify
           that the issuer and every participant authenticate the same
           value. Quorum counts distinct signer fingerprints; several
           algorithms from one signer do not count as several signers.
-          Applications SHOULD separately evaluate a quorum of trusted
-          identities.
+          Required signer identities and quorum <bcp14>MUST</bcp14> be evaluated against
+          caller-trusted identities. A signature that verifies only against
+          its embedded public key <bcp14>MUST NOT</bcp14> satisfy a trusted required
+          signer or trusted-quorum constraint.
+        </t>
+        <t>
+          The requiredSigners policy member is an identity set, not an
+          ordering instruction. Implementations <bcp14>MUST NOT</bcp14> infer an
+          authenticated participant sequence from the signatures array
+          alone. When predecessor commitments are present, the verifier
+          <bcp14>MUST</bcp14> validate the complete previousSignatureHash chain. This
+          detects reordered, removed, or substituted records. Applications
+          that need a pre-announced fixed order <bcp14>MUST</bcp14> enforce admission
+          order and use a separately authenticated order attestation.
+        </t>
+        <t>
+          Concurrent co-signing introduces a stale-submission risk. An
+          application <bcp14>MUST</bcp14> ensure that a co-signature is appended only to
+          the exact envelope state against which its predecessor hash was
+          computed. Applications accepting concurrent requests <bcp14>SHOULD</bcp14> use
+          an atomic compare-and-append transaction or equivalent
+          compare-and-swap control. The SDK's immutable records and
+          predecessor checks do not provide distributed locking.
         </t>
         <t>
           A seal is valid only after checking both the snapshot digest and
           the sealer signature. A hash match alone is insufficient. A
-          valid seal does not establish external trust in the sealer or
+          require-seal condition <bcp14>MUST</bcp14> fail if no seal is present; requiring
+          a trusted sealer or naming an expected sealer <bcp14>MUST</bcp14> also fail
+          when the envelope has no seal. Seal presence, cryptographic seal
+          integrity, and caller-trusted sealer identity <bcp14>MUST</bcp14> remain
+          separate outcomes. A caller-pinned expected policy hash <bcp14>MUST</bcp14> be
+          compared with the recomputed canonical issuer policy hash.
+        </t>
+        <t>
+          A valid seal does not establish external trust in the sealer or
           prevent an external storage system from replacing the entire
-          artifact. Applications requiring immutability SHOULD use
+          artifact. Applications requiring immutability <bcp14>SHOULD</bcp14> use
           suitable storage controls and independently retained evidence.
         </t>
       </section>
@@ -867,7 +1561,7 @@ DeterministicCBOR({
         <name>Time and Long-Term Evidence</name>
         <t>
           A signer timestamp is signed metadata, not trusted time. An
-          application requiring trusted time MUST validate a timestamp
+          application requiring trusted time <bcp14>MUST</bcp14> validate a timestamp
           token against a trusted authority and policy. A historical
           signature does not by itself prove that the key was uncompromised
           or authorized at the asserted time. Long-term verification may
@@ -881,10 +1575,10 @@ DeterministicCBOR({
           An envelope exposes signer fingerprints, public keys, content
           digests, timestamps, content types, policy rules, and potentially
           signer allowlists. These values can reveal relationships and
-          workflow participation. Public-key fingerprints may be stable
+          workflow participation. Public key fingerprints may be stable
           correlators. Content hashes of predictable documents may be
           subject to offline guessing. MJKSIG provides no confidentiality;
-          applications needing privacy MUST protect the envelope and
+          applications needing privacy <bcp14>MUST</bcp14> protect the envelope and
           original content using external mechanisms.
         </t>
       </section>
@@ -919,7 +1613,7 @@ DeterministicCBOR({
   <back>
     <references>
       <name>Normative References</name>
-      <reference anchor="RFC2119" target="https://www.rfc-editor.org/rfc/rfc2119">
+      <reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119">
         <front>
           <title>Key words for use in RFCs to Indicate Requirement Levels</title>
           <author initials="S." surname="Bradner" fullname="Scott Bradner"/>
@@ -929,7 +1623,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="2119"/>
         <seriesInfo name="DOI" value="10.17487/RFC2119"/>
       </reference>
-      <reference anchor="RFC8174" target="https://www.rfc-editor.org/rfc/rfc8174">
+      <reference anchor="RFC8174" target="https://www.rfc-editor.org/info/rfc8174">
         <front>
           <title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
           <author initials="B." surname="Leiba" fullname="Barry Leiba"/>
@@ -939,7 +1633,18 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="8174"/>
         <seriesInfo name="DOI" value="10.17487/RFC8174"/>
       </reference>
-      <reference anchor="RFC8949" target="https://www.rfc-editor.org/rfc/rfc8949">
+      <reference anchor="RFC8610" target="https://www.rfc-editor.org/info/rfc8610">
+        <front>
+          <title>Concise Data Definition Language (CDDL): A Notational Convention to Express Concise Binary Object Representation (CBOR) and JSON Data Structures</title>
+          <author initials="H." surname="Birkholz" fullname="Henk Birkholz"/>
+          <author initials="C." surname="Vigano" fullname="Christoph Vigano"/>
+          <author initials="C." surname="Bormann" fullname="Carsten Bormann"/>
+          <date year="2019" month="June"/>
+        </front>
+        <seriesInfo name="RFC" value="8610"/>
+        <seriesInfo name="DOI" value="10.17487/RFC8610"/>
+      </reference>
+      <reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949">
         <front>
           <title>Concise Binary Object Representation (CBOR)</title>
           <author initials="C." surname="Bormann" fullname="Carsten Bormann"/>
@@ -953,7 +1658,7 @@ DeterministicCBOR({
     </references>
     <references>
       <name>Informative References</name>
-      <reference anchor="RFC3161" target="https://www.rfc-editor.org/rfc/rfc3161">
+      <reference anchor="RFC3161" target="https://www.rfc-editor.org/info/rfc3161">
         <front>
           <title>Internet X.509 Public Key Infrastructure Time-Stamp Protocol (TSP)</title>
           <author initials="C." surname="Adams" fullname="Carlisle Adams"/>
@@ -965,7 +1670,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="3161"/>
         <seriesInfo name="DOI" value="10.17487/RFC3161"/>
       </reference>
-      <reference anchor="RFC5280" target="https://www.rfc-editor.org/rfc/rfc5280">
+      <reference anchor="RFC5280" target="https://www.rfc-editor.org/info/rfc5280">
         <front>
           <title>Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile</title>
           <author initials="D." surname="Cooper" fullname="David Cooper"/>
@@ -979,7 +1684,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="5280"/>
         <seriesInfo name="DOI" value="10.17487/RFC5280"/>
       </reference>
-      <reference anchor="RFC5652" target="https://www.rfc-editor.org/rfc/rfc5652">
+      <reference anchor="RFC5652" target="https://www.rfc-editor.org/info/rfc5652">
         <front>
           <title>Cryptographic Message Syntax (CMS)</title>
           <author initials="R." surname="Housley" fullname="Russ Housley"/>
@@ -989,7 +1694,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="5652"/>
         <seriesInfo name="DOI" value="10.17487/RFC5652"/>
       </reference>
-      <reference anchor="RFC6838" target="https://www.rfc-editor.org/rfc/rfc6838">
+      <reference anchor="RFC6838" target="https://www.rfc-editor.org/info/rfc6838">
         <front>
           <title>Media Type Specifications and Registration Procedures</title>
           <author initials="N." surname="Freed" fullname="Ned Freed"/>
@@ -1001,7 +1706,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="6838"/>
         <seriesInfo name="DOI" value="10.17487/RFC6838"/>
       </reference>
-      <reference anchor="RFC9052" target="https://www.rfc-editor.org/rfc/rfc9052">
+      <reference anchor="RFC9052" target="https://www.rfc-editor.org/info/rfc9052">
         <front>
           <title>CBOR Object Signing and Encryption (COSE): Structures and Process</title>
           <author initials="J." surname="Schaad" fullname="Jim Schaad"/>
@@ -1011,7 +1716,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="9052"/>
         <seriesInfo name="DOI" value="10.17487/RFC9052"/>
       </reference>
-      <reference anchor="RFC9053" target="https://www.rfc-editor.org/rfc/rfc9053">
+      <reference anchor="RFC9053" target="https://www.rfc-editor.org/info/rfc9053">
         <front>
           <title>CBOR Object Signing and Encryption (COSE): Initial Algorithms</title>
           <author initials="J." surname="Schaad" fullname="Jim Schaad"/>
@@ -1020,7 +1725,7 @@ DeterministicCBOR({
         <seriesInfo name="RFC" value="9053"/>
         <seriesInfo name="DOI" value="10.17487/RFC9053"/>
       </reference>
-      <reference anchor="RFC9995" target="https://www.rfc-editor.org/rfc/rfc9995">
+      <reference anchor="RFC9995" target="https://www.rfc-editor.org/info/rfc9995">
         <front>
           <title>CBOR Object Signing and Encryption (COSE) Hash Envelope</title>
           <author initials="O." surname="Steele" fullname="Orie Steele"/>
@@ -1030,7 +1735,18 @@ DeterministicCBOR({
         </front>
         <seriesInfo name="RFC" value="9995"/>
       </reference>
-      <reference anchor="RFC10073" target="https://www.rfc-editor.org/rfc/rfc10073">
+      <reference anchor="RFC10082" target="https://www.rfc-editor.org/info/rfc10082">
+        <front>
+          <title>Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in the Cryptographic Message Syntax (CMS)</title>
+          <author initials="M." surname="Ounsworth" fullname="Mike Ounsworth"/>
+          <author initials="J." surname="Gray" fullname="John Gray"/>
+          <author initials="J." surname="Klaußner" fullname="Jan Klaußner"/>
+          <author initials="D." surname="Van Geest" fullname="David Van Geest"/>
+          <date year="2026" month="November"/>
+        </front>
+        <seriesInfo name="RFC" value="10082"/>
+      </reference>
+      <reference anchor="RFC10073" target="https://www.rfc-editor.org/info/rfc10073">
         <front>
           <title>Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key Infrastructure</title>
           <author initials="M." surname="Ounsworth" fullname="Mike Ounsworth"/>
