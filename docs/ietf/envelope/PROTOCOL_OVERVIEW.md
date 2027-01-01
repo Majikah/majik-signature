@@ -1,6 +1,7 @@
 # MJKSIG V3 Protocol Overview
 
-**Status:** Working design note for the proposed Internet-Draft  
+**Status:** Working design note for draft revision -01  
+**Reference implementation baseline:** Majik Signature 3.0.1  
 **Logical envelope version:** 3  
 **Binary container version:** 2 (CBOR)
 
@@ -92,7 +93,28 @@ The policy supports:
 - optional requiredSigners; and
 - optional quorum.minimumSigners, counting distinct signer fingerprints.
 
-Application-supplied requirements can strengthen but MUST NOT weaken the issuer's committed requirements.
+Application-supplied requirements can strengthen but MUST NOT weaken the issuer's committed requirements. In the 3.0.1 reference implementation, V3 required-signer and quorum checks are evaluated against caller-trusted identities, not simply against signatures that verify with keys carried by the envelope.
+
+By default, every V3 signer must match caller-established trust before verification returns an overall valid result. The trust match covers the signer fingerprint and exact algorithm/public-key set. An explicit `allowEmbeddedSigners: true` compatibility option permits cryptographic verification using embedded keys but does not make those keys trusted and does not satisfy trusted required-signer or quorum constraints.
+
+### 6.1 Authenticated co-signing order
+
+A co-signer's canonical V3 signing payload can include `previousSignatureHash`, which commits to the immediately preceding immutable signer record. The first issuer record omits this field. Later linked records include the predecessor hash in the signed payload under compact CBOR map label `psh`.
+
+The predecessor hash is SHA-256 over:
+
+```text
+UTF8("majikah-signature-chain-v3:")
+|| DeterministicCBOR(normalized preceding signer record without tsa)
+```
+
+The `tsa` field is excluded because timestamp evidence can be attached after the original signer statement. All other normalized record fields are committed, including the preceding record's own predecessor reference.
+
+When any predecessor commitments are present, the complete chain must verify: the issuer record has no predecessor, and every later record must point to the immediately preceding record. Reordering, removing, or substituting records breaks the chain. Legacy V3 envelopes with no predecessor commitments remain readable under historical verification semantics, but their order is not authenticated and legacy multi-signer envelopes cannot be extended.
+
+Co-signers must sign against the latest accepted envelope. Applications accepting concurrent requests must atomically compare the expected envelope head and append the new record; stale submissions must be regenerated. The SDK checks the chain but does not provide distributed locking.
+
+The policy's `requiredSigners` remains a set, not an ordered list. A pre-announced sequence requires separate application admission controls and, where order evidence is required, a separately authenticated issuer order attestation.
 
 ## 7. Authenticated sealing
 
@@ -109,12 +131,14 @@ A verifier SHOULD report separate results for:
 1. structural and canonical-encoding validity;
 2. cryptographic validity of every signature algorithm;
 3. policy-commitment integrity;
-4. issuer policy satisfaction and quorum;
-5. whether original content bytes were checked;
-6. seal integrity; and
-7. external signer and sealer trust.
+4. predecessor-chain integrity, when present;
+5. issuer policy satisfaction over cryptographically verified identities;
+6. issuer and caller policy satisfaction over caller-trusted identities;
+7. whether original content bytes were checked;
+8. seal presence and seal cryptographic integrity; and
+9. external signer and sealer trust.
 
-A single boolean is insufficient for applications that need to distinguish a valid signature from a trusted identity or from a file whose bytes have actually been checked.
+A single boolean is insufficient for applications that need to distinguish a valid signature from a trusted identity or from a file whose bytes have actually been checked. The SDK's `requireSealed` option requires a seal to be present; `requireTrustedSealer` and an explicit expected sealer also fail when the envelope has no seal. An `expectedPolicyHash` option pins the canonical issuer policy digest.
 
 ## 9. Companion formats
 
