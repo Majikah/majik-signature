@@ -28,6 +28,8 @@ COSE (RFC 9052 and RFC 9053) provides CBOR structures and processing rules for s
 
 MJKSIG also uses CBOR, but defines its own container framing, schema, algorithm identifiers, domain-separated canonical payloads, issuer policy commitment, and authenticated envelope seal. It is not COSE and is not directly interoperable with COSE objects.
 
+The requirements that motivated MJKSIG's separate envelope model are the integrated combination of per-signer sets of independently identified algorithms and keys in one signed payload; an issuer policy commitment shared by all co-signers before they sign; signed predecessor links for observed co-signing order; and a participant signature over a snapshot of the entire unsealed envelope. This describes the MJKSIG data model, not a claim that COSE cannot represent comparable application behavior through existing structures or extensions. This document does not define a COSE mapping or interoperability profile.
+
 Implementers evaluating MJKSIG SHOULD compare whether an existing COSE structure or COSE extension can satisfy their requirements before adopting a separate envelope protocol. Reusing a standard where it is sufficient can reduce ecosystem fragmentation.
 
 ## 5. COSE Hash Envelope (RFC 9995)
@@ -52,6 +54,8 @@ MJKSMAP is a separate batch manifest format. A V3 manifest contains path-to-cont
 
 A manifest can consolidate many per-file envelopes into a single .mjksmap artifact. It does not change the inner MJKSIG signature semantics and does not itself establish filesystem completeness or path authorization without the root-envelope checks.
 
+The V3 SDK verifies the manifest root and distinguishes a path match, content tampering at the expected path, and a relocated file whose bytes match a different manifest entry. Relocation detection is a companion-manifest behavior; it does not authorize filesystem paths or replace archive-extraction safety checks.
+
 The MJKSMAP specification remains a companion document, not part of the MJKSIG base envelope's normative schema.
 
 ## 8. MajikTimestamp relationship
@@ -61,6 +65,8 @@ MajikTimestamp is a separately versioned timestamp-attestation format. It can bi
 A timestamp string in the signature record is not equivalent to a trusted timestamp token. Timestamp issuance, trust, nonce matching, freshness, and time accuracy are not defined by the base MJKSIG envelope.
 
 The existing [TSA workspace](../tsa/README.md) contains the companion timestamp specification and interoperability notes.
+
+The SDK also defines a separate issuer-signed `MajikSignatureOrderV3` attestation that commits to an issuer-required participant sequence and the exact observed ordered signature-record sequence. It is a companion extension, not part of the base envelope or container schema; verification requires every participant signature, original content bytes, and caller-trusted key descriptors.
 
 ## 9. Summary
 
