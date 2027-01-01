@@ -2,7 +2,7 @@
 
 **Purpose:** Keep the proposed Internet-Draft aligned with the current TypeScript implementation and disclose implementation boundaries.
 
-This document describes the Majik Signature 3.0.1 implementation snapshot reviewed for draft revision -01. The package release number does not change the logical V3 protocol version. It is not a substitute for the normative Internet-Draft.
+This document describes the Majik Signature 3.0.1 implementation snapshot reviewed for draft revision -00. The package release number does not change the logical V3 protocol version. It is not a substitute for the normative Internet-Draft.
 
 ## 1. Version layers
 
@@ -69,7 +69,22 @@ The current implementation permits at most 1,024 signer records and at most 32 s
 
 The keys and signatures arrays use the same sorted, unique algorithm identifiers. Every selected algorithm has exactly one public key and one signature value. The parser validates algorithm-specific key and signature lengths.
 
-The JSON inspection representation uses canonical Base64 for binary values. The CBOR representation uses native byte strings for public keys, signature values, and digest bytes.
+The representation is structure-specific; JSON, envelope-wire CBOR, and canonical preimage CBOR are not interchangeable:
+
+| Data | JSON representation | Envelope CBOR wire representation |
+| --- | --- | --- |
+| Signer fingerprint (`signerId`) | Canonical Base64 text | 32-octet byte string |
+| Signer-record public keys and signatures | Canonical Base64 text | Byte strings |
+| Signer-record hash descriptors (`contentHash`, `policyHash`, `versionChainHash`, `sessionContextHash`, `previousSignatureHash`) | `{ alg, hash }`, with lowercase-hex `hash` | `{ alg, hash }`, with byte-string `hash` |
+| Issuer policy fingerprints and allowlisted public keys | Canonical Base64 text | **Remain Base64 text strings**; policy serialization does not convert them to byte strings |
+| Envelope seal `sealedBy` | Canonical Base64 text | **Remains Base64 text** |
+| Seal snapshot and policy hash descriptors | Lowercase-hex `MajikHashJSON` | Native `{ alg, hash: bstr }` descriptors |
+
+The normalized issuer policy is hashed as `UTF8("majik-envelope-policy-v3:") || DeterministicCBOR({ v: 3, policy })`. The normalized policy object is encoded as it appears in the implementation: issuer and allowlisted signer fingerprints, allowed public keys, and required signer fingerprints remain Base64 text in this preimage.
+
+The envelope snapshot is a distinct case. `envelopeSnapshot()` constructs the normalized JSON projection (envelope version, derived algorithm union, policy, and signer records returned by `toJSON()`); the snapshot domain separator is prepended to deterministic CBOR of that projection. Consequently, Base64 strings and lowercase-hex `MajikHashJSON` digest strings remain CBOR text in the snapshot preimage. The snapshot is not calculated over the CBOR-native envelope-wire map.
+
+The seal-signing preimage is different again: it encodes `sealedBy` as a 32-octet byte string and uses CBOR-native hash descriptors. The seal's `sealedBy` field in the envelope wire map remains Base64 text.
 
 ## 6. Canonical signed payload
 
@@ -92,7 +107,7 @@ The canonical bytes are:
       psh?: previous-signature hash descriptor
     })
 
-The exact field names and domain separator are protocol-significant. Optional fields are omitted when absent. All selected signature handlers sign the same canonical bytes.
+The exact compact map labels and domain separator are protocol-significant. The `psh` member, when present, is an algorithm-tagged descriptor `{ alg: "hash:sha-256", hash: bstr }` containing exactly 32 digest octets. Optional fields are omitted when absent. All selected signature handlers sign the same canonical bytes. The embedded RFCXML contains CDDL for the wire envelope, policy, signer records, seal, compact signing payload, policy preimage, chain input, seal statement, and normalized JSON snapshot model.
 
 The domain separator `majikah-signature-chain-v3:` is intentional and protocol-significant; it must not be normalized to a `majik-` prefix. The canonical payload does not include signature values. It does include the exact selected algorithm set and corresponding public keys, so removing or replacing an algorithm entry changes the signed bytes. For a linked co-signature, `psh` is present and commits to the immediately preceding immutable signer record.
 
@@ -103,11 +118,11 @@ The predecessor hash is calculated as:
 ```text
 SHA-256(
   UTF8("majikah-signature-chain-v3:")
-  || DeterministicCBOR(normalized previous signer record without tsa)
+  || DeterministicCBOR(normalized preceding signer CBOR record model without tsa)
 )
 ```
 
-The `tsa` attachment is excluded because it may be added after the original signer statement. Every other normalized field is included, including the prior record's own `previousSignatureHash`. The first issuer record omits the field; each subsequent co-signer signs the hash of the immediately preceding record.
+The `tsa` attachment is excluded because it may be added after the original signer statement. The hash input uses the full descriptive signer-record CBOR map, with signer fingerprints, public keys, signature values, and digest bytes converted to CBOR-native byte strings. Every other normalized field is included, including the prior record's own `previousSignatureHash`. The current co-signer carries this hash as a CBOR `{ alg, hash }` descriptor under compact signed-payload label `psh`; its algorithm is fixed to `hash:sha-256`. The first issuer record omits the field; each subsequent co-signer signs the hash of the immediately preceding record.
 
 When any record contains a predecessor commitment, the verifier validates the chain from the issuer through the last record present. A broken link, internal reordering, or substitution/removal of a record referenced by a later retained record fails order integrity. The chain does not detect truncation of one or more final records, because every valid prefix is itself a valid chain. Exact terminal-sequence completeness requires a separately retained and verified order/sequence attestation or an authenticated seal whose presence the application requires. When all records omit the field, the envelope is a historical unchained V3 envelope: it can retain historical cryptographic verification, but it provides no authenticated-order evidence.
 
@@ -117,7 +132,7 @@ Legacy multi-signer envelopes without a complete chain cannot be extended. A one
 
 The normalized V3 policy includes version 3, issuerSignerId, sorted issuerAlgorithms, a signer rule (open or allowlist), an algorithm rule (open, issuer, or allowlist), optional requiredSigners, and optional quorum.minimumSigners.
 
-The policy commitment is the selected digest over the domain-separated deterministic-CBOR policy payload. The `alg` member of the `policyHash` descriptor identifies the digest algorithm; verifiers use that identifier and reject unsupported algorithms. The reference registry currently supports `hash:sha-256`, `hash:sha-384`, `hash:sha-512`, `hash:sha3-256`, and `hash:sha3-512`; the SDK defaults to SHA-256. The algorithm is explicit in the descriptor and is not inferred from the content hash.
+The policy commitment is the selected digest over the domain-separated deterministic-CBOR policy payload. The `alg` member of the `policyHash` descriptor identifies the digest algorithm; verifiers use that identifier and reject unsupported algorithms. The reference profile currently supports `hash:sha-256`, `hash:sha-384`, `hash:sha-512`, `hash:sha3-256`, and `hash:sha3-512`; the SDK defaults to SHA-256. The algorithm is explicit in the descriptor and is not inferred from the content hash. Policy fingerprints and allowlisted public-key values stay Base64 text in the normalized policy CBOR map; this is intentionally different from the byte-string conversion used in a signer-record preimage.
 
     UTF8("majik-envelope-policy-v3:")
     ||
@@ -129,13 +144,13 @@ Quorum counts distinct signer fingerprints, not cryptographic primitives or algo
 
 ## 8. Authenticated seal
 
-The unsealed snapshot contains the envelope version, derived algorithm union, policy, and complete signature-record list. The snapshot digest is computed over:
+The unsealed snapshot contains the envelope version, derived algorithm union, policy, and complete signature-record list. The SDK first constructs the normalized JSON projection of the envelope and signer records, then calculates:
 
     UTF8("majik-envelope-snapshot-v3:")
     ||
-    DeterministicCBOR(unsealed envelope snapshot)
+    DeterministicCBOR(normalized JSON projection)
 
-The reference implementation defaults the snapshot digest to hash:sha3-512.
+Within this projection, signer fingerprints, public keys, signature values, and TSA nonce/fingerprint values remain Base64 text; all `MajikHashJSON.hash` values remain lowercase hexadecimal text. It is not the same data model as the CBOR-native wire envelope. The reference implementation defaults the snapshot digest to hash:sha3-512.
 
 The seal payload is:
 
@@ -149,7 +164,7 @@ The seal payload is:
       policyHash
     })
 
-The seal contains the snapshot hash, canonical timestamp, sealer fingerprint, and a V3 signature record over the seal payload. The sealer MUST be an existing envelope participant and its public-key set MUST match that participant's record. A sealed envelope rejects additional signer records and timestamp attachments.
+The seal contains the snapshot hash, canonical timestamp, sealer fingerprint, and a V3 signature record over the seal payload. Its wire `sealedBy` member is Base64 text, while the separate seal-signing preimage converts it to a 32-octet byte string. The sealer MUST be an existing envelope participant and its public-key set MUST match that participant's record. A sealed envelope rejects additional signer records and timestamp attachments.
 
 The sealer signature is not merely a SHA3-512 checksum. The checksum commits to the snapshot; the V3 signature authenticates the seal statement.
 
@@ -172,11 +187,13 @@ The SDK exposes `requireSealed` to require seal presence and `expectedPolicyHash
 
 Parsing with `fromJSON()` or `fromCBOR()` establishes structural validity, not semantic verification. A structurally valid envelope may still fail issuer-position, policy-integrity, or predecessor-chain verification; callers must run verification before trusting its claims.
 
+The base envelope does not require every signer record to carry an identical `contentHash` descriptor. Commitment-only verification checks each signer's signature over that signer's claimed digest; it does not prove that different participants refer to the same bytes. If an application requires one common detached object, it must supply the original content and validate each signer's digest against those bytes.
+
 ## 10. Format adapters and companion protocols
 
 The SDK supports V3 detached and supported embedded single-file workflows. The CLI executable is mjksig; V3 is the default for supported single-file sign, verify, inspect, and seal operations. The CLI also exposes V3 timestamp request and attachment operations.
 
-The current CLI's folder, batch, and MJKSMAP flows remain routed through V2. The V3 SDK separately provides versioned MJKSMAP and batch APIs. This is an interface-surface limitation, not a claim that the V3 SDK lacks MJKSMAP support.
+The current CLI's folder, batch, and MJKSMAP flows remain routed through V2. The V3 SDK separately provides versioned MJKSMAP and batch APIs. MJKSMAP verification checks the authenticated manifest root and can distinguish a path match, content tampering at the expected path, and a relocated file whose bytes match a different manifest entry. These are companion-manifest behaviors, not base-envelope semantics or filesystem authorization. This is an interface-surface limitation, not a claim that the V3 SDK lacks MJKSMAP support.
 
 SignRoom, revision-chain, signing-order attestations, chain-anchor, and V3 TSA structures are separately versioned extensions. The separate `MajikSignatureOrderV3` attestation is issuer-signed, commits to the exact ordered immutable signature-record sequence as well as the envelope policy, and is not part of the base MJKSIG container schema. Its verifier checks every participant signature and the original content bytes and requires caller-trusted key descriptors for every participant before reporting a valid identity order. These extensions are not required to parse or verify a base V3 envelope.
 
