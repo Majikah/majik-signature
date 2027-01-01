@@ -14,7 +14,8 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Freeze the V3 logical envelope, record, and seal data models.
 - [ ] Verify every field and domain separator against the release source.
 - [ ] Reconcile size, count, and parser limits with implementation constants.
-- [ ] Verify canonical CBOR details against RFC 8949 and the current decoder.
+- [ ] Verify canonical CBOR details against RFC 8949 Sections 4.2.1 and 4.2.3 and the current decoder.
+- [ ] Publish a complete CDDL definition for the envelope, policy, signer-record, hash-descriptor, and seal maps, including required/optional fields and byte-string constraints.
 - [ ] Publish complete positive and negative binary test vectors.
 - [ ] Provide at least one independent implementation or cross-language interoperability report.
 - [ ] Ensure the algorithm identifier registry is documented, versioned, and has an explicit change-control owner.
@@ -32,8 +33,9 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Review embedded-key versus trusted-identity separation, including default caller-trust requirements and explicit embedded-key compatibility.
 - [ ] Test signer-fingerprint impersonation with a different embedded public-key set.
 - [ ] Verify required-signer and quorum evaluation uses caller-trusted identities.
-- [ ] Review content verification versus commitment-only verification.
-- [ ] Review previousSignatureHash domain separation, SHA-256 record hashing, TSA-field exclusion, and complete-chain validation.
+- [ ] Review content verification versus commitment-only verification, including whether every signer record must commit to one common content digest descriptor and how that requirement is enforced.
+- [ ] Review previousSignatureHash domain separation, SHA-256 record hashing, TSA-field exclusion, and predecessor-chain validation.
+- [ ] Verify that tests distinguish removal of an interior record (which breaks a retained later link) from truncation of final records (which a predecessor chain alone cannot detect); verify the exact-sequence attestation and required-seal behavior.
 - [ ] Test reordered, removed, substituted, incomplete, and stale concurrent co-signature sequences.
 - [ ] Verify legacy V3 multi-signer envelopes remain readable but cannot be extended without an authenticated chain.
 - [ ] Review requireSealed, expectedPolicyHash, missing-seal behavior, and trusted-sealer separation.
