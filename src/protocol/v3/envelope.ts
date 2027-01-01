@@ -782,11 +782,20 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       results.every((entry) => entry.verification.valid) &&
       timestampCryptographicallyValid &&
       sealIntegrity.cryptographicallyValid;
-    const trustedValid = !options.requireTrustedSigners ||
+    // Embedded keys are an explicit compatibility choice, never an implicit
+    // trust source. A caller may opt in through allowEmbeddedSigners or by
+    // explicitly setting requireTrustedSigners:false.
+    const requireTrustedSigners = options.requireTrustedSigners ??
+      (options.allowEmbeddedSigners !== true);
+    const trustedValid = !requireTrustedSigners ||
       results.every((entry) => entry.verification.valid && entry.trusted);
+    // Required identities and quorum are identity-policy constraints. They
+    // must be satisfied by caller-trusted fingerprints, not merely by
+    // signatures that verify against their own embedded keys.
+    const trustedPolicyValid = policyEvaluation.trustedSatisfied;
     const sealTrusted = !options.requireTrustedSealer || sealIntegrity.trusted;
     const valid = cryptographicallyValid && policyEvaluation.satisfied &&
-      trustedValid && sealTrusted && timestampRequirementSatisfied &&
+      trustedPolicyValid && trustedValid && sealTrusted && timestampRequirementSatisfied &&
       (!this.#seal || sealIntegrity.valid);
     const reason = this.#signatures.length === 0
       ? "V3 envelope contains no signatures"
@@ -795,6 +804,8 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       : results.find((entry) => !entry.verification.valid)?.verification.reason
       ?? results.find((entry) => entry.timestamp && !entry.timestamp.valid)?.timestamp?.reason
       ?? (!policyEvaluation.satisfied ? policyEvaluation.reason : undefined)
+      ?? (!trustedPolicyValid ? policyEvaluation.trustedReason ??
+        "V3 required signers or quorum are not satisfied by caller-trusted identities" : undefined)
       ?? (!sealIntegrity.valid ? sealIntegrity.reason : undefined)
       ?? (!trustedValid ? "One or more V3 signers are not caller-trusted" : undefined)
       ?? (!sealTrusted ? "V3 seal is not caller-trusted" : undefined)

@@ -341,7 +341,8 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
       ...(expectedSigners.length > 0 ? { expectedSigners } : {}),
       ...(expectedSealer ? { expectedSealer } : {}),
       ...(expectedTsa ? { expectedTsa } : {}),
-      ...(options.requireTrusted ? { requireTrustedSigners: true } : {}),
+      requireTrustedSigners: options.requireTrusted === true || options.allowEmbeddedSigners !== true,
+      ...(options.allowEmbeddedSigners ? { allowEmbeddedSigners: true } : {}),
       ...(options.requireTrustedTimestamps ? { requireTrustedTimestamps: true } : {}),
       ...(options.maxTimestampAgeMs !== undefined ? { maxTimestampAgeMs: options.maxTimestampAgeMs } : {}),
       ...(options.maxTimestampFutureSkewMs !== undefined

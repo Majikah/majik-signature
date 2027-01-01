@@ -411,8 +411,9 @@ mjksig verify <input> [options]
 | Option | Description |
 | --- | --- |
 | `-k, --key <path>` | Optional Majik Key JSON backup used to pin one trusted signer identity. |
-| `--trusted-signer <path>` | Public-key-only `ExpectedSignerV2` or `ExpectedSignerV3` JSON descriptor; repeat for each trusted signer. |
-| `--require-trusted` | Fail unless every signature has a matching caller-supplied trusted public key. Requires `--key` or at least one `--trusted-signer`. |
+| `--trusted-signer <path>` | Public-key-only `ExpectedSignerV2` or `ExpectedSignerV3` JSON descriptor; repeat for each trusted signer. Supplying V3 descriptors requires all V3 signers to be trusted by default. |
+| `--require-trusted` | Explicitly require every signature to match a caller-supplied trusted public key. V3 verification already uses this fail-closed behavior by default. |
+| `--allow-embedded-signers` | Explicitly permit V3 verification using embedded keys for signers without caller trust. Required-signer and quorum constraints still count trusted identities only. |
 | `--trusted-sealer <path>` | Public-key-only `ExpectedSignerV3` descriptor for the participant that authenticated the V3 envelope seal. |
 | `--require-trusted-sealer` | Fail unless the V3 seal matches the caller-trusted sealer. Requires `--trusted-sealer`. |
 | `--trusted-tsa <path>` | Public-key-only `ExpectedSignerV3` descriptor for the V3 timestamp authority. |
@@ -437,7 +438,15 @@ mjksig verify ./contract.pdf
 mjksig verify ./contract.pdf --key ./alice.json
 ```
 
-Without trusted signer inputs, verification uses the public keys carried in the envelope. This establishes cryptographic integrity against those embedded keys, but does not independently establish the signer's real-world identity. The JSON result reports `cryptographicallyValid` and `trusted` separately. The default preserves embedded-key verification; use `--require-trusted` when every signature must match a separately trusted public key.
+For V3, verification fails closed unless every signer matches caller-supplied trust. Provide `--trusted-signer` descriptors or `--key`; supplying these trust inputs is sufficient and does not require a separate `--require-trusted` flag. The JSON result reports `cryptographicallyValid` and `trusted` separately.
+
+To explicitly accept embedded public keys for V3 compatibility workflows, pass
+`--allow-embedded-signers`. This accepts cryptographic integrity against the
+keys carried in the envelope but does not establish the signer's real-world
+identity. Do not use this mode where signer identity, authorization, or
+participant policy matters. V2 retains its historical embedded-key fallback;
+select V3 explicitly or rely on the CLI's V3 default when applying the stricter
+behavior.
 
 For V3 envelopes that have been sealed, seal integrity and sealer identity are evaluated separately. Supply `--trusted-sealer` to pin the participant that applied the seal, and add `--require-trusted-sealer` when the seal must be trusted rather than merely cryptographically valid. A trusted signer descriptor can also be used as the trusted sealer descriptor when the same participant performed both roles:
 
@@ -480,9 +489,12 @@ The existing `--key` option remains supported. It loads public keys from a Majik
 
 The additional `--required-signer` and `--quorum` verification options are
 additive to any requirements committed by the issuer. They cannot weaken the
-envelope policy. The CLI reports `policyIntegrity` and `policyEvaluation`
-in JSON output; missing required identities or quorum make the overall
-`valid` result false even when `cryptographicallyValid` is true.
+envelope policy. In V3, required signer identities and quorum count only
+caller-trusted signers, even when `--allow-embedded-signers` is enabled for
+other participants. The CLI reports `policyIntegrity` and
+`policyEvaluation` in JSON output; missing trusted required identities or
+trusted quorum make the overall `valid` result false even when
+`cryptographicallyValid` is true.
 
 ```bash
 mjksig verify ./contract.pdf \

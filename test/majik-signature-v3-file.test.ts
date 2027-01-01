@@ -125,6 +125,30 @@ describe("Majik Signature V3 file workflows", () => {
     expect(sealVerified.cryptographicallyValid).toBe(true);
   });
 
+  it("uses the root file-with-key helpers for V3 embedded and detached workflows", async () => {
+    const source = new Blob(["V3 key-pinned verification facade"], { type: "text/plain" });
+    const signed = await MajikSignature.signFile(source, issuer, { timestamp: STAMP });
+    const embedded = await MajikSignature.verifyFileWithKey(signed.blob, issuer, {
+      now: new Date(STAMP),
+    });
+    expect(embedded.valid).toBe(true);
+    expect(embedded.envelope.version).toBe(3);
+
+    await expect(
+      MajikSignature.verifyFileWithKey(signed.blob, coSigner, { now: new Date(STAMP) }),
+    ).rejects.toThrow(/does not identify a signer/i);
+
+    const detached = await MajikSignature.signFileDetached(source, issuer, { timestamp: STAMP });
+    const detachedVerified = await MajikSignature.verifyFileDetachedWithKey(
+      detached.blob,
+      detached.envelope,
+      issuer,
+      { now: new Date(STAMP) },
+    );
+    expect(detachedVerified.valid).toBe(true);
+    expect(detachedVerified.envelope.version).toBe(3);
+  });
+
   it("honors per-signer algorithm selection when co-signing detached V3 envelopes", async () => {
     const source = new Blob(["detached V3 per-signer algorithm selection"], { type: "text/plain" });
     const allowedSigners = [

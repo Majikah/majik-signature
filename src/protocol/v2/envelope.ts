@@ -463,7 +463,13 @@ type InternalChainAnchor = {
 
 /** Result of recomputing a V2 envelope seal; does not verify the individual signer signatures. */
 export interface SealVerificationV2 {
+  /** Whether the historical V2 seal digest matches the envelope state. */
   valid: boolean;
+  /**
+   * V2 seals are hash commitments, not signer-authenticated signatures.
+   * This is always false, including when the seal digest matches.
+   */
+  authenticated?: false;
   sealedBy?: MajikKeyFingerprint;
   timestamp?: string;
   hash?: MajikHash;
@@ -2839,7 +2845,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
 
   /** Verify the envelope seal using its retained payload version. */
   verifySeal(): SealVerificationV2 {
-    if (!this.#seal) return { valid: false, reason: "Envelope is not sealed" };
+    if (!this.#seal) return { valid: false, authenticated: false, reason: "Envelope is not sealed" };
     const expected =
       this.#seal.payloadVersion === 1
         ? this.#computeV1SealHash(this.#seal.timestamp)
@@ -2854,6 +2860,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
         sealedBy: this.#seal.sealedBy,
         timestamp: this.#seal.timestamp,
         hash: this.#seal.hash,
+        authenticated: false,
         reason: "Seal hash does not match the canonical envelope state",
       };
     }
@@ -2862,6 +2869,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
       sealedBy: this.#seal.sealedBy,
       timestamp: this.#seal.timestamp,
       hash: this.#seal.hash,
+      authenticated: false,
     };
   }
 
@@ -2873,6 +2881,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
           sealedBy: this.#seal.sealedBy,
           timestamp: this.#seal.timestamp,
           hash: this.#seal.hash,
+          authenticated: false,
         }
       : null;
   }

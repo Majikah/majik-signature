@@ -41,7 +41,7 @@ export type EnvelopeAlgorithmRuleV3 =
   | { mode: "open" }
   | { mode: "allowlist"; allowedAlgorithms: readonly KeyId[] };
 
-/** The minimum number of distinct valid signers required by an envelope policy. */
+/** The minimum number of distinct signer identities that must be caller-trusted for a V3 policy to be satisfied. */
 export interface EnvelopeQuorumV3 {
   minimumSigners: number;
 }
@@ -371,6 +371,16 @@ export interface VerifyEnvelopeOptionsV3 {
   maxTimestampFutureSkewMs?: number;
   /** Optional caller-owned lifecycle policy for signer, sealer, and TSA algorithms. */
   algorithmPolicyProvider?: SignatureAlgorithmPolicyProvider;
+  /**
+   * Explicitly permit signatures whose public keys are accepted only from the
+   * envelope. This never makes those identities caller-trusted and does not
+   * satisfy trusted required-signer or quorum constraints.
+   */
+  allowEmbeddedSigners?: boolean;
+  /**
+   * Require caller-resolved trust for every signer. Defaults to true unless
+   * allowEmbeddedSigners is explicitly enabled.
+   */
   requireTrustedSigners?: boolean;
   requireTrustedSealer?: boolean;
   requiredSigners?: readonly MajikKeyFingerprint[];

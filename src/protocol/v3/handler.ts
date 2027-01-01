@@ -313,9 +313,28 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
     return MajikSignatureEmbedV3.verifyFile(file, options);
   }
 
+  /** Pins one participant to a caller-held Majik Key while verifying an embedded V3 file. */
+  verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignatureEmbedV3.verifyFileWithKey(file, key, options);
+  }
+
   /** Verifies file bytes against a detached V3 envelope. */
   verifyFileDetached(file: FileLike, envelope: EnvelopeInputV3, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
     return MajikSignatureEmbedV3.verifyFileDetached(file, envelope, options);
+  }
+
+  /** Pins one participant to a caller-held Majik Key while verifying detached V3 file bytes. */
+  verifyFileDetachedWithKey(
+    file: FileLike,
+    envelope: EnvelopeInputV3,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignatureEmbedV3.verifyFileDetachedWithKey(file, envelope, key, options);
   }
 
   /** Performs the seal file operation for this V3 implementation. */

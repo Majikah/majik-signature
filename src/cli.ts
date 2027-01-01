@@ -250,7 +250,11 @@ export function createProgram(version = "test"): Command {
     )
     .option(
       "--require-trusted",
-      "Fail unless every signature is verified against a caller-supplied trusted public key.",
+      "Fail unless every signature is verified against a caller-supplied trusted public key (the V3 default).",
+    )
+    .option(
+      "--allow-embedded-signers",
+      "Explicitly allow V3 verification using embedded keys for signers without caller trust.",
     )
     .option(
       "--trusted-sealer <path>",
@@ -266,11 +270,11 @@ export function createProgram(version = "test"): Command {
     .option("--max-timestamp-future-skew-ms <milliseconds>", "Maximum accepted V3 timestamp future skew; defaults to zero.", parseNonNegativeInteger)
     .option(
       "--required-signer <fingerprint>",
-      "Additional signer identity that must be present; repeat for multiple identities.",
+      "Additional signer identity that must be present and caller-trusted in V3; repeat for multiple identities.",
       collectValue,
       [],
     )
-    .option("--quorum <minimumSigners>", "Additional minimum count of distinct verified signers.", parsePositiveInteger)
+    .option("--quorum <minimumSigners>", "Additional minimum count of distinct caller-trusted V3 signers (V3).", parsePositiveInteger)
     .option("--detached <path>", "Detached .mjksig envelope to verify against the input file.")
     .option("--map <path>", "MJKSMAP manifest used to verify the input directory.")
     .option(
@@ -318,6 +322,7 @@ export function createProgram(version = "test"): Command {
         ...(options.trustedSealer ? { trustedSealerPath: options.trustedSealer } : {}),
         ...(options.trustedTsa ? { trustedTsaPath: options.trustedTsa } : {}),
         requireTrusted: Boolean(options.requireTrusted),
+        allowEmbeddedSigners: Boolean(options.allowEmbeddedSigners),
         requireTrustedSealer: Boolean(options.requireTrustedSealer),
         requireTrustedTimestamps: Boolean(options.requireTrustedTsa),
         ...(options.maxTimestampAgeMs !== undefined ? { maxTimestampAgeMs: options.maxTimestampAgeMs } : {}),

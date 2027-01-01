@@ -293,6 +293,55 @@ export class MajikSignatureEmbedV3 {
     };
   }
 
+  /**
+   * Verify an embedded V3 file while pinning one signer to a caller-held key.
+   * Other participants may still be checked with their embedded keys; use
+   * verifyFile() with a complete trusted signer set when every identity must
+   * be independently trusted.
+   */
+  static async verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    const { envelope } = await this.extractEnvelope(file, options);
+    if (!envelope) {
+      throw new MajikSignatureValidationError("No V3 envelope is embedded in this file", "file");
+    }
+    const signature = envelope.signatures.find((entry) => entry.signerId === key.fingerprint);
+    if (!signature) {
+      throw new TypeError("The supplied Majik Key does not identify a signer in the V3 envelope");
+    }
+    const expectedSigner = MajikSignatureRecordV3.expectedSignerFromKey(key, signature.algorithms);
+    return this.verifyFile(file, {
+      ...options,
+      expectedSigners: [expectedSigner],
+      requiredSigners: [...(options.requiredSigners ?? []), key.fingerprint],
+      allowEmbeddedSigners: true,
+    });
+  }
+
+  /** Verify detached V3 file bytes while pinning one signer to a caller-held key. */
+  static async verifyFileDetachedWithKey(
+    file: FileLike,
+    input: EnvelopeInputV3,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    const envelope = await resolveEnvelope(input);
+    const signature = envelope.signatures.find((entry) => entry.signerId === key.fingerprint);
+    if (!signature) {
+      throw new TypeError("The supplied Majik Key does not identify a signer in the V3 envelope");
+    }
+    const expectedSigner = MajikSignatureRecordV3.expectedSignerFromKey(key, signature.algorithms);
+    return this.verifyFileDetached(file, input, {
+      ...options,
+      expectedSigners: [expectedSigner],
+      requiredSigners: [...(options.requiredSigners ?? []), key.fingerprint],
+      allowEmbeddedSigners: true,
+    });
+  }
+
   /** Verify an embedded V3 envelope against the current unsigned file bytes. */
   static async verifyFile(file: FileLike, options: VerifyFileV3Options = {}): Promise<FileVerificationV3> {
     const prepared = await prepare(file, options);
