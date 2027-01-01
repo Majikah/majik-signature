@@ -22,7 +22,7 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Publish a frozen snapshot of the base-profile signature algorithm identifiers, key/signature encoding lengths, standards references, and lifecycle status; document the registry-change process and avoid relying on a live external registry for the meaning of a posted draft.
 - [ ] Define deterministic treatment of unknown extension fields and future extensions.
 - [ ] Review whether the protocol should use COSE or a COSE extension instead of a distinct envelope format.
-- [ ] Compare the draft against RFC 9995, RFC 10073, CMS, and PKIX without overclaiming novelty.
+- [ ] Compare the draft against RFC 9995, RFC 10073, RFC 10082, CMS, and PKIX without overclaiming novelty.
 
 ## 2. Security review
 
