@@ -238,7 +238,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
       ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
-      previousSignatureHash: MajikSignatureRecordV3.hashForChain(envelope.signatures[envelope.signatures.length - 1]!).toJSON(),
+      previousSignatureHash: MajikSignatureRecordV3.hashForChain(envelope.signatures[envelope.signatures.length - 1]!),
       ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return envelope.withSignature(record);
