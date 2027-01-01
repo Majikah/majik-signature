@@ -123,7 +123,7 @@ describe("Majik Signature algorithm registry", () => {
       "| Majik Key ID | Algorithm | Standard / lineage | Status |",
     );
     const compositeTableIds = readFirstColumn(
-      new URL("../docs/ietf/composite-ml-dsa-65-ed25519.md", import.meta.url),
+      new URL("../docs/ietf/envelope/composite-ml-dsa-65-ed25519.md", import.meta.url),
       "| Majik Key ID | RFC 10073 algorithm | OID | Public key | Signature |",
     );
 
