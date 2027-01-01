@@ -394,6 +394,8 @@
 ; MJKSIG V3 wire structures. All map keys are CBOR text strings.
 
 algorithm-id = tstr
+fingerprint-b64 = tstr
+base64-value = tstr
 hash-id = "hash:sha-256" / "hash:sha-384" / "hash:sha-512" /
           "hash:sha3-256" / "hash:sha3-512"
 canonical-time = tstr
@@ -406,10 +408,10 @@ hash-descriptor = {
 ; The policy deliberately retains Base64 text values in CBOR.
 policy-key = {
   id: algorithm-id,
-  publicKey: tstr
+  publicKey: base64-value
 }
 expected-signer = {
-  signerId: tstr,
+  signerId: fingerprint-b64,
   keys: [1*32 policy-key]
 }
 signer-rule = { mode: "open" } /
@@ -420,11 +422,11 @@ algorithm-rule = { mode: "open" } /
 
 issuer-policy = {
   version: 3,
-  issuerSignerId: tstr,
+  issuerSignerId: fingerprint-b64,
   issuerAlgorithms: [1*32 algorithm-id],
   signers: signer-rule,
   algorithms: algorithm-rule,
-  ? requiredSigners: [* tstr],
+  ? requiredSigners: [* fingerprint-b64],
   ? quorum: { minimumSigners: 1..1024 }
 }
 
@@ -479,13 +481,13 @@ timestamp-token = {
     signerId: bstr .size 32,
     algorithms: [1*32 algorithm-id]
   },
-  signature: signer-record-no-tsa
+  signature: signer-record
 }
 
 envelope-seal = {
   version: 3,
   timestamp: canonical-time,
-  sealedBy: tstr,
+  sealedBy: fingerprint-b64,
   snapshotHash: hash-descriptor,
   signature: signer-record
 }
@@ -546,14 +548,19 @@ json-signature-entry = {
   signature: tstr
 }
 
+json-timestamp-digest = {
+  alg: hash-id,
+  hash: tstr,
+  scope: "content" / "signature"
+}
+
 json-timestamp-token = {
   version: 3,
   payloadVersion: 3,
   id: tstr,
   payload: {
     requestId: tstr,
-    digest: json-hash-descriptor,
-    scope: "content" / "signature",
+    digest: json-timestamp-digest,
     nonce: tstr,
     timestamp: canonical-time,
     ? accuracyMs: 0..86400000,
@@ -569,7 +576,7 @@ json-timestamp-token = {
     signerId: tstr,
     algorithms: [1*32 algorithm-id]
   },
-  signature: json-signer-record-no-tsa
+  signature: json-signer-record
 }
 
 json-signer-record-fields = (
@@ -601,14 +608,15 @@ json-envelope-snapshot = {
 }
       ]]></sourcecode>
       <t>
-        A <tt>canonical-time</tt> value is exactly
-        <tt>YYYY-MM-DDTHH:mm:ss.sssZ</tt>: a UTC timestamp with four
-        decimal year digits, two digits for each remaining date/time
-        component, exactly three fractional-second digits, and an uppercase
-        terminal <tt>Z</tt>. This is the canonical form accepted by the
-        reference implementation's ECMAScript ISO serialization validator.
-        CDDL defines the text type; this lexical rule is mandatory semantic
-        validation.
+        A <tt>canonical-time</tt> value MUST be exactly the string produced
+        by ECMAScript <tt>Date.prototype.toISOString()</tt> for the
+        represented instant. For years from 0000 through 9999, this has
+        the form <tt>YYYY-MM-DDTHH:mm:ss.sssZ</tt>. For years outside that
+        range, the extended signed six-digit year form produced by
+        <tt>toISOString()</tt> is used. Implementations MUST validate by
+        parsing the timestamp and requiring an exact round trip to the
+        same <tt>toISOString()</tt> result; they MUST NOT normalize a
+        different input spelling into an accepted timestamp.
       </t>
       <t>
         The reference profile accepts at most 1,024 signer records,
@@ -856,11 +864,12 @@ DeterministicCBOR({
       <t>
         This model differs from an algorithm-level composite signature.
         RFC 10073 <xref target="RFC10073"/> specifies defined composite
-        ML-DSA algorithms for X.509/PKIX structures. Such a composite
-        algorithm is represented by its own identifier and its defined
-        composite public key and signature encoding. MJKSIG can carry that
-        composite algorithm as one entry, or carry several independent
-        algorithm entries in one signer record.
+        ML-DSA algorithms for X.509/PKIX structures, and RFC 10082
+        <xref target="RFC10082"/> specifies their use with CMS. Such a
+        composite algorithm is represented by its own identifier and its
+        defined composite public key and signature encoding. MJKSIG can
+        carry a supported composite algorithm as one entry, or carry
+        several independent algorithm entries in one signer record.
       </t>
       <t>
         The protocol does not define the cryptographic internals of any
@@ -1200,11 +1209,14 @@ DeterministicCBOR({
         <t>
           CMS defines an ASN.1-based syntax for signed and protected
           messages and supports multiple signers and certificate-related
-          material <xref target="RFC5652"/>. MJKSIG instead uses a
-          deterministic-CBOR envelope model with per-signer algorithm sets,
-          an issuer-authenticated policy commitment, and a participant-
-          authenticated seal over an envelope snapshot. This document does
-          not claim that CMS lacks multi-signer or certificate-carrying
+          material <xref target="RFC5652"/>. RFC 10082
+          <xref target="RFC10082"/> specifies the use of Composite ML-DSA
+          algorithms within CMS. MJKSIG instead uses a deterministic-CBOR
+          envelope model with per-signer algorithm sets, an issuer-
+          authenticated policy commitment, predecessor-linked co-signing,
+          and a participant-authenticated seal over an envelope snapshot.
+          This document does not claim that CMS lacks multi-signer,
+          certificate-carrying, or standardized composite-signature
           capabilities.
         </t>
       </section>
@@ -1718,6 +1730,17 @@ DeterministicCBOR({
           <date year="2026" month="July"/>
         </front>
         <seriesInfo name="RFC" value="9995"/>
+      </reference>
+      <reference anchor="RFC10082" target="https://www.rfc-editor.org/info/rfc10082">
+        <front>
+          <title>Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in the Cryptographic Message Syntax (CMS)</title>
+          <author initials="M." surname="Ounsworth" fullname="Mike Ounsworth"/>
+          <author initials="J." surname="Gray" fullname="John Gray"/>
+          <author initials="J." surname="Klaußner" fullname="Jan Klaußner"/>
+          <author initials="D." surname="Van Geest" fullname="David Van Geest"/>
+          <date year="2026" month="November"/>
+        </front>
+        <seriesInfo name="RFC" value="10082"/>
       </reference>
       <reference anchor="RFC10073" target="https://www.rfc-editor.org/info/rfc10073">
         <front>
