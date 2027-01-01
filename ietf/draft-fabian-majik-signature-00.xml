@@ -673,7 +673,11 @@ DeterministicCBOR({
         when no seal is present. Requiring a trusted sealer or naming an
         expected sealer MUST also fail when the envelope has no seal.
         Seal presence, seal cryptographic validity, and the sealer's
-        caller-established identity are distinct outcomes.
+        caller-established identity are distinct outcomes. In the 3.0.1
+        reference SDK these caller requirements are exposed as
+        <tt>requireSealed</tt> and <tt>expectedPolicyHash</tt>, respectively.
+        A missing seal also fails when trusted-sealer verification or an
+        expected-sealer constraint is requested.
       </t>
       <t>
         Embedded public keys are used to verify signatures but MUST NOT
@@ -884,8 +888,9 @@ DeterministicCBOR({
         their canonical payloads. V1 and V2 wire formats are unchanged by
         the 3.0.1 V3 additions. The historical V2 hash-only seal result
         represents digest integrity only and MUST be reported as
-        unauthenticated; it is not a signer-authenticated seal or proof
-        of identity, authorization, or approval.
+        unauthenticated; the 3.0.1 reference implementation reports
+        <tt>authenticated: false</tt>. It is not a signer-authenticated
+        seal or proof of identity, authorization, or approval.
       </t>
       <t>
         A V3 verifier MUST reject an unsupported logical version and MUST
