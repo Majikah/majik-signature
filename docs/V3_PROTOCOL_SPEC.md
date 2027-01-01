@@ -53,7 +53,7 @@ The canonical signing payload is:
 1. The UTF-8 domain prefix `majik-signature-v3:`.
 2. A deterministic-CBOR map with the version, signer fingerprint bytes, sorted KeyIds, matching public-key bytes, canonical timestamp, content type (or explicit `null`), content digest, policy digest, and optional commitments.
 
-All algorithms selected by a signer sign the exact same payload bytes. The parser requires unique and identically ordered KeyIds and keys, canonical Base64 in JSON representations, algorithm-specific key/signature lengths, and a valid mandatory policy hash. A V3 verifier never retries an invalid V3 record as V1 or V2.
+All algorithms selected by a signer sign the exact same payload bytes. Commitment-only verification checks each signer's signature over its own content-digest descriptor; it does not prove that every signer refers to the same original bytes. Applications requiring a common detached object must provide those bytes and verify every participant's digest against them. The parser requires unique and identically ordered KeyIds and keys, canonical Base64 in JSON representations, algorithm-specific key/signature lengths, and a valid mandatory policy hash. A V3 verifier never retries an invalid V3 record as V1 or V2.
 
 ### 4. Issuer policy and co-signer commitments
 
@@ -257,7 +257,10 @@ signed. Every V3 co-signer's canonical signature payload includes
 signature record using the domain `majikah-signature-chain-v3:`. The first
 (issuer) signature omits this field. Because each predecessor hash is inside
 the co-signer's signed payload, swapping, removing, or substituting signature
-records breaks the chain without requiring any private key.
+records break the chain without requiring any private key when a later
+record retains a reference to the changed or removed predecessor. Removing
+only one or more final records is different: the remaining prefix still has
+valid predecessor links, so the chain alone cannot detect suffix truncation.
 
 #### Concurrent submissions and append semantics
 
