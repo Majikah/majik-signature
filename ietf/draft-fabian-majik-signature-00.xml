@@ -179,7 +179,7 @@
         <dl>
           <dt>Per-signer algorithm sets</dt>
           <dd>One signer record binds one or more independent algorithm,
-          public-key, and signature entries to the same canonical payload.
+          public key, and signature entries to the same canonical payload.
           Every declared signature is required to verify.</dd>
           <dt>Issuer-authenticated co-signer policy</dt>
           <dd>The issuer commits to signer admission, algorithm rules,
@@ -293,7 +293,7 @@
       </t>
       <t>
         CBOR value types are defined per structure. In a signer-record CBOR
-        map, the signer fingerprint, public-key octets, signature octets,
+        map, the signer fingerprint, public key octets, signature octets,
         and digest octets are byte strings. The normalized issuer-policy
         map is a deliberate exception: its issuer fingerprint, allowlisted
         signer fingerprints, allowlisted public keys, and required signer
@@ -415,10 +415,12 @@ expected-signer = {
   keys: [1*32 policy-key]
 }
 signer-rule = { mode: "open" } /
-              { mode: "allowlist", allowedSigners: [1*1024 expected-signer] }
+              { mode: "allowlist",
+                allowedSigners: [1*1024 expected-signer] }
 algorithm-rule = { mode: "open" } /
                  { mode: "issuer" } /
-                 { mode: "allowlist", allowedAlgorithms: [1*32 algorithm-id] }
+                 { mode: "allowlist",
+                   allowedAlgorithms: [1*32 algorithm-id] }
 
 issuer-policy = {
   version: 3,
@@ -523,7 +525,8 @@ policy-preimage = {
 
 ; The chain hash input is signer-record-no-tsa.
 ; Hash: SHA-256(UTF8("majikah-signature-chain-v3:") ||
-;              DeterministicCBOR(preceding signer record without tsa))
+;              DeterministicCBOR(
+;                preceding signer record without tsa))
 
 seal-statement-preimage = {
   v: 3,
@@ -533,8 +536,9 @@ seal-statement-preimage = {
   policyHash: hash-descriptor
 }
 
-; The authenticated snapshot is intentionally encoded from the normalized
-; JSON projection, not the CBOR-native mjksig-envelope wire model.
+; The authenticated snapshot is intentionally encoded from the
+; normalized JSON projection, not the CBOR-native
+; mjksig-envelope wire model.
 json-hash-descriptor = {
   alg: hash-id,
   hash: tstr
@@ -608,14 +612,14 @@ json-envelope-snapshot = {
 }
       ]]></sourcecode>
       <t>
-        A <tt>canonical-time</tt> value MUST be exactly the string produced
+        A <tt>canonical-time</tt> value <bcp14>MUST</bcp14> be exactly the string produced
         by ECMAScript <tt>Date.prototype.toISOString()</tt> for the
         represented instant. For years from 0000 through 9999, this has
         the form <tt>YYYY-MM-DDTHH:mm:ss.sssZ</tt>. For years outside that
         range, the extended signed six-digit year form produced by
-        <tt>toISOString()</tt> is used. Implementations MUST validate by
+        <tt>toISOString()</tt> is used. Implementations <bcp14>MUST</bcp14> validate by
         parsing the timestamp and requiring an exact round trip to the
-        same <tt>toISOString()</tt> result; they MUST NOT normalize a
+        same <tt>toISOString()</tt> result; they <bcp14>MUST NOT</bcp14> normalize a
         different input spelling into an accepted timestamp.
       </t>
       <t>
@@ -624,7 +628,7 @@ json-envelope-snapshot = {
         algorithm union, and 1,024 allowlisted signers. These bounds are
         independent, and the 16 MiB envelope payload limit can bind first.
         A <tt>fingerprint</tt> text value is canonical padded Base64 for
-        exactly 32 octets. Public-key and signature Base64 values are
+        exactly 32 octets. Public key and signature Base64 values are
         validated against the corresponding algorithm identifiers.
         JSON <tt>MajikHashJSON</tt> descriptors use lowercase hexadecimal;
         the CBOR <tt>hash-descriptor</tt> uses a byte string whose length is
@@ -975,7 +979,7 @@ DeterministicCBOR({
         unsealed envelope: the envelope version, derived algorithm union,
         normalized issuer policy, and complete signer-record JSON
         representations. It is encoded as deterministic CBOR. In this
-        projection, fingerprint, public-key, signature, and nonce values
+        projection, fingerprint, public key, signature, and nonce values
         remain Base64 text, while MajikHashJSON digest values remain
         lowercase hexadecimal text. The snapshot input is not the
         CBOR-native envelope wire map.
