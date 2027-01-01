@@ -31,7 +31,7 @@ The reference implementation package is released under the Apache License 2.0. T
 
 ## IANA considerations
 
-The document requests no new IANA action. The MJKSIG media type is already registered in the IANA media type registry. Confirm the exact registry entry and wording immediately before submission.
+The document requests no new IANA action and introduces no allocation whose assignment policy requires IETF Review or Standards Action. The MJKSIG media type is already registered in the IANA media type registry. Confirm the exact registry entry and wording immediately before submission.
 
 ## IPR and document rights
 
