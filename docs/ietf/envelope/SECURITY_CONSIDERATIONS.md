@@ -64,7 +64,7 @@ SHA-256(
 )
 ```
 
-The `tsa` attachment is excluded because it may be added after the original signer statement. The remaining normalized record fields are included. When any predecessor commitment appears, the entire chain must be complete and correct; array order alone is not proof. Reordered, removed, or substituted records invalidate chain integrity.
+The `tsa` attachment is excluded because it may be added after the original signer statement. The remaining normalized record fields are included. When any predecessor commitment appears, the chain must validate from the issuer through the last record present; array order alone is not proof. Broken links, internal reordering, and substitution or removal of a record referenced by a later retained record invalidate chain integrity. The chain cannot detect truncation of final records, because a valid prefix remains valid. Exact terminal-sequence completeness requires a retained issuer-signed order attestation or an authenticated seal that the application explicitly requires.
 
 Historical V3 envelopes with no predecessor commitments remain verifiable using historical semantics but provide no authenticated-order evidence. A legacy multi-signer envelope without a complete chain cannot be extended. A one-record issuer envelope can seed a new chain.
 
@@ -80,7 +80,9 @@ A decoder MUST reject non-deterministic representations, duplicate or unsupporte
 
 All inputs are untrusted. Implementations MUST impose limits on complete envelope size, CBOR nesting and collection sizes, signer count, algorithms per signer, public-key and signature lengths, hash descriptor lengths, and text and metadata lengths.
 
-The current reference implementation limits a V3 envelope payload to 16 MiB, each signer record to 32 algorithms, and each envelope to 1,024 signer records. Constrained devices may need lower local limits. A parser MUST fail safely before unbounded allocation or excessive computation.
+The current reference implementation limits a V3 envelope payload to 16 MiB, each signer record to 32 algorithms, and each envelope to 1,024 signer records. These are independent ceilings and the aggregate 16 MiB limit may bind first; constrained devices may need lower local limits. A parser MUST fail safely before unbounded allocation or excessive computation.
+
+Commitment-only verification checks each signer's signature over the digest descriptor carried by that record; without original content bytes, it does not prove that all signers refer to the same byte sequence. Applications requiring one common detached object MUST provide its original bytes and verify every participant's content digest against them.
 
 Successful `fromJSON()` or `fromCBOR()` parsing is structural validation only. It does not establish issuer-first position, policy integrity, predecessor-chain integrity, signer trust, or content validity. Applications MUST run semantic and cryptographic verification before presenting parsed envelope claims as authenticated.
 
