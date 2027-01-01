@@ -56,22 +56,36 @@ business-policy decisions. A public key embedded in a signature record is
 evidence to verify against, not an independent trust anchor.
 
 For V2 and V3 file verification, the SDK exposes `cryptographicallyValid` and
-`trusted` separately. Embedded-key verification remains available for
-backward compatibility, but it reports `trusted: false`. Applications that
-require signer identity assurance should provide a complete trusted
-`ExpectedSignerV2` or `ExpectedSignerV3` descriptor for every signer and set
-`requireTrustedSigners: true`. This option overrides
-`allowEmbeddedSigners`; a signature may remain cryptographically valid while
-the overall operation is rejected because one or more signer identities were
-not independently trusted. The CLI provides the equivalent
-`--trusted-signer` and `--require-trusted` options.
+`trusted` separately. V2 retains its historical embedded-key fallback for
+compatibility; it reports embedded keys as untrusted, and applications should
+set `requireTrustedSigners: true` when every V2 signer must match caller-held
+trust.
+
+V3 fails closed by default: every signer must resolve to a caller-trusted
+identity for the overall result to be `valid`. Supplying `expectedSigners` or
+a `trustProvider` establishes the trust source; a missing, mismatched, or
+unknown key does not become trusted merely because the signature verifies
+against the envelope's embedded key. Applications that deliberately need
+embedded-key-only compatibility must set `allowEmbeddedSigners: true` (or
+explicitly set `requireTrustedSigners: false`). Setting
+`requireTrustedSigners: true` overrides that opt-in. The V3 CLI follows the
+same fail-closed default; `--allow-embedded-signers` is the explicit
+compatibility switch.
+
+V3 required-signer and quorum constraints always count caller-trusted
+identities. Embedded-key verification can leave
+`policyEvaluation.satisfied` true while `trustedSatisfied` is false; in that
+case the overall V3 result remains invalid.
 
 ### V2 envelope policies
 
 V2 envelope policies are integrity commitments, not identity certificates.
 The issuer authenticates the selected policy and issuer algorithm profile by
 including the policy commitment in its signature. Later signatures are checked
-against the policy's signer and algorithm rules.
+against the policy's signer and algorithm rules. V2's historical hash-only seal
+can establish only that the stored digest matches the envelope state; its
+verification result now explicitly reports `authenticated: false`. It must
+not be described as a signer-authenticated seal.
 
 Applications should configure policy before the first signature, use signer
 allowlists where the workflow requires known participants, and treat a policy
@@ -106,15 +120,16 @@ descriptor when seal identity matters.
 
 The SDK reports `policyIntegrity` separately from `policyEvaluation`.
 Integrity confirms that the issuer policy commitment matches the policy data;
-evaluation determines whether the verified signer identities meet the
-required set and distinct-signer threshold. Runtime `requiredSigners` and
-`quorum` constraints are additive: identities are unioned and the greater
-quorum applies, so a verifier cannot relax issuer requirements. `satisfied`
-uses cryptographically verified identities, while `trustedSatisfied` uses
-only identities matched to caller-supplied trusted public keys. These values
-must not be interpreted as a trust certificate for the issuer; applications
-must independently authenticate the issuer and every signer whose identity
-matters.
+evaluation reports both cryptographically verified and caller-trusted
+satisfaction. Runtime `requiredSigners` and `quorum` constraints are
+additive: identities are unioned and the greater quorum applies, so a verifier
+cannot relax issuer requirements. `satisfied` uses cryptographically verified
+identities, while `trustedSatisfied` uses only identities matched to
+caller-supplied trusted public keys. V3's final `valid` result requires the
+trusted requirements to be satisfied; otherwise cryptographic validity alone
+is not enough. These values must not be interpreted as a trust certificate
+for the issuer; applications must independently authenticate the issuer and
+every signer whose identity matters.
 
 A missing required signer or quorum makes the overall verification `valid`
 result false without turning an otherwise valid signature proof into a

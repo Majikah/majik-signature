@@ -291,7 +291,9 @@ describe("MajikSignature v2 file workflows", () => {
       key.fingerprint,
       { timestamp: "2026-12-07T12:00:00.000Z" },
     );
-    expect(sealed.envelope.verifySeal().valid).toBe(true);
+    const sealVerification = sealed.envelope.verifySeal();
+    expect(sealVerification.valid).toBe(true);
+    expect(sealVerification.authenticated).toBe(false);
 
     const verified = await MajikSignature.v2.verifyFile(sealed.blob, {
       expectedSigners: [expectedSigner()],

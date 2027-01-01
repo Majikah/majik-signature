@@ -294,8 +294,27 @@ export class MajikSignature {
     return MajikSignature.v2.verifyDetachedRevisions(finalFile, revisions, envelope, options);
   }
 
-  /** Verify an embedded V2 file using one caller-trusted MajikKey. */
+  /** Verify an embedded V3 file while pinning one participant to a caller-trusted MajikKey. */
   static verifyFileWithKey(
+    file: FileLike,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignature.v3.verifyFileWithKey(file, key, options);
+  }
+
+  /** Verify detached V3 file bytes while pinning one participant to a caller-trusted MajikKey. */
+  static verifyFileDetachedWithKey(
+    file: FileLike,
+    envelope: EnvelopeInputV3,
+    key: MajikKey,
+    options: Omit<VerifyFileV3Options, "expectedSigners" | "allowEmbeddedSigners" | "requireTrustedSigners"> = {},
+  ): Promise<FileVerificationV3> {
+    return MajikSignature.v3.verifyFileDetachedWithKey(file, envelope, key, options);
+  }
+
+  /** Explicit V2 compatibility helper for an embedded file and caller-trusted key. */
+  static verifyFileWithKeyV2(
     file: FileLike,
     key: MajikKey,
     options: Omit<VerifyFileV2Options, "expectedSigners" | "allowEmbeddedSigners"> = {},
@@ -303,8 +322,8 @@ export class MajikSignature {
     return MajikSignature.v2.verifyFileWithKey(file, key, options);
   }
 
-  /** Verify detached V2 file bytes using one caller-trusted MajikKey. */
-  static verifyFileDetachedWithKey(
+  /** Explicit V2 compatibility helper for detached file bytes and caller-trusted key. */
+  static verifyFileDetachedWithKeyV2(
     file: FileLike,
     envelope: EnvelopeInputV2,
     key: MajikKey,

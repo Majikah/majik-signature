@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.1
+
+- Fix a V3 trust-boundary vulnerability where a signature could claim a trusted signer fingerprint while verifying against a different embedded public key.
+- Require caller-trusted signer identities by default in V3 verification; make embedded-key-only acceptance an explicit SDK/CLI opt-in.
+- Evaluate V3 issuer/runtime required-signer and quorum constraints over caller-trusted identities rather than cryptographic signature presence alone.
+- Add regression coverage for impersonated signer IDs, missing trust, required signers, quorum, CLI behavior, and root V3 key-pinned embedded/detached helpers.
+- Route unsuffixed root `verifyFileWithKey()` and `verifyFileDetachedWithKey()` helpers through V3; retain explicit `...V2` compatibility methods.
+- Mark historical V2 hash-only seal verification results as unauthenticated; the digest-integrity result remains available.
+- Correct README, API, CLI, and security guidance to match the new trust defaults.
+
 ## Unreleased
 
 ### 3.0.0 release preparation

@@ -9,7 +9,10 @@ import {
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
+  bytesToBase64,
 } from "../src/core/hash/index.js";
+import { buildSigningPayloadV3 } from "../src/core/payload-v3.js";
+import { signBytes } from "../src/core/signature/primitive.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
 import { MajikSignatureEnvelopeV3 } from "../src/protocol/v3/envelope.js";
 import { MajikSignature } from "../src/majik-signature.js";
@@ -65,6 +68,108 @@ describe("Majik Signature V3", () => {
   beforeAll(async () => {
     [issuer, coSigner] = await Promise.all([getTestKey(), getTestKey()]);
   }, 120000);
+
+  it("rejects a cryptographically valid V3 impersonation unless embedded-key acceptance is explicit", async () => {
+    const content = "V3 signer identity impersonation regression";
+    const policy = MajikSignatureEnvelopeV3.empty({
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+    }, issuer.fingerprint, [KeyId.ED25519]);
+    const policyHash = policy.createPolicyHash();
+    const expectedIssuerEd25519 = MajikSignatureRecordV3.expectedSignerFromKey(issuer, [KeyId.ED25519]);
+    const attackerSigner = MajikSignatureRecordV3.expectedSignerFromKey(coSigner, [KeyId.ED25519]);
+    const contentHash = MajikHash.digest(content, HASH_ALGORITHM_ID.SHA_256);
+    const payload = buildSigningPayloadV3({
+      signerId: issuer.fingerprint,
+      algorithms: [KeyId.ED25519],
+      keys: attackerSigner.keys,
+      timestamp: STAMP,
+      contentHash: contentHash.toJSON(),
+      contentType: "text/plain",
+      policyHash: policyHash.toJSON(),
+    });
+    // The attacker signs a payload that claims Alice's identity but carries
+    // the attacker's own public key. The envelope parser accepts the wire
+    // structure; verification must not turn that embedded key into Alice.
+    const forgedSignature = await signBytes(payload, coSigner, { keyId: KeyId.ED25519 });
+    const forgedRecord = {
+      version: 3 as const,
+      payloadVersion: 3 as const,
+      signerId: issuer.fingerprint,
+      keys: attackerSigner.keys,
+      contentHash: contentHash.toJSON(),
+      contentType: "text/plain",
+      timestamp: STAMP,
+      signatures: [{ alg: KeyId.ED25519, signature: bytesToBase64(forgedSignature) }],
+      policyHash: policyHash.toJSON(),
+    };
+    const forged = MajikSignatureEnvelopeV3.fromJSON({
+      version: 3,
+      alg: [KeyId.ED25519],
+      policy: policy.policy,
+      signatures: [forgedRecord],
+    });
+
+    const unpinned = await forged.verify({ content });
+    expect(unpinned.cryptographicallyValid).toBe(true);
+    expect(unpinned.results[0]?.verification.valid).toBe(true);
+    expect(unpinned.results[0]?.trusted).toBe(false);
+    expect(unpinned.valid).toBe(false);
+
+    const expectedOnly = await forged.verify({
+      content,
+      expectedSigners: [expectedIssuerEd25519],
+    });
+    expect(expectedOnly.cryptographicallyValid).toBe(true);
+    expect(expectedOnly.valid).toBe(false);
+
+    const requiredOnly = await forged.verify({
+      content,
+      requiredSigners: [issuer.fingerprint],
+    });
+    expect(requiredOnly.cryptographicallyValid).toBe(true);
+    expect(requiredOnly.policyEvaluation.missingTrustedRequiredSigners).toEqual([issuer.fingerprint]);
+    expect(requiredOnly.valid).toBe(false);
+
+    const expectedAndRequired = await forged.verify({
+      content,
+      expectedSigners: [expectedIssuerEd25519],
+      requiredSigners: [issuer.fingerprint],
+    });
+    expect(expectedAndRequired.valid).toBe(false);
+
+    const embeddedKeyQuorum = await forged.verify({
+      content,
+      quorum: { minimumSigners: 1 },
+    });
+    expect(embeddedKeyQuorum.policyEvaluation.quorumSatisfied).toBe(true);
+    expect(embeddedKeyQuorum.policyEvaluation.trustedQuorumSatisfied).toBe(false);
+    expect(embeddedKeyQuorum.valid).toBe(false);
+
+    const explicitlyEmbedded = await forged.verify({
+      content,
+      allowEmbeddedSigners: true,
+    });
+    expect(explicitlyEmbedded.cryptographicallyValid).toBe(true);
+    expect(explicitlyEmbedded.valid).toBe(true);
+
+    const strict = await forged.verify({
+      content,
+      expectedSigners: [expectedIssuerEd25519],
+      requireTrustedSigners: true,
+    });
+    expect(strict.valid).toBe(false);
+
+    const pinnedRootHelper = await MajikSignature.verifyFileDetachedWithKey(
+      new Blob([content], { type: "text/plain" }),
+      forged,
+      issuer,
+      { mimeType: "text/plain", now: new Date(STAMP) },
+    );
+    expect(pinnedRootHelper.cryptographicallyValid).toBe(true);
+    expect(pinnedRootHelper.trusted).toBe(false);
+    expect(pinnedRootHelper.valid).toBe(false);
+  });
 
   it("creates and verifies an individual V3 record with mandatory policy binding", async () => {
     const policyHash = MajikHash.digest("v3 test policy", HASH_ALGORITHM_ID.SHA_384);

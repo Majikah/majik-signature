@@ -1834,6 +1834,9 @@ describe("Majik Signature CLI", () => {
       const trustedDescriptor = MajikSignature.v3.expectedSignerFromKey(keyA);
       const descriptorPath = join(testRoot, "commander", "trusted-sealer.json");
       await writeBinary(descriptorPath, JSON.stringify(trustedDescriptor));
+      const unrelatedDescriptor = MajikSignature.v3.expectedSignerFromKey(keyB);
+      const unrelatedDescriptorPath = join(testRoot, "commander", "unrelated-signer.json");
+      await writeBinary(unrelatedDescriptorPath, JSON.stringify(unrelatedDescriptor));
 
       const run = async (args: string[]) => {
         const program = createProgram("test");
@@ -1844,6 +1847,13 @@ describe("Majik Signature CLI", () => {
       };
 
       expect(await run(["sign", input, "--key", keyPath])).toBe(0);
+      // Embedded-key verification is no longer the implicit V3 CLI default.
+      expect(await run(["verify", input])).toBe(1);
+      // A caller-supplied but unrelated signer descriptor cannot bless the
+      // embedded key that claims the file's signer identity.
+      expect(await run(["verify", input, "--trusted-signer", unrelatedDescriptorPath])).toBe(1);
+      // Applications can retain the compatibility behavior only by opting in.
+      expect(await run(["verify", input, "--allow-embedded-signers"])).toBe(0);
       expect(await run([
         "verify",
         input,
@@ -1860,7 +1870,6 @@ describe("Majik Signature CLI", () => {
         input,
         "--trusted-signer",
         descriptorPath,
-        "--require-trusted",
         "--trusted-sealer",
         descriptorPath,
         "--require-trusted-sealer",

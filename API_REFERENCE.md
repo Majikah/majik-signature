@@ -1102,9 +1102,12 @@ archive-assisted revision verification.
 Missing required signers or quorum make the overall `valid` result false while
 `cryptographicallyValid` can remain true. This deliberately distinguishes a
 valid signature proof from a workflow whose participant policy is incomplete.
-Embedded-key-only verification can satisfy `policyEvaluation.satisfied` while
-`trustedSatisfied` remains false. Use `requireTrustedSigners: true` and supply
-trusted keys when identity assurance is also required.
+V3 required-signer and quorum conditions are evaluated over caller-trusted
+identities; `trustedSatisfied` must be true for the envelope to be valid.
+V3 also requires caller trust for every signer by default. Set
+`allowEmbeddedSigners: true` only when embedded-key compatibility is
+deliberately acceptable; this does not satisfy trusted required-signer or
+quorum constraints.
 
 The V2 signature record also exposes
 `MajikSignatureRecordV2.expectedSignerFromKey()`, the algorithm-agile
@@ -1120,9 +1123,10 @@ remains readable.
 V1 file-operation names also have V2-native aliases: `embed()`,
 `signAndEmbed()`, `extract()`, `verify()`, `verifyWithKey()`,
 `verifyDetached()`, `verifyDetachedWithKey()`, and `strip()`. The
-root facade and `MajikSignature.v2` handler expose
-`verifyFileWithKey()` / `verifyFileDetachedWithKey()` for file-level
-verification using a caller-held `MajikKey`. The deprecated
+`MajikSignature.v2` handler exposes V2 `verifyFileWithKey()` /
+`verifyFileDetachedWithKey()` methods. The unsuffixed root facade uses V3
+for these key-pinned file workflows; explicit V2 compatibility aliases are
+`verifyFileWithKeyV2()` and `verifyFileDetachedWithKeyV2()`. The deprecated
 `publicKeysFromMajikKey()` fixed Ed25519 + ML-DSA-87 projection is retained
 for migration only; new V2 integrations should use `ExpectedSignerV2`.
 

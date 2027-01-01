@@ -185,6 +185,8 @@ const verification = await MajikSignature.verifyFile(signedFile, {
   expectedSigners: [expectedSigner],
 });
 
+// Supplying expectedSigners makes the caller's public-key set the trust
+// source; verification fails if the signature does not match it.
 console.log("Valid:", verification.valid);
 ```
 

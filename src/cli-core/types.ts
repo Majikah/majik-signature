@@ -116,9 +116,12 @@ export interface VerifyCliOptions {
   /** Fail the verification operation unless every signature has a caller-trusted key. */
   requireTrusted?: boolean;
 
-  /** Additional signer fingerprints that must be present in the verified envelope. */
+  /** Explicitly permit V3 signatures verified only against their embedded public keys. */
+  allowEmbeddedSigners?: boolean;
+
+  /** Additional signer fingerprints that must be present and caller-trusted in V3. */
   requiredSignerIds?: string[];
-  /** Additional minimum number of distinct signers required at verification time. */
+  /** Additional minimum number of distinct caller-trusted signers required in V3. */
   quorumSize?: number;
 
   /**

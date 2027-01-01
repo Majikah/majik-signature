@@ -62,6 +62,14 @@ The `loadTrustedSigner` function above is application code, not an SDK function.
 
 When `expectedSigners` or `expectedSealer` is supplied directly, that explicit descriptor takes precedence for the corresponding role. Otherwise, the verifier invokes the provider with the signer fingerprint, role, algorithm IDs, the record's asserted signedAt, and the caller-selected verificationTime. These times let the application resolve current status and lifecycle windows; signedAt is not trusted time. Provider exceptions propagate to the caller; a missing resolution is reported as `unknown`.
 
+V3 envelope verification requires caller-trusted signers by default. The
+`expectedSigners` descriptors or a `trustProvider` should cover every
+participant whose identity is required. Embedded-key-only acceptance is an
+explicit compatibility mode via `allowEmbeddedSigners: true`; it does not
+make an embedded identity trusted and never satisfies trusted required-signer
+or quorum constraints. Setting `requireTrustedSigners: true` explicitly
+retains strict verification even when the compatibility option is present.
+
 ### Evaluation outcomes
 
 A provider resolution includes an identity status, authorized purposes, and a status for each key:
@@ -80,7 +88,7 @@ The key set must match by KeyId and public-key bytes, with no missing, extra, du
 
 Each V3 envelope signer result includes a `trustEvaluation` object with a machine-readable status, identity/authorization/key-set booleans, per-key states, reason codes, and an optional provider source identifier. The seal result includes the corresponding sealer evaluation.
 
-Cryptographic validity is not rewritten by a failed or unavailable trust lookup. The envelope result keeps `cryptographicallyValid`, `trusted`, policy satisfaction, and final `valid` as separate outcomes. Set `requireTrustedSigners` and/or `requireTrustedSealer` when application policy requires caller-backed trust.
+Cryptographic validity is not rewritten by a failed or unavailable trust lookup. The envelope result keeps `cryptographicallyValid`, `trusted`, policy satisfaction, and final `valid` as separate outcomes. For V3, final `valid` is false by default when any signer is not caller-trusted. Required-signer and quorum checks use trusted identities even when embedded-key compatibility is explicitly enabled. Use `requireTrustedSealer` when application policy also requires caller-backed sealer identity.
 
 ### Time-aware lifecycle evaluation
 
