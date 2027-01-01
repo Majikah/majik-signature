@@ -19,7 +19,7 @@ The document specifies the Majik Signature Envelope Format (MJKSIG), a detached,
 
 The intended audience includes implementers of document-signing systems, cryptographic software, secure file distribution, digital evidence systems, and constrained or embedded applications that need a portable multi-signer envelope.
 
-The document's contribution should be evaluated in the context of existing standards including X.509/PKIX, CMS, COSE, RFC 9995, and RFC 10073. Its claimed contribution is the combined envelope model, not the invention of multiple signatures, content digests, timestamps, or CBOR. It does not claim to replace PKIX identity assurance, to make COSE or CMS inadequate, or to be an IETF-endorsed protocol.
+The document's contribution should be evaluated in the context of existing standards including X.509/PKIX, CMS, COSE, RFC 9995, RFC 10073, and RFC 10082. Its claimed contribution is the combined envelope model, not the invention of multiple signatures, content digests, timestamps, or CBOR. It does not claim to replace PKIX identity assurance, to make COSE or CMS inadequate, or to be an IETF-endorsed protocol.
 
 The reference implementation package is released under the Apache License 2.0. That code license is distinct from the publication rights and IETF Trust permissions required for the submitted document; those must be confirmed separately before sending this correspondence.
 
