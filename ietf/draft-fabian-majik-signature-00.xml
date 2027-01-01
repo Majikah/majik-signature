@@ -692,7 +692,8 @@ DeterministicCBOR({
         byte sequence. An application requiring every participant to
         attest one common detached object <bcp14>MUST</bcp14> supply the original bytes
         and validate every signer's content digest against those bytes.
-        format adapter and compare the result with the signed digest.
+        The verifier <bcp14>MUST</bcp14> hash the exact bytes required by the format
+        adapter and compare the result with each signer's signed digest.
       </t>
       <t>
         The reference verification profile <bcp14>MUST</bcp14> require caller-trusted
