@@ -16,11 +16,11 @@ Accordingly, MJKSIG can be deployed without an X.509 certificate chain for the e
 
 ## 3. CMS
 
-CMS (RFC 5652) defines a mature ASN.1-based encapsulation syntax for signing, digesting, authentication, and encryption. CMS supports multiple signers and can carry certificate-related material.
+CMS (RFC 5652) defines a mature ASN.1-based encapsulation syntax for signing, digesting, authentication, and encryption. CMS supports multiple signers and can carry certificate-related material. RFC 10082 specifies conventions for using Composite ML-DSA algorithms within CMS.
 
-MJKSIG uses a binary CBOR container and a deterministic-CBOR profile. Its V3 data model makes the algorithm set, public-key entries, content digest descriptor, and issuer policy hash explicit parts of each signer's canonical payload. Its envelope seal is a distinct participant signature over a canonical envelope snapshot.
+MJKSIG uses a binary CBOR container and a deterministic-CBOR profile. Its V3 data model makes the per-signer algorithm set, public-key entries, content digest descriptor, and issuer policy hash explicit parts of each signer's canonical payload. Its envelope seal is a distinct participant signature over a canonical envelope snapshot.
 
-This is a different protocol design, not a claim that CMS cannot represent multi-signer or certificate-bearing signed messages.
+This is a different protocol design, not a claim that CMS cannot represent multi-signer, certificate-bearing, or standardized composite-signature constructions. MJKSIG does not define a CMS mapping or claim direct interoperability with CMS objects.
 
 ## 4. COSE
 
@@ -40,9 +40,9 @@ MJKSIG is also detached and digest-oriented, so RFC 9995 is a close and importan
 
 This distinction must be presented precisely. RFC 9995 and MJKSIG overlap in their use of digest commitments; MJKSIG does not claim to be the only way to sign a digest or create a CBOR hash envelope. The protocol-specific difference is the integrated policy-bound, multi-signer, self-contained verification envelope and its authenticated sealing semantics.
 
-## 6. RFC 10073 composite ML-DSA signatures
+## 6. RFC 10073 and RFC 10082 composite ML-DSA signatures
 
-RFC 10073 specifies particular post-quantum/traditional composite ML-DSA algorithms for use with X.509/PKIX structures. A composite is selected as one algorithm identifier with one composite public-key representation and one composite signature representation, following the concrete layout defined for that algorithm.
+RFC 10073 specifies particular post-quantum/traditional composite ML-DSA algorithms for use with X.509/PKIX structures. RFC 10082 specifies conventions for using Composite ML-DSA algorithms within CMS. In either case, a composite is selected as one algorithm identifier with its defined composite public-key and signature representations, rather than as a list of independent MJKSIG entries.
 
 MJKSIG supports such a composite identifier as one possible signature algorithm entry. It also supports a different construction: a signer can select multiple independent algorithm identifiers and carry a corresponding public key and signature for each. Those independent entries are not one RFC 10073 composite key or signature.
 
