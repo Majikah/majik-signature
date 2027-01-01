@@ -2,7 +2,7 @@
 
 **Purpose:** Keep the proposed Internet-Draft aligned with the current TypeScript implementation and disclose implementation boundaries.
 
-This document describes the implementation snapshot reviewed for the 3.0.0 draft. It is not a substitute for the normative Internet-Draft.
+This document describes the Majik Signature 3.0.1 implementation snapshot reviewed for draft revision -01. The package release number does not change the logical V3 protocol version. It is not a substitute for the normative Internet-Draft.
 
 ## 1. Version layers
 
@@ -64,6 +64,7 @@ The current implementation permits at most 1,024 signer records and at most 32 s
 | validUntil | No | Signed expiry assertion |
 | versionChainHash | No | Signed revision-chain commitment |
 | sessionContextHash | No | Signed session-context commitment |
+| previousSignatureHash | No | SHA-256 commitment to the immediately preceding immutable signer record; omitted on the issuer's first record and included by later co-signers |
 | tsa | No | Optional V3 timestamp token |
 
 The keys and signatures arrays use the same sorted, unique algorithm identifiers. Every selected algorithm has exactly one public key and one signature value. The parser validates algorithm-specific key and signature lengths.
@@ -87,12 +88,30 @@ The canonical bytes are:
       ph: { alg, policy hash bytes },
       vu?: expiry,
       vch?: version-chain hash descriptor,
-      sch?: session-context hash descriptor
+      sch?: session-context hash descriptor,
+      psh?: previous-signature hash descriptor
     })
 
 The exact field names and domain separator are protocol-significant. Optional fields are omitted when absent. All selected signature handlers sign the same canonical bytes.
 
-The canonical payload does not include signature values. It does include the exact selected algorithm set and corresponding public keys, so removing or replacing an algorithm entry changes the signed bytes.
+The canonical payload does not include signature values. It does include the exact selected algorithm set and corresponding public keys, so removing or replacing an algorithm entry changes the signed bytes. For a linked co-signature, `psh` is present and commits to the immediately preceding immutable signer record.
+
+### 6.1 Authenticated predecessor-chain hash
+
+The predecessor hash is calculated as:
+
+```text
+SHA-256(
+  UTF8("majikah-signature-chain-v3:")
+  || DeterministicCBOR(normalized previous signer record without tsa)
+)
+```
+
+The `tsa` attachment is excluded because it may be added after the original signer statement. Every other normalized field is included, including the prior record's own `previousSignatureHash`. The first issuer record omits the field; each subsequent co-signer signs the hash of the immediately preceding record.
+
+When any record contains a predecessor commitment, the verifier requires a complete chain from the first issuer record through the final record. A partial, broken, reordered, removed, or substituted chain fails order integrity. When all records omit the field, the envelope is a historical unchained V3 envelope: it can retain historical cryptographic verification, but it provides no authenticated-order evidence.
+
+Legacy multi-signer envelopes without a complete chain cannot be extended. A one-record issuer envelope can serve as the root of a new linked sequence. Concurrent co-signers that prepared records from the same stale snapshot must re-sign against the latest accepted envelope. Applications must atomically compare the expected head and append; the SDK does not provide distributed locking or shared-state arbitration.
 
 ## 7. Policy model
 
@@ -106,7 +125,7 @@ The policy commitment is the selected digest over:
 
 The issuer MUST create the first signature record. Its algorithm set MUST match issuerAlgorithms. Every co-signer MUST include the same policy commitment in that co-signer's own signed payload. Duplicate signer fingerprints are rejected.
 
-Quorum counts distinct signer fingerprints, not cryptographic primitives or algorithm components. The implementation separately reports whether requirements are satisfied by cryptographically verified signers and by caller-trusted signers.
+Quorum counts distinct signer fingerprints, not cryptographic primitives or algorithm components. In 3.0.1, required signer and quorum requirements are evaluated over caller-trusted identities. A cryptographically valid signature checked with its own embedded key does not satisfy a trusted identity requirement.
 
 ## 8. Authenticated seal
 
@@ -143,9 +162,15 @@ The V3 verifier reports distinct dimensions:
 - contentVerified: whether the supplied original bytes were hashed and matched;
 - policyEvaluation.satisfied: issuer and caller policy requirements for verified signers;
 - policyEvaluation.trustedSatisfied: corresponding requirements for caller-trusted signers; and
-- trusted: trust status obtained from caller-provided expected signers or a trust provider.
+- trusted: trust status obtained from caller-provided expected signers or a trust provider;
+- signingOrderIntegrity: predecessor-chain integrity when any record uses previousSignatureHash; and
+- expectedPolicyHashMatches: comparison with a caller-pinned policy digest when supplied.
 
-An embedded key is used for signature verification but is not promoted to a trusted identity merely because it is present.
+V3 verification requires every signer to match caller-established trust by default. A trusted match includes the fingerprint and exact set of algorithm identifiers and public-key bytes. The explicit `allowEmbeddedSigners: true` compatibility option allows cryptographic verification against embedded keys but does not make those signers trusted. Required signer and quorum constraints continue to count only caller-trusted identities.
+
+The SDK exposes `requireSealed` to require seal presence and `expectedPolicyHash` to pin the normalized issuer policy digest. Requiring a trusted sealer or supplying an expected sealer also fails when no seal is present. Seal presence, cryptographic validity, and trusted sealer identity are separate outcomes.
+
+Parsing with `fromJSON()` or `fromCBOR()` establishes structural validity, not semantic verification. A structurally valid envelope may still fail issuer-position, policy-integrity, or predecessor-chain verification; callers must run verification before trusting its claims.
 
 ## 10. Format adapters and companion protocols
 
@@ -153,7 +178,7 @@ The SDK supports V3 detached and supported embedded single-file workflows. The C
 
 The current CLI's folder, batch, and MJKSMAP flows remain routed through V2. The V3 SDK separately provides versioned MJKSMAP and batch APIs. This is an interface-surface limitation, not a claim that the V3 SDK lacks MJKSMAP support.
 
-SignRoom, revision-chain, signing-order, chain-anchor, and V3 TSA structures are separately versioned extensions. They are not required to parse or verify a base V3 envelope.
+SignRoom, revision-chain, signing-order attestations, chain-anchor, and V3 TSA structures are separately versioned extensions. The separate `MajikSignatureOrderV3` attestation is issuer-signed, commits to the exact ordered immutable signature-record sequence as well as the envelope policy, and is not part of the base MJKSIG container schema. Its verifier checks every participant signature and the original content bytes and requires caller-trusted key descriptors for every participant before reporting a valid identity order. These extensions are not required to parse or verify a base V3 envelope.
 
 ## 11. Implementation claims that must remain qualified
 
