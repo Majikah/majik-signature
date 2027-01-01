@@ -626,7 +626,7 @@ DeterministicCBOR({
         </t>
         <t>
           This document does not define an RFC 3161 Time-Stamp Protocol
-          token. Any RFC 3161 interoperability requires a separate
+          token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
           standards-compliant adapter and MUST preserve the semantic
           distinction between the native token and an RFC 3161 token.
         </t>
