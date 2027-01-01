@@ -1,0 +1,81 @@
+# MJKSIG Internet-Draft Submission Checklist
+
+**Current status:** Draft authoring and technical-review preparation.  
+**Target draft:** draft-fabian-majik-signature-00  
+**Submission route to evaluate:** RFC Editor Independent Submission Stream  
+**Requested category under consideration:** Informational
+
+No Internet-Draft has been posted and no ISE submission has been made. This checklist is not evidence of approval or publication.
+
+## 1. Protocol and implementation alignment
+
+- [ ] Freeze the V3 logical envelope, record, and seal data models.
+- [ ] Verify every field and domain separator against the release source.
+- [ ] Reconcile size, count, and parser limits with implementation constants.
+- [ ] Verify canonical CBOR details against RFC 8949 and the current decoder.
+- [ ] Publish complete positive and negative binary test vectors.
+- [ ] Provide at least one independent implementation or cross-language interoperability report.
+- [ ] Ensure the algorithm identifier registry is documented, versioned, and has an explicit change-control owner.
+- [ ] Publish a complete snapshot of base-profile algorithm and hash identifiers with standards references and lifecycle status.
+- [ ] Define deterministic treatment of unknown extension fields and future extensions.
+- [ ] Review whether the protocol should use COSE or a COSE extension instead of a distinct envelope format.
+- [ ] Compare the draft against RFC 9995, RFC 10073, CMS, and PKIX without overclaiming novelty.
+
+## 2. Security review
+
+- [ ] Obtain independent cryptographic review of the canonical signing payload.
+- [ ] Review policy hash construction and co-signer policy-binding requirements.
+- [ ] Review multi-algorithm all-signatures-must-verify semantics.
+- [ ] Review seal snapshot inclusion and exclusion rules.
+- [ ] Review embedded-key versus trusted-identity separation.
+- [ ] Review content verification versus commitment-only verification.
+- [ ] Review downgrade, substitution, replay, algorithm-lifecycle, and cross-protocol risks.
+- [ ] Review parser complexity, nesting, byte limits, allocation, and malformed CBOR behavior.
+- [ ] Review algorithm selection and policy profiles for constrained devices.
+- [ ] Review long-term validation and key-compromise limitations.
+- [ ] Confirm public security claims are evidenced and appropriately qualified.
+
+## 3. Interoperability and evidence
+
+- [ ] Produce exact canonical payload fixtures for every base record field and optional field.
+- [ ] Produce multi-signer, multi-algorithm fixtures.
+- [ ] Produce tests for duplicate IDs, reordered arrays, altered public keys, altered signatures, and altered policy hashes.
+- [ ] Produce authenticated-seal fixtures, including wrong sealer, modified snapshot, and post-seal mutation cases.
+- [ ] Produce vectors for empty and populated content-type metadata and optional commitments.
+- [ ] Test decoder rejection of non-deterministic CBOR and trailing bytes.
+- [ ] Verify the 16 MiB envelope boundary and signer/algorithm limits.
+- [ ] Include algorithm-specific vector provenance and dependency/version details.
+- [ ] Ensure reference vectors can be consumed without Majik SDK source code.
+
+## 4. Editorial and RFCXML
+
+- [ ] Render the XML with current xml2rfc v3.
+- [ ] Review HTML, plaintext, and any generated PDF for layout and content.
+- [ ] Run the current IETF idnits checker.
+- [ ] Resolve errors and explain or eliminate meaningful warnings.
+- [ ] Verify all references, dates, titles, RFC status, and URLs.
+- [ ] Review all BCP 14 key words and ensure they describe normative protocol requirements.
+- [ ] Ensure all normative definitions appear in the draft, not only repository Markdown.
+- [ ] Verify examples are complete enough to implement and do not use placeholders as test vectors.
+- [ ] Ensure the abstract and introduction do not claim X.509 replacement or IETF endorsement.
+- [ ] Ensure IANA Considerations accurately reflect the existing media-type registrations and request no duplicate allocation.
+
+## 5. IPR, copyright, and submission
+
+- [ ] Confirm authorship and organizational authority to publish the specification.
+- [ ] Review the current IETF Trust Legal Provisions and applicable IPR rules.
+- [ ] Review RFC 4846, RFC 5744, and current ISE guidance.
+- [ ] Confirm rights to publish code components and include required license text where appropriate.
+- [ ] Confirm the intended publication stream and category.
+- [ ] Identify independent reviewers and obtain permission before sharing their contact details.
+- [ ] Post the Internet-Draft through the Datatracker.
+- [ ] Save the exact posted filename and Datatracker URL.
+- [ ] Only after posting, complete and send the draft-specific ISE submission correspondence.
+
+## 6. Public-status wording
+
+Until submission and publication milestones actually occur, use:
+
+> Proposed Internet-Draft; under author review. Not submitted, adopted, or approved by the IETF.
+
+Do not describe a source XML file as an Internet-Draft already posted to the Datatracker. Do not describe an Independent Stream publication as an IETF Standards Track RFC.

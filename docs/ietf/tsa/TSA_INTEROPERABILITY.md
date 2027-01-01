@@ -107,5 +107,5 @@ No IANA action is requested by the native MajikTimestamp format in this document
 - [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161)
 - [RFC 5035](https://www.rfc-editor.org/rfc/rfc5035)
 - [RFC 5816](https://www.rfc-editor.org/rfc/rfc5816)
-- [TSA_SPEC.md](../TSA_SPEC.md)
-- [TSA_POLICY.md](../TSA_POLICY_AND_TEST_VECTORS.md)
+- [TSA_SPEC.md](../../TSA_SPEC.md)
+- [TSA_POLICY.md](../../TSA_POLICY_AND_TEST_VECTORS.md)
