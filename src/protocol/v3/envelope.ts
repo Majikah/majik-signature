@@ -1038,13 +1038,10 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       signatures,
       ...(seal ? { seal } : {}),
     }, ENVELOPE_TOKEN);
-    const integrity = envelope.verifyPolicyIntegrity();
-    if (signatures.length > 0 && !integrity.valid) {
-      throw new TypeError(integrity.reason ?? "V3 envelope policy integrity failed");
-    }
-    if (signatures.length > 0 && signatures[0].signerId !== policy.issuerSignerId) {
-      throw new TypeError("The V3 policy issuer must provide the first envelope signature");
-    }
+    // Parsing establishes structural validity, not semantic trust. Preserve
+    // structurally valid but policy/order-invalid envelopes so verification
+    // can return an explicit invalid result instead of throwing before the
+    // caller can inspect the failed predecessor chain or issuer position.
     for (const signature of signatures) {
       envelope.assertCanSign(expectedSigner(signature.toJSON()), signature.algorithms);
       if (!signature.policyHash.equals(envelope.createPolicyHash(signature.policyHash.alg))) {
