@@ -19,7 +19,9 @@ The document specifies the Majik Signature Envelope Format (MJKSIG), a detached,
 
 The intended audience includes implementers of document-signing systems, cryptographic software, secure file distribution, digital evidence systems, and constrained or embedded applications that need a portable multi-signer envelope.
 
-The document's contribution should be evaluated in the context of existing standards including X.509/PKIX, CMS, COSE, RFC 9995, and RFC 10073. It does not claim to replace PKIX identity assurance or to be an IETF-endorsed protocol.
+The document's contribution should be evaluated in the context of existing standards including X.509/PKIX, CMS, COSE, RFC 9995, and RFC 10073. Its claimed contribution is the combined envelope model, not the invention of multiple signatures, content digests, timestamps, or CBOR. It does not claim to replace PKIX identity assurance, to make COSE or CMS inadequate, or to be an IETF-endorsed protocol.
+
+The reference implementation package is released under the Apache License 2.0. That code license is distinct from the publication rights and IETF Trust permissions required for the submitted document; those must be confirmed separately before sending this correspondence.
 
 [Add a concise explanation of independent implementation evidence, interoperability results, and relevance beyond the reference implementation.]
 
@@ -33,7 +35,7 @@ The document requests no new IANA action. The MJKSIG media type is already regis
 
 ## IPR and document rights
 
-[Confirm that the authors have reviewed the applicable IPR rules, including RFC 4846 and RFC 5744, and the IETF Trust Legal Provisions. Confirm the rights needed for publication and open implementation.]
+[Confirm that the authors have reviewed the current ISE instructions, applicable IPR rules (including RFC 4846 and RFC 5744), and the IETF Trust Legal Provisions. Explicitly confirm the rights needed for RFC Editor publication and open implementation, including permission for derivative works as required by the current process. Do not infer this confirmation solely from the Apache-2.0 license on the software repository.]
 
 ## Independent reviewers
 
