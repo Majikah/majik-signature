@@ -29,7 +29,7 @@ The following view illustrates a non-issuer co-signer using three independent si
       ],
       "contentHash": {
         "alg": "hash:sha-256",
-        "hash": "<base64-digest>"
+        "hash": "<64-lowercase-hex-characters>"
       },
       "timestamp": "2027-01-01T00:00:00.000Z",
       "signatures": [
@@ -39,17 +39,17 @@ The following view illustrates a non-issuer co-signer using three independent si
       ],
       "policyHash": {
         "alg": "hash:sha-256",
-        "hash": "<base64-policy-commitment>"
+        "hash": "<64-lowercase-hex-characters>"
       },
       "previousSignatureHash": {
         "alg": "hash:sha-256",
-        "hash": "<base64-hash-of-immediately-previous-immutable-record>"
+        "hash": "<64-lowercase-hex-characters>"
       }
     }
 
 All three signature handlers receive the same canonical V3 signing payload. The identifiers, key values, and content and policy digests are converted to their CBOR-native representation before the payload is encoded. For this co-signer, the payload map includes the predecessor descriptor under compact key `psh`. The issuer's first record omits this entry.
 
-The predecessor hash is computed using the `majikah-signature-chain-v3:` domain separator and SHA-256 over deterministic CBOR of the normalized prior signer record, excluding only its optional `tsa` attachment. This makes the co-signer's predecessor reference independent of timestamp evidence attached later.
+The predecessor hash is computed using the `majikah-signature-chain-v3:` domain separator and SHA-256 over deterministic CBOR of the normalized prior signer-record CBOR model using descriptive wire field names and CBOR-native byte strings, excluding its optional `tsa` attachment. Its `previousSignatureHash` value is an algorithm-tagged `{ alg, hash }` descriptor with `alg: "hash:sha-256"`. This makes the co-signer's predecessor reference independent of timestamp evidence attached later.
 
 The example uses placeholders, not generated cryptographic values. It is not a test vector.
 
@@ -121,14 +121,14 @@ The top-level alg array is the sorted union of algorithm identifiers across the 
       "sealedBy": "<participant-fingerprint>",
       "snapshotHash": {
         "alg": "hash:sha3-512",
-        "hash": "<base64-sha3-512-snapshot-digest>"
+        "hash": "<128-lowercase-hex-characters>"
       },
       "signature": {
         "...": "V3 signature record over the domain-separated seal payload"
       }
     }
 
-The seal signature is a normal V3 record using the sealer participant's registered algorithm set and policy commitment. The seal digest and seal signature are separate operations.
+The seal signature is a normal V3 record using the sealer participant's registered algorithm set and policy commitment. In JSON, `sealedBy` is Base64 text and the `snapshotHash.hash` value is lowercase hexadecimal. The wire-CBOR seal keeps `sealedBy` as Base64 text; the separate seal-signing preimage decodes it to a 32-octet byte string. The seal digest and seal signature are separate operations.
 
 ## 6. Canonicalization rules
 
@@ -140,7 +140,7 @@ The seal signature is a normal V3 record using the sealer participant's register
 - Reject indefinite-length items, tags, floating-point values, unsupported map key types, sparse arrays, and trailing top-level CBOR data.
 - A decoder MUST validate deterministic form, not merely accept syntactically valid CBOR input.
 
-JSON views use canonical Base64 for byte values. JSON serialization order is not the V3 signing canonicalization rule; the V3 signing payload is deterministic CBOR.
+JSON views use canonical Base64 text for fingerprints, public keys, signature values, and nonce octets. The `hash` member of each JSON `MajikHashJSON` descriptor is lowercase hexadecimal, not Base64. In CBOR hash descriptors, the `hash` member is a byte string. JSON serialization order is not the V3 signing canonicalization rule; the V3 signing payload is deterministic CBOR. Policy fingerprints and allowlisted public keys remain Base64 text even in the CBOR issuer-policy map.
 
 ## 7. Domain separators
 
