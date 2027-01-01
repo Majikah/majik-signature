@@ -46,7 +46,7 @@ A V3 record has:
 - an algorithm-tagged content digest;
 - one signature value for every selected algorithm;
 - a mandatory algorithm-tagged `policyHash`;
-- optional content type, expiry, version-chain commitment, and session-context commitment fields.
+- optional content type, expiry, version-chain commitment, session-context commitment, and authenticated predecessor commitment (`previousSignatureHash`) fields.
 
 The canonical signing payload is:
 
