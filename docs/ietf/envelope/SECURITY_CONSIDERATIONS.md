@@ -29,7 +29,7 @@ The 3.0.1 reference implementation fails closed by default: every V3 signer must
 
 The explicit `allowEmbeddedSigners: true` SDK option (and `--allow-embedded-signers` CLI option) permits cryptographic verification against embedded keys for compatibility workflows. It does not authenticate key ownership, identity, or authorization. Required-signer and quorum constraints are always evaluated over caller-trusted identities; an embedded-key-only signer cannot satisfy those requirements. Applications MUST NOT use this compatibility mode where every participant's identity or authorization is material.
 
-The same rule applies to the sealer. A valid seal under an embedded key proves that the key signed the seal statement; it does not establish that the key belongs to an authorized issuer or custodian.
+The same rule applies to the sealer. A valid seal under an embedded key proves that the key signed the seal statement; it does not establish that the key belongs to an authorized issuer or custodian. Because the base envelope makes the seal optional, an attacker can remove the seal without invalidating the remaining signer records. Applications that require a finalized envelope MUST require seal presence and fail closed when it is absent; they should also retain the expected order attestation or sealed-envelope commitment when completeness matters.
 
 ## 3. Algorithm substitution and downgrade
 
