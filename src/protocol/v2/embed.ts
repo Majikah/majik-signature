@@ -442,9 +442,9 @@ async function verifyRevisionSetV2(
 
   const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
   const policyIntegrity = envelope.verifyPolicyIntegrity();
-  const sealIntegrity = envelope.isSealed
+  const sealIntegrity: SealVerificationV2 = envelope.isSealed
     ? envelope.verifySeal()
-    : { valid: true };
+    : { valid: true, authenticated: false };
   const chainJSON = envelope.toJSON().fileVersions ?? [];
 
   // Index expected revision hashes once. Each supplied file is then normalized,
@@ -1493,7 +1493,7 @@ export class MajikSignatureEmbedV2 {
     };
     const sealIntegrity: SealVerificationV2 = envelope.isSealed
       ? envelope.verifySeal()
-      : { valid: true };
+      : { valid: true, authenticated: false };
     const signaturesValid = results.every((result) => result.valid);
     const trusted =
       results.length > 0 &&
