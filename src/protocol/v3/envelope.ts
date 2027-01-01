@@ -383,6 +383,9 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
   /** Returns a new V3 envelope with the supplied signature record added. */
   withSignature(signatureInput: MajikSignatureRecordV3 | MajikSignatureV3JSON): MajikSignatureEnvelopeV3 {
     if (this.isSealed) throw new TypeError("A sealed V3 envelope cannot accept additional signatures");
+    if (this.#signatures.length > 1 && !this.hasAuthenticatedSigningOrder) {
+      throw new TypeError("Cannot extend a legacy V3 envelope with multiple signatures that lack an authenticated predecessor chain; preserve it as historical evidence and start a new envelope");
+    }
     const signature = MajikSignatureRecordV3.fromJSON(signatureInput);
     if (this.#signatures.some((entry) => entry.signerId === signature.signerId)) {
       throw new TypeError("A V3 envelope cannot contain duplicate signer identities");
