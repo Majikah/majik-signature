@@ -335,7 +335,9 @@ export class MajikSignatureOrderV3 {
       envelope.policy,
       MajikHash.fromJSON(value.envelopePolicyHash).alg,
     );
+    const envelopePolicyIntegrity = envelope.verifyPolicyIntegrity();
     const policyMatches = expectedPolicyHash.equals(MajikHash.fromJSON(value.envelopePolicyHash)) &&
+      envelopePolicyIntegrity.valid &&
       expectedIssuer.signerId === envelope.policy.issuerSignerId &&
       value.signature.signerId === envelope.policy.issuerSignerId;
     const actualSignerIds = envelope.signatures.map((entry) => entry.signerId);
