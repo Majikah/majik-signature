@@ -117,7 +117,7 @@ export class MajikSignatureSessionV2 {
           },
         ),
         versionChainIntegrity: envelope.verifyVersionChainIntegrity(),
-        sealIntegrity: envelope.isSealed ? envelope.verifySeal() : { valid: true },
+        sealIntegrity: envelope.isSealed ? envelope.verifySeal() : { valid: true, authenticated: false },
         reason: "Session envelope contains no participant signatures",
       };
     }
@@ -335,7 +335,7 @@ export class MajikSignatureSessionV2 {
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
     const sealIntegrity = envelope.isSealed
       ? envelope.verifySeal()
-      : { valid: true };
+      : { valid: true, authenticated: false };
     const trustedTsaValid =
       options.requireTrustedTSA !== true ||
       tsaResults.every((result) =>

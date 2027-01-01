@@ -280,7 +280,7 @@ export async function verifySignatureOrderV2(
   };
   const sealIntegrity: SealVerificationV2 = envelope.isSealed
     ? envelope.verifySeal()
-    : { valid: true };
+    : { valid: true, authenticated: false };
   const integrityValid =
     policyIntegrity.valid && versionChainIntegrity.valid && sealIntegrity.valid;
 

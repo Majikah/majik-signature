@@ -308,6 +308,19 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
   }
   /** Reports whether the file carries a historical V2 seal. */
   get isSealed(): boolean { return this.#seal !== undefined; }
+  /** Reports whether every V3 signature is linked to its immediate predecessor by a signer-authenticated hash. */
+  get hasAuthenticatedSigningOrder(): boolean {
+    if (this.#signatures.length === 0 || this.#signatures[0]!.previousSignatureHash !== undefined) return false;
+    for (let index = 1; index < this.#signatures.length; index += 1) {
+      const previous = this.#signatures[index - 1]!;
+      const current = this.#signatures[index]!;
+      if (!current.previousSignatureHash ||
+          !MajikHash.fromJSON(current.previousSignatureHash).equals(MajikSignatureRecordV3.hashForChain(previous))) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /** Creates an empty V3 envelope with the supplied issuer policy. */
   static empty(options: EnvelopePolicyOptionsV3, issuerSignerId: MajikKeyFingerprint,
@@ -375,6 +388,18 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       throw new TypeError("A V3 envelope cannot contain duplicate signer identities");
     }
     this.assertCanSign(expectedSigner(signature.toJSON()), signature.algorithms);
+    if (this.#signatures.length === 0) {
+      if (signature.previousSignatureHash !== undefined) {
+        throw new TypeError("The issuer first V3 signature must not contain a previousSignatureHash");
+      }
+    } else {
+      const previous = this.#signatures[this.#signatures.length - 1]!;
+      const expectedPreviousHash = MajikSignatureRecordV3.hashForChain(previous);
+      if (!signature.previousSignatureHash ||
+          !MajikHash.fromJSON(signature.previousSignatureHash).equals(expectedPreviousHash)) {
+        throw new TypeError("V3 co-signature does not commit to the immediately preceding signature record");
+      }
+    }
     const expected = this.createPolicyHash(signature.policyHash.alg);
     if (!signature.policyHash.equals(expected)) {
       throw new TypeError("Every V3 signer must authenticate the same committed envelope policy hash");
@@ -617,6 +642,11 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     const verificationTime = verificationDate.toISOString();
     const trustContext: TrustEvaluationContext = { verificationTime };
     const policyIntegrity = this.verifyPolicyIntegrity();
+    const pinnedPolicyHash = options.expectedPolicyHash !== undefined
+      ? MajikHash.fromJSON(options.expectedPolicyHash)
+      : undefined;
+    const expectedPolicyHashMatches = pinnedPolicyHash === undefined ||
+      this.createPolicyHash(pinnedPolicyHash.alg).equals(pinnedPolicyHash);
     const trusted = new Map((options.expectedSigners ?? []).map((entry) => [entry.signerId, entry]));
     if (trusted.size !== (options.expectedSigners ?? []).length) {
       throw new TypeError("expectedSigners must not contain duplicate signer identities");
@@ -746,7 +776,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
         ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
       });
       sealIntegrity = { ...verifiedSeal, trustEvaluation: sealerTrustEvaluation };
-    } else if (options.requireTrustedSealer) {
+    } else if (options.requireSealed || options.requireTrustedSealer || options.expectedSealer !== undefined) {
       sealIntegrity = {
         valid: false,
         cryptographicallyValid: false,
@@ -777,8 +807,20 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
         entry.timestamp.trusted &&
         entry.timestamp.digest?.scope === "signature",
       ));
+    // Legacy V3 envelopes without predecessor commitments retain their
+    // historical verification semantics. Once a record uses the new chain
+    // field, however, the entire predecessor chain is mandatory and any
+    // reordered, removed, or substituted record fails ordinary verification.
+    const hasSigningOrderCommitments = this.#signatures.some(
+      (entry) => entry.previousSignatureHash !== undefined,
+    );
+    const signingOrderIntegrity = hasSigningOrderCommitments
+      ? this.hasAuthenticatedSigningOrder
+      : undefined;
+    const signingOrderIntegrityValid = signingOrderIntegrity !== false;
     const cryptographicallyValid = this.#signatures.length > 0 &&
       policyIntegrity.valid &&
+      signingOrderIntegrityValid &&
       results.every((entry) => entry.verification.valid) &&
       timestampCryptographicallyValid &&
       sealIntegrity.cryptographicallyValid;
@@ -794,13 +836,18 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
     // signatures that verify against their own embedded keys.
     const trustedPolicyValid = policyEvaluation.trustedSatisfied;
     const sealTrusted = !options.requireTrustedSealer || sealIntegrity.trusted;
-    const valid = cryptographicallyValid && policyEvaluation.satisfied &&
+    const valid = cryptographicallyValid && policyIntegrity.valid && expectedPolicyHashMatches && policyEvaluation.satisfied &&
       trustedPolicyValid && trustedValid && sealTrusted && timestampRequirementSatisfied &&
-      (!this.#seal || sealIntegrity.valid);
+      (!this.#seal || sealIntegrity.valid) &&
+      (!(options.requireSealed || options.requireTrustedSealer || options.expectedSealer !== undefined) || this.#seal !== undefined);
     const reason = this.#signatures.length === 0
       ? "V3 envelope contains no signatures"
       : !policyIntegrity.valid
       ? policyIntegrity.reason
+      : !expectedPolicyHashMatches
+      ? "V3 envelope policy hash does not match the caller-pinned expectedPolicyHash"
+      : signingOrderIntegrity === false
+      ? "V3 signature predecessor chain is invalid; the signed order of participants has been altered"
       : results.find((entry) => !entry.verification.valid)?.verification.reason
       ?? results.find((entry) => entry.timestamp && !entry.timestamp.valid)?.timestamp?.reason
       ?? (!policyEvaluation.satisfied ? policyEvaluation.reason : undefined)
@@ -826,6 +873,8 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       policyIntegrity,
       policyEvaluation,
       sealIntegrity,
+      ...(options.expectedPolicyHash !== undefined ? { expectedPolicyHashMatches } : {}),
+      ...(signingOrderIntegrity !== undefined ? { signingOrderIntegrity } : {}),
       ...(reason ? { reason } : {}),
     };
   }

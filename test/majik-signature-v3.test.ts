@@ -151,6 +151,8 @@ describe("Majik Signature V3", () => {
       allowEmbeddedSigners: true,
     });
     expect(explicitlyEmbedded.cryptographicallyValid).toBe(true);
+    expect(explicitlyEmbedded.trusted).toBe(false);
+    expect(explicitlyEmbedded.results[0]?.keySource).toBe("embedded");
     expect(explicitlyEmbedded.valid).toBe(true);
 
     const strict = await forged.verify({
@@ -296,6 +298,56 @@ describe("Majik Signature V3", () => {
     expect((await roundTrip.verifySeal(expectedSigner(issuer))).valid).toBe(true);
   });
 
+
+  it("requires requested seals and pins verification to a caller-expected policy hash", async () => {
+    const content = "seal and policy requirements";
+    const envelope = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "open" },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const policyHash = envelope.createPolicyHash().toJSON();
+
+    const unsealedRequired = await envelope.verify({
+      content,
+      expectedSigners: [expectedSigner(issuer)],
+      requireSealed: true,
+      now: new Date(STAMP),
+    });
+    expect(unsealedRequired.valid).toBe(false);
+    expect(unsealedRequired.sealIntegrity.valid).toBe(false);
+
+    const wrongPolicy = await envelope.verify({
+      content,
+      expectedSigners: [expectedSigner(issuer)],
+      expectedPolicyHash: MajikHash.digest("different policy").toJSON(),
+      now: new Date(STAMP),
+    });
+    expect(wrongPolicy.valid).toBe(false);
+    expect(wrongPolicy.expectedPolicyHashMatches).toBe(false);
+
+    const pinned = await envelope.verify({
+      content,
+      expectedSigners: [expectedSigner(issuer)],
+      expectedPolicyHash: policyHash,
+      now: new Date(STAMP),
+    });
+    expect(pinned.valid).toBe(true);
+    expect(pinned.expectedPolicyHashMatches).toBe(true);
+
+    const sealed = await envelope.withSeal(issuer, { timestamp: STAMP });
+    const trustedSealed = await sealed.verify({
+      content,
+      expectedSigners: [expectedSigner(issuer)],
+      expectedSealer: expectedSigner(issuer),
+      requireSealed: true,
+      requireTrustedSealer: true,
+      expectedPolicyHash: policyHash,
+      now: new Date(STAMP),
+    });
+    expect(trustedSealed.valid).toBe(true);
+    expect(trustedSealed.sealIntegrity.trusted).toBe(true);
+  });
 
   it("uses an explicit trust provider for signer and sealer identity, authorization, and key status", async () => {
     const content = "provider-backed trust";

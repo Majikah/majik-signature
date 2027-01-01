@@ -1891,6 +1891,7 @@ export class MajikSignatureEmbedV2 {
         hash: seal.hash,
         timestamp: seal.timestamp,
         sealedBy: seal.sealedBy,
+        authenticated: false,
       },
     };
   }
@@ -1901,7 +1902,7 @@ export class MajikSignatureEmbedV2 {
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<SealVerificationV2> {
     const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(file, options);
-    if (!envelope) return { valid: false, reason: "No embedded V2 envelope found" };
+    if (!envelope) return { valid: false, authenticated: false, reason: "No embedded V2 envelope found" };
     return envelope.verifySeal();
   }
 
@@ -1913,7 +1914,7 @@ export class MajikSignatureEmbedV2 {
     const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(file, options);
     const seal = envelope?.toJSON().seal;
     return seal
-      ? { hash: seal.hash, timestamp: seal.timestamp, sealedBy: seal.sealedBy }
+      ? { hash: seal.hash, timestamp: seal.timestamp, sealedBy: seal.sealedBy, authenticated: false }
       : null;
   }
 

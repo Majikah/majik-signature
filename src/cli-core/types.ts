@@ -110,6 +110,12 @@ export interface VerifyCliOptions {
   /** Maximum future timestamp skew in milliseconds; defaults to zero. */
   maxTimestampFutureSkewMs?: number;
 
+  /** Require an envelope seal to be present. This does not establish sealer identity. */
+  requireSealed?: boolean;
+
+  /** Optional JSON file containing a canonical MajikHashJSON policy-hash pin. */
+  expectedPolicyHashPath?: string;
+
   /** Fail verification unless the envelope seal matches the caller-trusted sealer. */
   requireTrustedSealer?: boolean;
 

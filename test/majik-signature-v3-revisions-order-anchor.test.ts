@@ -3,6 +3,7 @@ import { KeyId, type MajikKey } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 import { MajikSignature } from "../src/majik-signature.js";
 import { MajikSignatureRecordV3 } from "../src/protocol/v3/signature.js";
+import { MajikSignatureEnvelopeV3 } from "../src/protocol/v3/envelope.js";
 import { buildRevisionChainHashV3, buildRevisionChainPayloadV3, verifyRevisionChainV3, type RevisionChainEntryV3 } from "../src/protocol/v3/revisions.js";
 import { buildSigningOrderPayloadV3, MajikSignatureOrderV3 } from "../src/protocol/v3/order.js";
 import {
@@ -193,10 +194,21 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
       issuer,
       { createdAt: STAMP, id: "order-001" },
     );
-    const result = await order.verify(completed, expectedIssuer, { now: new Date(STAMP) });
+    const result = await order.verify(completed, expectedIssuer, {
+      content: "ordered contract",
+      expectedSigners: [expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
     expect(result.valid).toBe(true);
     expect(result.cryptographicallyValid).toBe(true);
     expect(result.orderMatches).toBe(true);
+    const identityUntrusted = await order.verify(completed, expectedIssuer, {
+      content: "ordered contract",
+      now: new Date(STAMP),
+    });
+    expect(identityUntrusted.cryptographicallyValid).toBe(true);
+    expect(identityUntrusted.identityTrusted).toBe(false);
+    expect(identityUntrusted.valid).toBe(false);
 
     const wrongOrder = await MajikSignatureOrderV3.create(
       completed,
@@ -204,9 +216,140 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
       issuer,
       { createdAt: STAMP, id: "order-002" },
     );
-    const mismatch = await wrongOrder.verify(completed, expectedIssuer, { now: new Date(STAMP) });
+    const wrongOrderResult = await wrongOrder.verify(completed, expectedIssuer, {
+      content: "ordered contract",
+      expectedSigners: [expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
+    expect(wrongOrderResult.valid).toBe(false);
+    expect(wrongOrderResult.orderMatches).toBe(false);
+    expect(wrongOrderResult.chainValid).toBe(true);
+
+    const swapped = MajikSignatureEnvelopeV3.fromJSON({
+      ...completed.toJSON(),
+      signatures: [...completed.toJSON().signatures].reverse(),
+    });
+    const mismatch = await order.verify(swapped, expectedIssuer, {
+      content: "ordered contract",
+      expectedSigners: [expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
     expect(mismatch.valid).toBe(false);
-    expect(mismatch.orderMatches).toBe(false);
+    expect(mismatch.chainValid).toBe(false);
+    expect(mismatch.envelopeSignatureHashMatches).toBe(false);
+  });
+
+  it("rejects an out-of-order A-C-B history even if an attacker reorders the array to claim A-B-C", async () => {
+    const third = await getTestKey();
+    const expectedThird = expectedSigner(third);
+    const content = "sequence A C B";
+    const first = await MajikSignature.v3.createEnvelope(content, issuer, {
+      signers: { mode: "allowlist", allowedSigners: [expectedIssuer, expectedThird, expectedSignerDescriptor] },
+      algorithms: { mode: "issuer" },
+      timestamp: STAMP,
+    });
+    const signedAC = await MajikSignature.v3.coSign(content, first, third, { timestamp: STAMP });
+    const signedACB = await MajikSignature.v3.coSign(content, signedAC, signer, { timestamp: STAMP });
+    expect(signedACB.signatures.map((entry) => entry.signerId)).toEqual([
+      issuer.fingerprint, third.fingerprint, signer.fingerprint,
+    ]);
+    expect(signedACB.hasAuthenticatedSigningOrder).toBe(true);
+
+    const ordinaryValid = await signedACB.verify({
+      content,
+      expectedSigners: [expectedIssuer, expectedThird, expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
+    expect(ordinaryValid.valid).toBe(true);
+    expect(ordinaryValid.signingOrderIntegrity).toBe(true);
+
+    // The issuer's required policy order is A-B-C, but the authenticated
+    // signing chain proves that the observed sequence was A-C-B.
+    const requiredABC = [issuer.fingerprint, signer.fingerprint, third.fingerprint];
+    const orderABC = await MajikSignatureOrderV3.create(
+      signedACB,
+      requiredABC,
+      issuer,
+      { createdAt: STAMP, id: "order-abc" },
+    );
+    const outOfOrder = await orderABC.verify(signedACB, expectedIssuer, {
+      content,
+      expectedSigners: [expectedSignerDescriptor, expectedThird],
+      now: new Date(STAMP),
+    });
+    expect(outOfOrder.valid).toBe(false);
+    expect(outOfOrder.orderMatches).toBe(false);
+    expect(outOfOrder.chainValid).toBe(true);
+    expect(outOfOrder.envelopeSignatureHashMatches).toBe(true);
+    expect(outOfOrder.signaturesVerified).toBe(true);
+    expect(outOfOrder.contentVerified).toBe(true);
+
+    // An attacker can change the mutable array positions to look like A-B-C,
+    // but cannot alter the signers' predecessor commitments or the exact
+    // sequence hash already authenticated by the issuer attestation.
+    const claimedABC = MajikSignatureEnvelopeV3.fromJSON({
+      ...signedACB.toJSON(),
+      signatures: [
+        signedACB.signatures[0]!.toJSON(),
+        signedACB.signatures[2]!.toJSON(),
+        signedACB.signatures[1]!.toJSON(),
+      ],
+    });
+    const bypassAttempt = await orderABC.verify(claimedABC, expectedIssuer, {
+      content,
+      expectedSigners: [expectedSignerDescriptor, expectedThird],
+      now: new Date(STAMP),
+    });
+    expect(bypassAttempt.valid).toBe(false);
+    expect(bypassAttempt.orderMatches).toBe(true);
+    expect(bypassAttempt.chainValid).toBe(false);
+    expect(bypassAttempt.envelopeSignatureHashMatches).toBe(false);
+    expect(bypassAttempt.signaturesVerified).toBe(true);
+    expect(bypassAttempt.contentVerified).toBe(true);
+
+    // The ordinary envelope verifier must also reject the tampered chain,
+    // even when the caller does not separately invoke the order attestation.
+    const ordinaryVerification = await claimedABC.verify({
+      content,
+      expectedSigners: [expectedIssuer, expectedSignerDescriptor, expectedThird],
+      now: new Date(STAMP),
+    });
+    expect(ordinaryVerification.valid).toBe(false);
+    expect(ordinaryVerification.signingOrderIntegrity).toBe(false);
+    expect(ordinaryVerification.cryptographicallyValid).toBe(false);
+
+    // Old V3 multi-signer envelopes remain parseable but have no
+    // signer-authenticated predecessor chain and cannot be used as order proof.
+    const legacyUnchained = MajikSignatureEnvelopeV3.fromJSON({
+      ...signedACB.toJSON(),
+      signatures: signedACB.signatures.map((record) => {
+        const json = record.toJSON();
+        delete json.previousSignatureHash;
+        return json;
+      }),
+    });
+    expect(legacyUnchained.hasAuthenticatedSigningOrder).toBe(false);
+    await expect(MajikSignatureOrderV3.create(
+      legacyUnchained,
+      requiredABC,
+      issuer,
+      { createdAt: STAMP, id: "order-legacy" },
+    )).rejects.toThrow(/predecessor chain/i);
+
+    // A separate attestation for the actual A-C-B sequence is valid.
+    const actualOrder = await MajikSignatureOrderV3.create(
+      signedACB,
+      [issuer.fingerprint, third.fingerprint, signer.fingerprint],
+      issuer,
+      { createdAt: STAMP, id: "order-acb" },
+    );
+    const actualOrderResult = await actualOrder.verify(signedACB, expectedIssuer, {
+      content,
+      expectedSigners: [expectedThird, expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
+    expect(actualOrderResult.valid).toBe(true);
+    expect(actualOrderResult.sequenceAuthenticated).toBe(true);
   });
 
   it("round-trips signing-order attestations and rejects tampered order payloads", async () => {
@@ -224,14 +367,22 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     );
     const roundTrip = MajikSignatureOrderV3.fromCBOR(order.toCBOR());
     expect(roundTrip.toJSON()).toEqual(order.toJSON());
-    expect((await roundTrip.verify(completed, expectedIssuer, { now: new Date(STAMP) })).valid).toBe(true);
+    expect((await roundTrip.verify(completed, expectedIssuer, {
+      content: "serializable ordered contract",
+      expectedSigners: [expectedSignerDescriptor],
+      now: new Date(STAMP),
+    })).valid).toBe(true);
 
     const tampered = {
       ...order.toJSON(),
       orderedSignerIds: [signer.fingerprint, issuer.fingerprint],
     };
     const malformed = MajikSignatureOrderV3.fromJSON(tampered);
-    const checked = await malformed.verify(completed, expectedIssuer, { now: new Date(STAMP) });
+    const checked = await malformed.verify(completed, expectedIssuer, {
+      content: "serializable ordered contract",
+      expectedSigners: [expectedSignerDescriptor],
+      now: new Date(STAMP),
+    });
     expect(checked.valid).toBe(false);
     expect(checked.cryptographicallyValid).toBe(false);
   });

@@ -1,42 +1,66 @@
 /**
  * Authenticated V3 signing-order attestations.
  *
- * The order is a separate V3-signed artifact bound to the V3 envelope policy
- * hash and the exact ordered signer fingerprint list. It avoids inferring
- * signing order from JSON array order alone and does not rewrite the envelope.
+ * A valid order proof is based on a signer-authenticated predecessor hash
+ * chain, not on mutable envelope-array positions. Verification checks every
+ * participant signature and requires the original content bytes.
  */
 import type { MajikKey } from "@majikah/majik-key";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
   type HashAlgorithmId,
+  type MajikHashJSON,
 } from "../../core/hash/index.js";
 import { decodeDeterministicCBOR, encodeDeterministicCBOR } from "../../core/cbor/deterministic.js";
-import type { ExpectedSignerV3, MajikSignatureV3JSON } from "./types.js";
+import type { ExpectedSignerV3, MajikSignatureV3JSON, VerificationResultV3, VerifyOptionsV3 } from "./types.js";
 import { MajikSignatureRecordV3 } from "./signature.js";
 import { MajikSignatureEnvelopeV3 } from "./envelope.js";
 
-/** Protocol constant used by the V3 implementation. */
+/** Domain separator for V3 signing-order attestations. */
 export const MAJIK_SIGNING_ORDER_V3_DOMAIN = "majikah-signing-order-v3:" as const;
+/** Domain separator for the ordered immutable signature-record sequence commitment. */
+export const MAJIK_SIGNING_ORDER_SEQUENCE_V3_DOMAIN = "majikah-signing-order-sequence-v3:" as const;
 
-/** Versioned JSON representation of an authenticated signing order and its participant sequence. */
+/**
+ * Versioned JSON representation of an issuer-authenticated signing order.
+ * envelopeSignatureHash is optional only when parsing historical attestations;
+ * those historical objects cannot produce a valid sequence proof.
+ */
 export interface SigningOrderV3JSON {
   version: 3;
   id: string;
-  envelopePolicyHash: ReturnType<MajikHash["toJSON"]>;
+  envelopePolicyHash: MajikHashJSON;
+  envelopeSignatureHash?: MajikHashJSON;
+  /** Issuer-required order. It is compared to the observed envelope order; it is not copied from it. */
   orderedSignerIds: string[];
   createdAt: string;
   signature: MajikSignatureV3JSON;
 }
 
-/** Result of verifying the signature and participant ordering in a V3 signing-order record. */
+/** Result of verifying a V3 signing-order attestation and its participant chain. */
 export interface SigningOrderVerificationV3 {
+  /** True only when the order attestation, signer chain, every signature, and original content all verify. */
   valid: boolean;
+  /** True when the order attestation and participant signature cryptography verify; content may still be unverified. */
   cryptographicallyValid: boolean;
+  orderAttestationValid: boolean;
+  signaturesVerified: boolean;
+  contentVerified: boolean;
+  chainValid: boolean;
+  envelopeSignatureHashMatches: boolean;
+  /** True only when the signed predecessor chain, exact sequence commitment, content, and order all agree. */
+  sequenceAuthenticated: boolean;
+  /** Positional comparison of the required order to the observed envelope order; not sufficient by itself to validate the proof. */
   orderMatches: boolean;
+  /** True only when each participant fingerprint matches caller-trusted public keys. */
+  identityTrusted: boolean;
+  trustedSignerIds: readonly string[];
+  untrustedSignerIds: readonly string[];
   signerId?: string;
   orderedSignerIds: readonly string[];
   actualSignerIds: readonly string[];
+  signatureResults: readonly VerificationResultV3[];
   reason?: string;
 }
 
@@ -47,6 +71,20 @@ function validateId(value: unknown, field: string): asserts value is string {
   }
 }
 
+function matchesTrustedDescriptor(
+  record: MajikSignatureRecordV3,
+  descriptor: ExpectedSignerV3,
+): boolean {
+  if (descriptor.signerId !== record.signerId || descriptor.keys.length !== record.keys.length) {
+    return false;
+  }
+  return record.keys.every((key) =>
+    descriptor.keys.some((expected) =>
+      expected.id === key.id && expected.publicKey === key.publicKey,
+    ),
+  );
+}
+
 function validateTimestamp(value: unknown): asserts value is string {
   if (typeof value !== "string" || !Number.isFinite(Date.parse(value)) ||
       new Date(Date.parse(value)).toISOString() !== value) {
@@ -54,17 +92,26 @@ function validateTimestamp(value: unknown): asserts value is string {
   }
 }
 
-/** Builds or evaluates build signing order payload v3 using the V3 protocol rules. */
 export function buildSigningOrderPayloadV3(input: {
   version: 3;
   id: string;
-  envelopePolicyHash: ReturnType<MajikHash["toJSON"]>;
+  envelopePolicyHash: MajikHashJSON;
+  envelopeSignatureHash?: MajikHashJSON;
   orderedSignerIds: readonly string[];
   createdAt: string;
 }): Uint8Array {
-  /** Performs the validate id operation for this V3 implementation. */
+  return signingOrderPayload(input);
+}
+
+function signingOrderPayload(input: {
+  version: 3;
+  id: string;
+  envelopePolicyHash: MajikHashJSON;
+  envelopeSignatureHash?: MajikHashJSON;
+  orderedSignerIds: readonly string[];
+  createdAt: string;
+}): Uint8Array {
   validateId(input.id, "signing-order id");
-  /** Performs the validate timestamp operation for this V3 implementation. */
   validateTimestamp(input.createdAt);
   if (!Array.isArray(input.orderedSignerIds) || input.orderedSignerIds.length === 0 ||
       input.orderedSignerIds.length > 128 ||
@@ -76,6 +123,9 @@ export function buildSigningOrderPayloadV3(input: {
     version: 3,
     id: input.id,
     envelopePolicyHash: MajikHash.fromJSON(input.envelopePolicyHash).toCBOR(),
+    ...(input.envelopeSignatureHash !== undefined
+      ? { envelopeSignatureHash: MajikHash.fromJSON(input.envelopeSignatureHash).toCBOR() }
+      : {}),
     orderedSignerIds: [...input.orderedSignerIds],
     createdAt: input.createdAt,
   });
@@ -86,7 +136,30 @@ export function buildSigningOrderPayloadV3(input: {
   return output;
 }
 
-/** Public V3 implementation responsible for majik signature order v3 operations. */
+/** Build the domain-separated hash for the exact ordered immutable signature sequence. */
+export function buildSigningOrderEnvelopeHashV3(
+  envelope: MajikSignatureEnvelopeV3,
+  envelopePolicyHash: MajikHashJSON,
+): MajikHashJSON {
+  if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
+    throw new TypeError("A V3 envelope is required to calculate the signing-order sequence hash");
+  }
+  const signatureHashes = envelope.signatures.map((signature) =>
+    MajikSignatureRecordV3.hashForChain(signature).toCBOR(),
+  );
+  const body = encodeDeterministicCBOR({
+    version: 3,
+    envelopePolicyHash: MajikHash.fromJSON(envelopePolicyHash).toCBOR(),
+    signatureHashes,
+  });
+  const prefix = new TextEncoder().encode(MAJIK_SIGNING_ORDER_SEQUENCE_V3_DOMAIN);
+  const payload = new Uint8Array(prefix.byteLength + body.byteLength);
+  payload.set(prefix);
+  payload.set(body, prefix.byteLength);
+  return MajikHash.digest(payload, HASH_ALGORITHM_ID.SHA3_512).toJSON();
+}
+
+/** Public V3 implementation responsible for authenticated signing-order attestations. */
 export class MajikSignatureOrderV3 {
   readonly #value: SigningOrderV3JSON;
 
@@ -94,6 +167,9 @@ export class MajikSignatureOrderV3 {
     this.#value = Object.freeze({
       ...input,
       envelopePolicyHash: Object.freeze({ ...input.envelopePolicyHash }),
+      ...(input.envelopeSignatureHash !== undefined
+        ? { envelopeSignatureHash: Object.freeze({ ...input.envelopeSignatureHash }) }
+        : {}),
       orderedSignerIds: Object.freeze([...input.orderedSignerIds]) as unknown as string[],
       signature: Object.freeze({
         ...input.signature,
@@ -104,7 +180,7 @@ export class MajikSignatureOrderV3 {
     Object.freeze(this);
   }
 
-  /** Creates a new V3 object from the supplied input and signer. */
+  /** Create an issuer-signed attestation for an already chained V3 envelope. */
   static async create(
     envelope: MajikSignatureEnvelopeV3,
     orderedSignerIds: readonly string[],
@@ -117,31 +193,44 @@ export class MajikSignatureOrderV3 {
       algorithms?: readonly import("@majikah/majik-key").KeyId[];
     } = {},
   ): Promise<MajikSignatureOrderV3> {
+    if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
+      throw new TypeError("V3 signing-order creation requires a V3 envelope");
+    }
+    if (issuer.fingerprint !== envelope.policy.issuerSignerId) {
+      throw new TypeError("Only the V3 policy issuer may attest the envelope signing order");
+    }
+    if (!envelope.hasAuthenticatedSigningOrder) {
+      throw new TypeError("Cannot attest signing order for an envelope without a complete authenticated predecessor chain");
+    }
+    const actualSignerIds = envelope.signatures.map((entry) => entry.signerId);
+    const expectedSignerSet = new Set(orderedSignerIds);
+    const actualSignerSet = new Set(actualSignerIds);
+    if (orderedSignerIds.length !== actualSignerIds.length ||
+        expectedSignerSet.size !== orderedSignerIds.length ||
+        actualSignerSet.size !== actualSignerIds.length ||
+        actualSignerIds.some((id) => !expectedSignerSet.has(id))) {
+      throw new TypeError("V3 required signing order must contain every envelope participant exactly once");
+    }
     const createdAt = options.createdAt ?? new Date().toISOString();
     validateTimestamp(createdAt);
-    if (orderedSignerIds.length !== envelope.signatures.length ||
-        new Set(orderedSignerIds).size !== orderedSignerIds.length ||
-        orderedSignerIds.some((id) => !envelope.signatures.some((entry) => entry.signerId === id))) {
-      throw new TypeError("V3 signing order must contain every envelope signer exactly once");
-    }
     const id = options.id ?? globalThis.crypto?.randomUUID?.();
     validateId(id, "signing-order id");
-    const envelopePolicyHash = MajikSignatureEnvelopeV3.hashPolicy(
-      envelope.policy,
-      options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA3_512,
-    ).toJSON();
-    const payload = buildSigningOrderPayloadV3({
+    const hashAlgorithm = options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA3_512;
+    const envelopePolicyHash = MajikSignatureEnvelopeV3.hashPolicy(envelope.policy, hashAlgorithm).toJSON();
+    const envelopeSignatureHash = buildSigningOrderEnvelopeHashV3(envelope, envelopePolicyHash);
+    const payload = signingOrderPayload({
       version: 3,
       id,
       envelopePolicyHash,
-      orderedSignerIds,
+      envelopeSignatureHash,
+      orderedSignerIds: [...orderedSignerIds],
       createdAt,
     });
-    const policyHash = MajikHash.digest(payload, options.hashAlgorithm ?? HASH_ALGORITHM_ID.SHA3_512);
+    const orderPolicyHash = MajikHash.digest(payload, hashAlgorithm);
     const signature = await MajikSignatureRecordV3.sign(payload, issuer, {
       ...(options.algorithms ? { algorithms: options.algorithms } : {}),
       hashAlgorithm: options.signatureHashAlgorithm ?? HASH_ALGORITHM_ID.SHA3_512,
-      policyHash,
+      policyHash: orderPolicyHash,
       timestamp: createdAt,
       contentType: "application/vnd.majikah.signing-order.v3",
     });
@@ -149,52 +238,62 @@ export class MajikSignatureOrderV3 {
       version: 3,
       id,
       envelopePolicyHash,
+      envelopeSignatureHash,
       orderedSignerIds: [...orderedSignerIds],
       createdAt,
       signature: signature.toJSON(),
     });
   }
 
-  /** Creates a V3 object from the supplied json representation after validating its structure. */
+  /** Parse a historical or current V3 order-attestation JSON object. */
   static fromJSON(input: SigningOrderV3JSON): MajikSignatureOrderV3 {
     if (!input || input.version !== 3 || !Array.isArray(input.orderedSignerIds) ||
         !input.signature || typeof input.id !== "string" || !input.envelopePolicyHash) {
       throw new TypeError("V3 signing-order record is malformed");
     }
     const parsedSignature = MajikSignatureRecordV3.fromJSON(input.signature);
-    const allowed = ["version", "id", "envelopePolicyHash", "orderedSignerIds", "createdAt", "signature"];
+    const allowed = [
+      "version", "id", "envelopePolicyHash", "envelopeSignatureHash",
+      "orderedSignerIds", "createdAt", "signature",
+    ];
     const extra = Object.keys(input as unknown as Record<string, unknown>).filter((key) => !allowed.includes(key));
     if (extra.length > 0) throw new TypeError("V3 signing-order record contains unsupported fields");
-    const normalized = {
-      version: 3 as const,
+    const normalized: SigningOrderV3JSON = {
+      version: 3,
       id: input.id,
       envelopePolicyHash: MajikHash.fromJSON(input.envelopePolicyHash).toJSON(),
+      ...(input.envelopeSignatureHash !== undefined
+        ? { envelopeSignatureHash: MajikHash.fromJSON(input.envelopeSignatureHash).toJSON() }
+        : {}),
       orderedSignerIds: [...input.orderedSignerIds],
       createdAt: input.createdAt,
       signature: parsedSignature.toJSON(),
     };
-    buildSigningOrderPayloadV3(normalized);
+    signingOrderPayload(normalized);
     return new MajikSignatureOrderV3(normalized);
   }
 
-  /** Serializes this V3 object to its json representation. */
+  /** Return a defensive JSON representation. */
   toJSON(): SigningOrderV3JSON {
     return {
       version: 3,
       id: this.#value.id,
       envelopePolicyHash: { ...this.#value.envelopePolicyHash },
+      ...(this.#value.envelopeSignatureHash !== undefined
+        ? { envelopeSignatureHash: { ...this.#value.envelopeSignatureHash } }
+        : {}),
       orderedSignerIds: [...this.#value.orderedSignerIds],
       createdAt: this.#value.createdAt,
       signature: MajikSignatureRecordV3.fromJSON(this.#value.signature).toJSON(),
     };
   }
 
-  /** Serializes this V3 object to its cbor representation. */
+  /** Encode this order attestation using deterministic CBOR. */
   toCBOR(): Uint8Array {
     return encodeDeterministicCBOR(this.toJSON());
   }
 
-  /** Creates a V3 object from the supplied cbor representation after validating its structure. */
+  /** Parse a deterministic-CBOR V3 signing-order attestation. */
   static fromCBOR(input: Uint8Array | ArrayBuffer): MajikSignatureOrderV3 {
     const value = decodeDeterministicCBOR(input);
     if (!value || typeof value !== "object" || Array.isArray(value) || value instanceof Uint8Array) {
@@ -203,17 +302,32 @@ export class MajikSignatureOrderV3 {
     return MajikSignatureOrderV3.fromJSON(value as SigningOrderV3JSON);
   }
 
-  /** Verifies the  using the supplied V3 verification requirements. */
+  /**
+   * Verify the issuer attestation, exact envelope sequence, predecessor links,
+   * every participant signature, and (when supplied) the original content.
+   * Content bytes are mandatory for valid=true; digest-only verification is
+   * reported separately and is never presented as proof of content signing.
+   */
   async verify(
     envelope: MajikSignatureEnvelopeV3,
     expectedIssuer: ExpectedSignerV3,
-    options: { now?: Date } = {},
+    options: VerifyOptionsV3 & {
+      content?: Uint8Array | string;
+      /** Caller-trusted descriptors for every envelope participant; expectedIssuer covers the policy issuer. */
+      expectedSigners?: readonly ExpectedSignerV3[];
+    } = {},
   ): Promise<SigningOrderVerificationV3> {
+    if (!(envelope instanceof MajikSignatureEnvelopeV3)) {
+      throw new TypeError("Signing-order verification requires a V3 envelope");
+    }
     const value = this.#value;
-    const payload = buildSigningOrderPayloadV3({
+    const payload = signingOrderPayload({
       version: 3,
       id: value.id,
       envelopePolicyHash: value.envelopePolicyHash,
+      ...(value.envelopeSignatureHash !== undefined
+        ? { envelopeSignatureHash: value.envelopeSignatureHash }
+        : {}),
       orderedSignerIds: value.orderedSignerIds,
       createdAt: value.createdAt,
     });
@@ -221,33 +335,109 @@ export class MajikSignatureOrderV3 {
       envelope.policy,
       MajikHash.fromJSON(value.envelopePolicyHash).alg,
     );
-    const policyMatches = expectedPolicyHash.equals(MajikHash.fromJSON(value.envelopePolicyHash));
+    const policyMatches = expectedPolicyHash.equals(MajikHash.fromJSON(value.envelopePolicyHash)) &&
+      expectedIssuer.signerId === envelope.policy.issuerSignerId &&
+      value.signature.signerId === envelope.policy.issuerSignerId;
     const actualSignerIds = envelope.signatures.map((entry) => entry.signerId);
-    const orderMatches = policyMatches &&
-      value.orderedSignerIds.length === actualSignerIds.length &&
+    const orderMatches = value.orderedSignerIds.length === actualSignerIds.length &&
       value.orderedSignerIds.every((id, index) => id === actualSignerIds[index]);
-    const signature = MajikSignatureRecordV3.fromJSON(value.signature);
-    const cryptographic = await MajikSignatureRecordV3.verify(
+    const chainValid = envelope.hasAuthenticatedSigningOrder;
+    const envelopeSignatureHashMatches = value.envelopeSignatureHash !== undefined &&
+      MajikHash.fromJSON(buildSigningOrderEnvelopeHashV3(envelope, value.envelopePolicyHash))
+        .equals(MajikHash.fromJSON(value.envelopeSignatureHash));
+
+    const orderSignature = MajikSignatureRecordV3.fromJSON(value.signature);
+    const orderAttestation = await MajikSignatureRecordV3.verify(
       payload,
-      signature,
+      orderSignature,
       expectedIssuer,
-      { ...(options.now ? { now: options.now } : {}) },
+      {
+        ...(options.now ? { now: options.now } : {}),
+        ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+      },
     );
-    const valid = cryptographic.valid && orderMatches;
+
+    const trustedParticipants = new Map<string, ExpectedSignerV3>([[expectedIssuer.signerId, expectedIssuer]]);
+    for (const descriptor of options.expectedSigners ?? []) {
+      if (trustedParticipants.has(descriptor.signerId)) {
+        throw new TypeError("expectedSigners must not duplicate the signing-order issuer or another participant");
+      }
+      trustedParticipants.set(descriptor.signerId, descriptor);
+    }
+    const signatureResults: VerificationResultV3[] = [];
+    const trustedSignerIds: string[] = [];
+    const untrustedSignerIds: string[] = [];
+    for (const record of envelope.signatures) {
+      const trustedDescriptor = trustedParticipants.get(record.signerId);
+      const verificationExpected: ExpectedSignerV3 = trustedDescriptor ?? {
+        signerId: record.signerId,
+        keys: record.keys.map((entry) => ({ ...entry })),
+      };
+      if (trustedDescriptor && matchesTrustedDescriptor(record, trustedDescriptor)) {
+        trustedSignerIds.push(record.signerId);
+      } else {
+        untrustedSignerIds.push(record.signerId);
+      }
+      const verification = options.content !== undefined
+        ? await MajikSignatureRecordV3.verify(options.content, record, verificationExpected, {
+            ...(options.now ? { now: options.now } : {}),
+            ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+          })
+        : await MajikSignatureRecordV3.verifyHash(record.contentHash, record, verificationExpected, {
+            ...(options.now ? { now: options.now } : {}),
+            ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
+          });
+      signatureResults.push(verification);
+    }
+    const signaturesVerified = signatureResults.length === envelope.signatures.length &&
+      signatureResults.every((entry) => entry.valid);
+    const identityTrusted = untrustedSignerIds.length === 0 && trustedSignerIds.length === envelope.signatures.length;
+    const contentVerified = options.content !== undefined;
+    const orderAttestationValid = orderAttestation.valid;
+    const cryptographicallyValid = orderAttestationValid && signaturesVerified;
+    const sequenceAuthenticated = chainValid && envelopeSignatureHashMatches &&
+      orderMatches && signaturesVerified && contentVerified;
+    const valid = policyMatches && sequenceAuthenticated && orderAttestationValid && identityTrusted;
+    const firstInvalidSignature = signatureResults.find((entry) => !entry.valid);
+    const reason = !policyMatches
+      ? "V3 signing-order attestation is bound to a different envelope policy"
+      : !orderAttestationValid
+        ? orderAttestation.reason ?? "V3 signing-order attestation signature is invalid"
+        : !envelopeSignatureHashMatches
+          ? "V3 envelope signature sequence does not match the issuer-authenticated sequence hash"
+          : !chainValid
+            ? "V3 envelope does not contain a complete authenticated predecessor-signature chain"
+            : !orderMatches
+              ? "V3 envelope signer order differs from the issuer-authenticated sequence"
+              : firstInvalidSignature
+                ? firstInvalidSignature.reason ?? "One or more V3 participant signatures are invalid"
+                : !contentVerified
+                  ? "Original content bytes are required to authenticate V3 signing order"
+                  : !identityTrusted
+                    ? "Caller-trusted signer descriptors are required for every participant before signing order can identify who signed"
+                    : undefined;
+
     return {
       valid,
-      cryptographicallyValid: cryptographic.valid,
-      orderMatches,
-      ...(signature.signerId ? { signerId: signature.signerId } : {}),
+      cryptographicallyValid,
+      orderAttestationValid,
+      signaturesVerified,
+      contentVerified,
+      chainValid,
+      envelopeSignatureHashMatches,
+      sequenceAuthenticated,
+      // This field reports only the positional comparison. The overall proof
+      // additionally requires the authenticated predecessor chain and exact
+      // ordered-record commitment, so a positional match cannot bypass them.
+      orderMatches: policyMatches && orderMatches,
+      identityTrusted,
+      trustedSignerIds,
+      untrustedSignerIds,
+      ...(orderSignature.signerId ? { signerId: orderSignature.signerId } : {}),
       orderedSignerIds: value.orderedSignerIds,
       actualSignerIds,
-      ...(!policyMatches
-        ? { reason: "V3 signing-order attestation is bound to a different envelope policy" }
-        : !orderMatches
-          ? { reason: "V3 envelope signer order does not match the authenticated signing-order attestation" }
-          : !cryptographic.valid
-            ? { reason: cryptographic.reason ?? "V3 signing-order signature is invalid" }
-            : {}),
+      signatureResults,
+      ...(reason ? { reason } : {}),
     };
   }
 }

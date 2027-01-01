@@ -340,6 +340,8 @@ export type SignatoriesFilterV2 = "all" | "signed" | "pending";
 
 /** Structural V2 seal metadata. This is not a verification result. */
 export interface SealInfoV2 {
+  /** Always false: legacy V2 seal digests do not authenticate a sealer. */
+  authenticated: false;
   hash: HashEntry;
   timestamp: string;
   sealedBy: MajikKeyFingerprint;

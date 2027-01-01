@@ -294,6 +294,8 @@ describe("MajikSignature v2 file workflows", () => {
     const sealVerification = sealed.envelope.verifySeal();
     expect(sealVerification.valid).toBe(true);
     expect(sealVerification.authenticated).toBe(false);
+    expect((await MajikSignature.v2.verifySeal(sealed.blob)).authenticated).toBe(false);
+    expect((await MajikSignature.v2.getSealInfo(sealed.blob))?.authenticated).toBe(false);
 
     const verified = await MajikSignature.v2.verifyFile(sealed.blob, {
       expectedSigners: [expectedSigner()],

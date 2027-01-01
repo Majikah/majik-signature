@@ -207,13 +207,20 @@ signature against caller-supplied signer descriptors. It verifies signature
 commitments over recorded content hashes; callers still need original bytes
 to perform content-level verification of each historical revision.
 
-### V3 signing-order attestations
+### V3 authenticated signing order
 
-Envelope signature-array order is not treated as an independently signed
-application policy. `MajikSignatureOrderV3` creates a separate V3-signed
-attestation over the target envelope policy hash and the complete ordered
-signer-fingerprint list. Verify the attestation together with the target
-envelope:
+A V3 signature array is not proof of signing order by itself. Each co-signer's
+V3 signature payload now includes `previousSignatureHash`: a domain-separated
+hash of the immediately preceding immutable signature record. The first
+(issuer) signature has no predecessor. Reordering records breaks the
+predecessor chain without requiring a private key.
+
+`MajikSignatureOrderV3` adds an issuer-signed attestation over the canonical
+envelope policy hash, exact ordered signer fingerprints, and exact ordered
+signature-record hashes. The verifier checks the attestation, issuer identity,
+predecessor chain, every participant signature, and the original content bytes.
+It only returns `valid: true` when each participant also matches a
+caller-trusted descriptor:
 
 ```ts
 const order = await MajikSignatureOrderV3.create(
@@ -221,13 +228,54 @@ const order = await MajikSignatureOrderV3.create(
   [issuerKey.fingerprint, reviewerKey.fingerprint],
   issuerKey,
 );
-const orderResult = await order.verify(completedEnvelope, issuerDescriptor);
+
+const orderResult = await order.verify(completedEnvelope, issuerDescriptor, {
+  content: new Uint8Array(await originalFile.arrayBuffer()),
+  expectedSigners: [reviewerDescriptor], // expectedIssuer covers the issuer
+});
+
+if (!orderResult.valid) {
+  throw new Error(orderResult.reason ?? "Signing-order proof failed");
+}
 ```
 
-The order attestation is transported separately from the envelope. Reordering
-signatures or supplying an envelope with a different issuer policy causes the
-order check to fail. It does not replace envelope signature, quorum, trust,
-or seal verification.
+Without `content`, verification can check signature commitments but cannot
+prove that the supplied file bytes match them; `valid` remains false.
+Without caller-trusted descriptors for every participant,
+`cryptographicallyValid` may be true while `identityTrusted` and `valid`
+are false. Embedded public keys establish only that a signature matches its
+own included key, not who owns that key. The order attestation must be kept
+with the envelope. The attestation's `orderedSignerIds` is the required
+sequence; the separate `envelopeSignatureHash` commits to the sequence that
+was actually signed. This distinction lets verification report an A–C–B
+history as out of order when the required order is A–B–C, even if an attacker
+reorders the envelope array to make its positions appear correct.
+Historical V3 multi-signer envelopes without signed predecessor links remain
+parseable, but cannot be upgraded into authenticated order evidence or
+extended with new co-signatures.
+
+### Required V3 seals and issuer-policy pins
+
+Use `requireSealed: true` when a valid V3 seal must be present. Seal presence
+does not establish sealer identity. For an identity-sensitive workflow, also
+set `requireTrustedSealer: true` and supply `expectedSealer` or a trusted
+`trustProvider`. Use `expectedPolicyHash` when the caller must pin the exact
+canonical issuer policy:
+
+```ts
+const verification = await MajikSignature.verifyFile(file, {
+  expectedSigners: [issuerDescriptor, reviewerDescriptor],
+  requireSealed: true,
+  requireTrustedSealer: true,
+  expectedSealer: issuerDescriptor,
+  expectedPolicyHash: expectedPolicyHash.toJSON(),
+});
+```
+
+`requireSealed` checks presence and cryptographic seal validity;
+`requireTrustedSealer` additionally requires the sealer to match caller-owned
+trust. Supplying `expectedPolicyHash` makes verification fail when the
+envelope policy differs from the caller-pinned digest.
 
 ### V3 external chain anchors
 
@@ -1006,6 +1054,13 @@ const canAppend = await MajikSignature.v2.canSign(signedFile, nextSigner);
 const handlerNames = MajikSignature.v2.listHandlers();
 ```
 
+When a V3 record uses signed predecessor links, ordinary envelope verification
+also reports `signingOrderIntegrity`; a broken chain makes both
+`cryptographicallyValid` and `valid` false. The field is omitted for
+historical V3 envelopes that predate predecessor links. Those legacy
+envelopes remain parseable, but they do not constitute authenticated-order
+evidence and cannot be extended with new co-signatures.
+
 The file helper surface includes `extractFrom()`, `stripFrom()`,
 `isSigned()` / `hasSignature()`, `getAllowlist()`, `getSignatories()`,
 `getSignedSignatories()`, `getPendingSignatories()`,
@@ -1020,6 +1075,14 @@ V2 file verification reports three separate outcomes:
 - `valid`: the complete operation result, including any requested trust requirements, is accepted.
 
 The default remains backward compatible: embedded keys can still be used for cryptographic verification and are reported with `keySource: "embedded"` and `trusted: false`. To require caller-trusted public keys for every signer, set `requireTrustedSigners: true`. This requirement overrides `allowEmbeddedSigners`; when it fails, `valid` is false while `cryptographicallyValid` can remain true.
+
+**V2 seal warning:** legacy V2 seals are hash-only integrity commitments, not
+signer-authenticated seals. Every V2 seal verification and inspection result
+reports `authenticated: false`, including a matching seal with
+`valid: true`. Applications must not use V2 hash-seal results as proof of
+signer identity, authorization, or approval. Check the authentication label
+explicitly before accepting any seal as authenticated evidence; V2's
+hash-only format can never satisfy that requirement.
 
 ```ts
 const verification = await MajikSignature.v2.verifyFile(file, {

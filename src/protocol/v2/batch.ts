@@ -790,7 +790,7 @@ async function verifyEnvelope(
   };
   const sealIntegrity = envelope.isSealed
     ? envelope.verifySeal()
-    : { valid: true };
+    : { valid: true, authenticated: false };
   const signaturesValid = results.length > 0 && results.every((result) => result.valid);
   const trusted = results.length > 0 && results.every((result) => result.trusted);
   const cryptographicallyValid =

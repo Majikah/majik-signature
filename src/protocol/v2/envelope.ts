@@ -469,7 +469,7 @@ export interface SealVerificationV2 {
    * V2 seals are hash commitments, not signer-authenticated signatures.
    * This is always false, including when the seal digest matches.
    */
-  authenticated?: false;
+  authenticated: false;
   sealedBy?: MajikKeyFingerprint;
   timestamp?: string;
   hash?: MajikHash;
@@ -1126,6 +1126,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
           hash: this.#seal.hash.toJSON(),
           timestamp: this.#seal.timestamp,
           sealedBy: this.#seal.sealedBy,
+          authenticated: false,
         }
       : null;
     const allowlist = this.#policy?.signers.mode === "allowlist"

@@ -9,6 +9,12 @@
 - Route unsuffixed root `verifyFileWithKey()` and `verifyFileDetachedWithKey()` helpers through V3; retain explicit `...V2` compatibility methods.
 - Mark historical V2 hash-only seal verification results as unauthenticated; the digest-integrity result remains available.
 - Correct README, API, CLI, and security guidance to match the new trust defaults.
+- Bind each V3 co-signature to the immediately preceding immutable signature record and reject reordered or unlinked sequences as authenticated-order evidence.
+- Verify every participant signature and the original content during V3 signing-order attestation checks; require caller-trusted descriptors for every participant before reporting an authenticated identity order.
+- Require the order attestation signer to match the envelope policy issuer and commit the attestation to the exact ordered signature-record set.
+- Add V3 `requireSealed` and `expectedPolicyHash` verification requirements, plus CLI `--require-sealed` and `--expected-policy-hash` support; trusted-sealer requirements also fail when a seal is absent.
+- Make V2 hash-only seal metadata expose mandatory `authenticated: false` across seal, verification, and envelope-inspection helpers; document consuming-app checks.
+- Clarify that embedded-key-only V3 verification establishes cryptographic matching, not signer identity or authorization.
 
 ## Unreleased
 
