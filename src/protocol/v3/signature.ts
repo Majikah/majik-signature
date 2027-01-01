@@ -710,6 +710,12 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
   get sessionContextHash(): MajikHash | undefined {
     return this.#data.sessionContextHash ? MajikHash.fromJSON(this.#data.sessionContextHash) : undefined;
   }
+  /** Returns the signed hash of the immediately preceding V3 signature record. */
+  get previousSignatureHash(): MajikHash | undefined {
+    return this.#data.previousSignatureHash
+      ? MajikHash.fromJSON(this.#data.previousSignatureHash)
+      : undefined;
+  }
   /** Performs the tsa operation for this V3 implementation. */
   get tsa(): MajikTimestampV3 | undefined { return this.#data.tsa ? cloneTimestampV3(this.#data.tsa) : undefined; }
   /** Reports whether this V3 object has t s a. */
