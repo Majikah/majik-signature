@@ -200,7 +200,7 @@ Offset  Length  Field
 ------  ------  -------------------------------------------------
 0       6       Magic octets: ASCII "MJKSIG"
 6       1       Container version: 0x02 for CBOR
-7       1       Reserved octet: MUST be 0x00
+7       1       Reserved octet: fixed value 0x00
 8       4       Payload length: unsigned big-endian uint32
 12      N       Encoded logical envelope payload
 ]]></artwork>
@@ -795,8 +795,7 @@ DeterministicCBOR({
           specification. A timestamp string in a signer record alone <bcp14>MUST NOT</bcp14> be treated as trusted time.
         </t>
         <t>
-          This document does not define an RFC 3161 Time-Stamp Protocol
-          token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
+          This document does not define an RFC 3161 timestamp token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
           standards-compliant adapter and <bcp14>MUST</bcp14> preserve the semantic
           distinction between the native token and an RFC 3161 token.
         </t>
