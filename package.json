@@ -158,7 +158,7 @@
     "@majikah/majik-key": "^1.6.0",
     "@noble/curves": "^2.5.2",
     "@noble/hashes": "^2.5.1",
-    "@noble/post-quantum": "^0.8.0",
+    "@noble/post-quantum": "^0.8.2",
     "@stablelib/ed25519": "^2.1.2",
     "@stablelib/sha256": "^2.0.3",
     "cbor-x": "^1.6.12",
