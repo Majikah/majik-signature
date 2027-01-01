@@ -76,5 +76,6 @@ The SDK also defines a separate issuer-signed `MajikSignatureOrderV3` attestatio
 | CMS | Signed or protected message | ASN.1 | That CMS lacks multi-signer support |
 | COSE | CBOR security object | CBOR | That MJKSIG is COSE-compatible |
 | RFC 9995 | COSE hash-envelope parameters | COSE / CBOR | That digest-only signatures are unique to MJKSIG |
-| RFC 10073 | Defined ML-DSA composite algorithms | Composite algorithm identifiers and key/signature formats | That standardized composites cannot be used inside MJKSIG |
+| RFC 10073 | Defined ML-DSA composite algorithms for X.509/PKIX | Composite algorithm identifiers and key/signature formats | That a multi-entry MJKSIG algorithm set is itself an RFC 10073 composite |
+| RFC 10082 | Composite ML-DSA for CMS | CMS conventions for standardized composite algorithms | That MJKSIG artifacts are CMS objects or have a defined CMS mapping |
 | MJKSIG | Policy-bound detached multi-signer envelope | Deterministic CBOR and namespaced algorithm identifiers | That it replaces PKIX identity infrastructure |
