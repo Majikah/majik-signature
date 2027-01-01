@@ -46,7 +46,7 @@ The V3 parser rejects indefinite-length items, floating-point values, tags, spar
 | signatures | Array | One V3 record per distinct signer identity |
 | seal | Map, optional | Authenticated snapshot seal |
 
-The current implementation permits at most 1,024 signer records and at most 32 selected algorithms in one signer record. The envelope top-level alg field is derived from the union of per-signer algorithm sets.
+The current implementation permits at most 1,024 signer records and at most 32 selected algorithms in one signer record. These are independent upper bounds; the 16 MiB total payload limit can be reached first, and not every combination of maxima fits. The envelope top-level alg field is derived from the union of per-signer algorithm sets.
 
 ## 5. V3 signer record
 
@@ -94,7 +94,7 @@ The canonical bytes are:
 
 The exact field names and domain separator are protocol-significant. Optional fields are omitted when absent. All selected signature handlers sign the same canonical bytes.
 
-The canonical payload does not include signature values. It does include the exact selected algorithm set and corresponding public keys, so removing or replacing an algorithm entry changes the signed bytes. For a linked co-signature, `psh` is present and commits to the immediately preceding immutable signer record.
+The domain separator `majikah-signature-chain-v3:` is intentional and protocol-significant; it must not be normalized to a `majik-` prefix. The canonical payload does not include signature values. It does include the exact selected algorithm set and corresponding public keys, so removing or replacing an algorithm entry changes the signed bytes. For a linked co-signature, `psh` is present and commits to the immediately preceding immutable signer record.
 
 ### 6.1 Authenticated predecessor-chain hash
 
@@ -109,7 +109,7 @@ SHA-256(
 
 The `tsa` attachment is excluded because it may be added after the original signer statement. Every other normalized field is included, including the prior record's own `previousSignatureHash`. The first issuer record omits the field; each subsequent co-signer signs the hash of the immediately preceding record.
 
-When any record contains a predecessor commitment, the verifier requires a complete chain from the first issuer record through the final record. A partial, broken, reordered, removed, or substituted chain fails order integrity. When all records omit the field, the envelope is a historical unchained V3 envelope: it can retain historical cryptographic verification, but it provides no authenticated-order evidence.
+When any record contains a predecessor commitment, the verifier validates the chain from the issuer through the last record present. A broken link, internal reordering, or substitution/removal of a record referenced by a later retained record fails order integrity. The chain does not detect truncation of one or more final records, because every valid prefix is itself a valid chain. Exact terminal-sequence completeness requires a separately retained and verified order/sequence attestation or an authenticated seal whose presence the application requires. When all records omit the field, the envelope is a historical unchained V3 envelope: it can retain historical cryptographic verification, but it provides no authenticated-order evidence.
 
 Legacy multi-signer envelopes without a complete chain cannot be extended. A one-record issuer envelope can serve as the root of a new linked sequence. Concurrent co-signers that prepared records from the same stale snapshot must re-sign against the latest accepted envelope. Applications must atomically compare the expected head and append; the SDK does not provide distributed locking or shared-state arbitration.
 
@@ -117,7 +117,7 @@ Legacy multi-signer envelopes without a complete chain cannot be extended. A one
 
 The normalized V3 policy includes version 3, issuerSignerId, sorted issuerAlgorithms, a signer rule (open or allowlist), an algorithm rule (open, issuer, or allowlist), optional requiredSigners, and optional quorum.minimumSigners.
 
-The policy commitment is the selected digest over:
+The policy commitment is the selected digest over the domain-separated deterministic-CBOR policy payload. The `alg` member of the `policyHash` descriptor identifies the digest algorithm; verifiers use that identifier and reject unsupported algorithms. The reference registry currently supports `hash:sha-256`, `hash:sha-384`, `hash:sha-512`, `hash:sha3-256`, and `hash:sha3-512`; the SDK defaults to SHA-256. The algorithm is explicit in the descriptor and is not inferred from the content hash.
 
     UTF8("majik-envelope-policy-v3:")
     ||
