@@ -15,7 +15,7 @@ I would like to submit the following Internet-Draft for consideration through th
 
 ## Purpose, audience, merits, and significance
 
-The document specifies the Majik Signature Envelope Format (MJKSIG), a detached, CBOR-based digital-signature envelope with versioned signer records, namespaced cryptographic identifiers, embedded public-key verification material, issuer-authenticated signer policy, and authenticated envelope sealing.
+The document specifies the Majik Signature Envelope Format (MJKSIG), a detached, CBOR-based digital-signature envelope with versioned signer records, namespaced cryptographic identifiers, embedded public-key verification material, issuer-authenticated signer policy, authenticated predecessor links for co-signing order, caller-trusted identity semantics, and authenticated envelope sealing.
 
 The intended audience includes implementers of document-signing systems, cryptographic software, secure file distribution, digital evidence systems, and constrained or embedded applications that need a portable multi-signer envelope.
 
