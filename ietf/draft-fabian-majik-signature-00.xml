@@ -541,11 +541,11 @@ json-hash-descriptor = {
 }
 json-signer-key = {
   id: algorithm-id,
-  publicKey: tstr
+  publicKey: base64-value
 }
 json-signature-entry = {
   alg: algorithm-id,
-  signature: tstr
+  signature: base64-value
 }
 
 json-timestamp-digest = {
@@ -561,19 +561,19 @@ json-timestamp-token = {
   payload: {
     requestId: tstr,
     digest: json-timestamp-digest,
-    nonce: tstr,
+    nonce: base64-value,
     timestamp: canonical-time,
     ? accuracyMs: 0..86400000,
     tsa: {
       id: tstr,
-      signerFingerprint: tstr,
+      signerFingerprint: fingerprint-b64,
       ? policyId: tstr
     }
   },
   policy: {
     version: 3,
     tsaId: tstr,
-    signerId: tstr,
+    signerId: fingerprint-b64,
     algorithms: [1*32 algorithm-id]
   },
   signature: json-signer-record
@@ -582,7 +582,7 @@ json-timestamp-token = {
 json-signer-record-fields = (
   version: 3,
   payloadVersion: 3,
-  signerId: tstr,
+  signerId: fingerprint-b64,
   keys: [1*32 json-signer-key],
   contentHash: json-hash-descriptor,
   ? contentType: tstr,
