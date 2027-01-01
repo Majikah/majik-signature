@@ -878,6 +878,7 @@ function chainVerificationFromFileResult(
     versionChainIntegrity: verification.versionChainIntegrity,
     sealIntegrity: {
       valid: verification.sealIntegrity.valid,
+      authenticated: false,
       ...(verification.sealIntegrity.reason
         ? { reason: verification.sealIntegrity.reason }
         : {}),
