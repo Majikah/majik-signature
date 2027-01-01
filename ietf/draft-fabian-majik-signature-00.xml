@@ -61,9 +61,11 @@
         from the formats used to identify keys, carry signatures, express
         signer policy, and preserve verification evidence. Several established
         standards address parts of this space. X.509 and PKIX define
-        certificate-based identity and trust. CMS defines an ASN.1 message
-        syntax for cryptographic protection. COSE defines CBOR structures
-        for cryptographic operations. MJKSIG specifies a distinct envelope
+        certificate-based identity and trust <xref target="RFC5280"/>. CMS
+        defines an ASN.1 message syntax for cryptographic protection
+        <xref target="RFC5652"/>. COSE defines CBOR structures for
+        cryptographic operations <xref target="RFC9052"/>
+        <xref target="RFC9053"/>. MJKSIG specifies a distinct envelope
         model focused on detached content commitments, per-signer algorithm
         sets, embedded verification keys, issuer-authenticated policy, and
         an authenticated seal over the envelope state.
@@ -331,8 +333,8 @@ Offset  Length  Field
       <t>Examples include:</t>
       <ul>
         <li><tt>classic:ed25519</tt> for Ed25519;</li>
-        <li><tt>pq:ml-dsa-87</tt> for ML-DSA-87;</li>
-        <li><tt>pq:slh-dsa-sha2-256s</tt> for SLH-DSA-SHA2-256s;</li>
+        <li><tt>pq:ml-dsa-87</tt> for ML-DSA-87, specified in FIPS 204 <xref target="FIPS204"/>;</li>
+        <li><tt>pq:slh-dsa-sha2-256s</tt> for SLH-DSA-SHA2-256s, specified in FIPS 205 <xref target="FIPS205"/>;</li>
         <li><tt>pq:composite-ml-dsa-65-ed25519</tt> for the corresponding composite algorithm; and</li>
         <li><tt>hash:sha-256</tt> or <tt>hash:sha3-512</tt> for digest algorithms.</li>
       </ul>
@@ -630,6 +632,87 @@ DeterministicCBOR({
         </t>
       </section>
     </section>
+    <section anchor="interoperability">
+      <name>Relationship to Existing Formats</name>
+      <section anchor="x509-pkix">
+        <name>X.509 and PKIX</name>
+        <t>
+          X.509 certificates bind public keys to subject and issuer
+          information and are validated through a PKIX trust model
+          <xref target="RFC5280"/>. MJKSIG carries public-key material
+          directly in signer records and can verify those records without
+          retrieving a certificate chain. It does not provide certificate
+          issuance, path validation, name constraints, certificate policy,
+          or revocation. An embedded MJKSIG public key MUST NOT be treated
+          as an X.509 certificate or as a trusted identity assertion.
+        </t>
+      </section>
+      <section anchor="cms">
+        <name>Cryptographic Message Syntax</name>
+        <t>
+          CMS defines an ASN.1-based syntax for signed and protected
+          messages and supports multiple signers and certificate-related
+          material <xref target="RFC5652"/>. MJKSIG instead uses a
+          deterministic-CBOR envelope model with per-signer algorithm sets,
+          an issuer-authenticated policy commitment, and a participant-
+          authenticated seal over an envelope snapshot. This document does
+          not claim that CMS lacks multi-signer or certificate-carrying
+          capabilities.
+        </t>
+      </section>
+      <section anchor="cose">
+        <name>CBOR Object Signing and Encryption</name>
+        <t>
+          COSE defines CBOR structures and processing rules for signatures,
+          message authentication, encryption, keys, and algorithms
+          <xref target="RFC9052"/> <xref target="RFC9053"/>. MJKSIG also
+          uses CBOR but defines a separate container, schema, identifier
+          namespace, domain-separated preimages, issuer policy commitment,
+          and authenticated envelope seal. MJKSIG artifacts are not COSE
+          objects and are not directly interoperable with them.
+        </t>
+        <t>
+          Implementers SHOULD evaluate whether COSE or an extension to
+          COSE meets their requirements before adopting a separate
+          envelope protocol.
+        </t>
+      </section>
+      <section anchor="cose-hash-envelope">
+        <name>COSE Hash Envelope</name>
+        <t>
+          RFC 9995 defines COSE header parameters for identifying a payload
+          as the output of a hash function <xref target="RFC9995"/>. It is
+          a relevant comparison because MJKSIG also signs detached content
+          commitments. MJKSIG's additional scope is the integrated
+          multi-signer envelope: each signer carries its own algorithm
+          and public-key set, all participants authenticate one issuer
+          policy commitment, the verifier evaluates distinct-signer
+          quorum, and an existing participant can authenticate a snapshot
+          of the complete unsealed envelope.
+        </t>
+        <t>
+          RFC 9995 and MJKSIG overlap in their use of digest commitments.
+          MJKSIG does not claim that digest-oriented signatures or CBOR
+          hash envelopes are unique to this format.
+        </t>
+      </section>
+      <section anchor="composite-signatures">
+        <name>Composite Signature Algorithms</name>
+        <t>
+          RFC 10073 specifies defined ML-DSA and traditional-algorithm
+          composite signatures for use with X.509 public-key infrastructure
+          <xref target="RFC10073"/>. A composite is selected as one
+          algorithm identifier and uses its specified composite public-key
+          and signature representations. MJKSIG can carry such a composite
+          as one selected algorithm entry. It can also carry several
+          independent algorithm entries in one signer record, each with
+          its own namespaced identifier, public key, and signature value.
+          The latter construction is not an RFC 10073 composite algorithm
+          and does not redefine its cryptographic operation.
+        </t>
+      </section>
+    </section>
+
     <section anchor="versioning">
       <name>Versioning, Compatibility, and Downgrade Protection</name>
       <t>
@@ -810,7 +893,8 @@ DeterministicCBOR({
       <name>IANA Considerations</name>
       <t>
         This document requests no new IANA action and creates no new IANA
-        registry. The media type application/vnd.majikah.mjksig is already
+        registry. Media type registration procedures are specified in
+        RFC 6838 <xref target="RFC6838"/>. The media type application/vnd.majikah.mjksig is already
         registered in the IANA media type registry under the vendor tree.
         This document specifies the V3 logical envelope and its current
         CBOR container behavior; it does not request a duplicate media-type
