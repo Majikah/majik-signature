@@ -76,7 +76,7 @@ The policy's `requiredSigners` field remains an unordered set. A fixed pre-annou
 
 A signature protocol that accepts multiple encodings of the same logical object risks disagreement between signers and verifiers. V3 uses deterministic CBOR and a restricted data model to make signing preimages reproducible.
 
-A decoder MUST reject non-deterministic representations, duplicate or unsupported schema fields, non-canonical values in textual forms, malformed structures, and trailing CBOR data.
+A decoder MUST reject non-deterministic representations, duplicate or unsupported schema fields, non-canonical values in textual forms, malformed structures, and trailing CBOR data. Implementations and applications MUST distinguish the CBOR-native wire object from diagnostic JSON: JSON fingerprints, public keys, signature values, and nonces use Base64 text, but JSON `MajikHashJSON.hash` values use lowercase hexadecimal. Policy fingerprint and allowlist-key strings remain Base64 text inside both the CBOR issuer-policy map and its hash preimage. A UI or log MUST NOT label values from an unverified JSON view as authenticated policy, signer, order, or seal facts.
 
 All inputs are untrusted. Implementations MUST impose limits on complete envelope size, CBOR nesting and collection sizes, signer count, algorithms per signer, public-key and signature lengths, hash descriptor lengths, and text and metadata lengths.
 
@@ -122,7 +122,7 @@ Applications requiring trusted time MUST validate an appropriate timestamp token
 
 ## 10. Cryptographic algorithm composition
 
-A signer may select several independent algorithms. Every selected primitive must verify. This can provide defense in depth against a break in one algorithm only to the extent that the algorithms and implementations fail independently and are appropriately chosen.
+A signer may select several independent algorithms. Every selected primitive must verify. This can provide defense in depth against a break in one algorithm only to the extent that the algorithms and implementations fail independently and are appropriately chosen. Domain separation prevents one operation's preimage from being reused as another operation's preimage; it does not guarantee independence between algorithms, implementations, or key-generation paths. Deployments SHOULD define cross-protocol key-use policy and SHOULD NOT infer independent security merely from placing several algorithm entries in one signer record.
 
 Implementations MUST NOT claim that a combination has a security strength equal to the sum of its component strengths. Effective security depends on the construction, key management, implementation quality, and attack model.
 
@@ -134,7 +134,7 @@ Post-quantum signatures and public keys can be substantially larger than convent
 
 Verifiers SHOULD support streaming file hashing where applicable, impose bounded concurrency, and avoid repeated parsing or hashing of the same bytes. Implementations MUST reject an envelope that exceeds configured limits before performing expensive verification work.
 
-A policy with many signers or algorithm entries can multiply verification cost. Application policy SHOULD limit signer and algorithm counts to the minimum required by the use case.
+A policy with many signers or algorithm entries can multiply verification cost. The independent upper bounds of 1,024 signer records and 32 algorithms per signer can imply a large number of signature checks, although the 16 MiB aggregate envelope limit prevents every combination of maxima from fitting. Verifiers SHOULD bound total cryptographic work and concurrency; application policy SHOULD limit signer and algorithm counts to the minimum required by the use case.
 
 ## 12. Privacy considerations
 
