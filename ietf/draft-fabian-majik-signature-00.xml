@@ -611,8 +611,8 @@ DeterministicCBOR({
       </t>
       <t>
         An implementation <bcp14>MAY</bcp14> expose an explicit compatibility option
-        such as allowEmbeddedSigners to permit cryptographic checking with
-        embedded keys when caller trust is unavailable. This option <bcp14>MUST NOT</bcp14> promote an embedded key to a trusted identity. Issuer and
+        to permit cryptographic checking with embedded keys when caller
+        trust is unavailable. This option <bcp14>MUST NOT</bcp14> promote an embedded key to a trusted identity. Issuer and
         caller requiredSigners and quorum constraints <bcp14>MUST</bcp14> be evaluated
         against caller-trusted identities, even when embedded-key
         compatibility is enabled. The verifier <bcp14>SHOULD</bcp14> report
@@ -685,19 +685,13 @@ DeterministicCBOR({
         A verifier <bcp14>MUST</bcp14> distinguish structural validity, cryptographic
         validity, signing-order integrity, policy satisfaction, content
         verification, seal integrity, and external trust. Applications
-        <bcp14>SHOULD</bcp14> expose these outcomes separately. A commitment-only
-        result validates each signer's signature over the digest descriptor
-        carried by that record; without original content bytes it does not
-        prove that all records identify the same byte sequence. An
-        application requiring every participant to attest one common
-        detached object <bcp14>MUST</bcp14> supply the original bytes and validate every
-        signer's content digest against those bytes.
-      </t>
-      <t>
-        Commitment-only verification can verify the signature over the
-        embedded content digest without original file bytes. It <bcp14>MUST NOT</bcp14>
-        be reported as content verification. When content bytes are
-        supplied, the verifier <bcp14>MUST</bcp14> hash the exact bytes required by the
+        <bcp14>SHOULD</bcp14> expose these outcomes separately. Commitment-only
+        verification validates each signer's signature over the digest
+        descriptor carried by that record, but it <bcp14>MUST NOT</bcp14> be reported as
+        content verification or proof that all records identify the same
+        byte sequence. An application requiring every participant to
+        attest one common detached object <bcp14>MUST</bcp14> supply the original bytes
+        and validate every signer's content digest against those bytes.
         format adapter and compare the result with the signed digest.
       </t>
       <t>
