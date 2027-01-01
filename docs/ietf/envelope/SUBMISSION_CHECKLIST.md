@@ -1,7 +1,9 @@
 # MJKSIG Internet-Draft Submission Checklist
 
 **Current status:** Draft authoring and technical-review preparation.  
-**Target draft:** draft-fabian-majik-signature-00  
+**Target draft:** draft-fabian-majik-signature-01
+
+**Reference implementation reviewed:** Majik Signature 3.0.1  
 **Submission route to evaluate:** RFC Editor Independent Submission Stream  
 **Requested category under consideration:** Informational
 
@@ -27,8 +29,15 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Review policy hash construction and co-signer policy-binding requirements.
 - [ ] Review multi-algorithm all-signatures-must-verify semantics.
 - [ ] Review seal snapshot inclusion and exclusion rules.
-- [ ] Review embedded-key versus trusted-identity separation.
+- [ ] Review embedded-key versus trusted-identity separation, including default caller-trust requirements and explicit embedded-key compatibility.
+- [ ] Test signer-fingerprint impersonation with a different embedded public-key set.
+- [ ] Verify required-signer and quorum evaluation uses caller-trusted identities.
 - [ ] Review content verification versus commitment-only verification.
+- [ ] Review previousSignatureHash domain separation, SHA-256 record hashing, TSA-field exclusion, and complete-chain validation.
+- [ ] Test reordered, removed, substituted, incomplete, and stale concurrent co-signature sequences.
+- [ ] Verify legacy V3 multi-signer envelopes remain readable but cannot be extended without an authenticated chain.
+- [ ] Review requireSealed, expectedPolicyHash, missing-seal behavior, and trusted-sealer separation.
+- [ ] Verify V2 hash-only seal results are always disclosed as unauthenticated.
 - [ ] Review downgrade, substitution, replay, algorithm-lifecycle, and cross-protocol risks.
 - [ ] Review parser complexity, nesting, byte limits, allocation, and malformed CBOR behavior.
 - [ ] Review algorithm selection and policy profiles for constrained devices.
@@ -40,7 +49,9 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Produce exact canonical payload fixtures for every base record field and optional field.
 - [ ] Produce multi-signer, multi-algorithm fixtures.
 - [ ] Produce tests for duplicate IDs, reordered arrays, altered public keys, altered signatures, and altered policy hashes.
-- [ ] Produce authenticated-seal fixtures, including wrong sealer, modified snapshot, and post-seal mutation cases.
+- [ ] Produce authenticated-seal fixtures, including missing seal, wrong sealer, modified snapshot, policy-hash mismatch, and post-seal mutation cases.
+- [ ] Produce linked multi-signer fixtures with exact previousSignatureHash preimages, plus negative cases for broken links, reordered arrays, removed records, and stale concurrent submissions.
+- [ ] Produce trust-substitution fixtures where signerId claims a trusted fingerprint but the embedded key set differs.
 - [ ] Produce vectors for empty and populated content-type metadata and optional commitments.
 - [ ] Test decoder rejection of non-deterministic CBOR and trailing bytes.
 - [ ] Verify the 16 MiB envelope boundary and signer/algorithm limits.
