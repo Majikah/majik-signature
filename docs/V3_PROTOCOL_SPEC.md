@@ -5,7 +5,7 @@
 ## Signature records and authenticated envelopes
 
 
-**Status:** Implementation specification for the Majik Signature 3.0.0 SDK.
+**Status:** Implementation specification aligned with the Majik Signature 3.0.1 SDK.
 
 ### 1. Version model
 
@@ -20,7 +20,7 @@ Majik Signature has several deliberately independent version numbers:
 | MJKSIG container header | `2` | Existing CBOR transport encoding; this is not the logical protocol version |
 | Embedded CBOR marker | Existing shared marker | The inner envelope's `version` selects V1, V2, or V3 |
 
-The release-candidate branch sets package metadata to **3.0.0**. The version is not evidence of publication; a protected release workflow and final release approval are still required.
+The implementation baseline for this document is **Majik Signature 3.0.1**. The package release number is independent of the logical V3 wire version. Neither the package version nor this implementation guide is a claim of independent cryptographic certification.
 
 ### 2. Deterministic CBOR profile
 
