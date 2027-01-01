@@ -170,6 +170,40 @@
           <li>Provide an optional authenticated seal over a deterministic snapshot of the unsealed envelope.</li>
           <li>Separate container encoding version from logical protocol version and prevent silent cross-version fallback.</li>
         </ul>
+        <t>
+          The following properties describe the integrated base-envelope
+          design. They are not claims that individual concepts such as
+          multiple signatures, content digests, timestamps, or binary
+          serialization are unique to MJKSIG.
+        </t>
+        <dl>
+          <dt>Per-signer algorithm sets</dt>
+          <dd>One signer record binds one or more independent algorithm,
+          public-key, and signature entries to the same canonical payload.
+          Every declared signature is required to verify.</dd>
+          <dt>Issuer-authenticated co-signer policy</dt>
+          <dd>The issuer commits to signer admission, algorithm rules,
+          required signer identities, and a distinct-signer quorum before
+          co-signing. Each participant authenticates the same policy hash.</dd>
+          <dt>Authenticated append order</dt>
+          <dd>Each later signer can authenticate the immediately preceding
+          immutable record. The chain detects internal alteration and
+          reordering, but a valid prefix does not prove that no later record
+          was omitted.</dd>
+          <dt>Participant-authenticated envelope seal</dt>
+          <dd>An existing participant signs a statement committing to the
+          complete unsealed envelope snapshot. Seal presence is optional
+          unless a verifier independently requires it.</dd>
+          <dt>Separated verification outcomes</dt>
+          <dd>Structural parsing, signature validity, predecessor-chain
+          integrity, policy satisfaction, content verification, seal
+          integrity, and caller-established identity trust are distinct
+          results.</dd>
+          <dt>Signed context metadata</dt>
+          <dd>Signer records can bind content type, expiry, and optional
+          revision-chain and session-context commitments into the canonical
+          signer payload.</dd>
+        </dl>
       </section>
       <section anchor="out-of-scope">
         <name>Out of Scope</name>
@@ -195,8 +229,7 @@
         Multi-octet integers in the header are unsigned and encoded in
         network byte order (big-endian).
       </t>
-      <artwork type="ascii-art"><![CDATA[
-Offset  Length  Field
+      <artwork type="ascii-art"><![CDATA[Offset  Length  Field
 ------  ------  -------------------------------------------------
 0       6       Magic octets: ASCII "MJKSIG"
 6       1       Container version: 0x02 for CBOR
@@ -259,12 +292,24 @@ Offset  Length  Field
         re-encoding the value and comparing the complete byte sequences.
       </t>
       <t>
-        Binary key, signature, and digest values <bcp14>MUST</bcp14> be represented as
-        CBOR byte strings. Algorithm identifiers and other textual
-        identifiers <bcp14>MUST</bcp14> be represented as UTF-8 text strings. JSON
-        diagnostic representations <bcp14>MAY</bcp14> be provided, but JSON serialization
-        is not the V3 cryptographic canonicalization mechanism. In JSON
-        representations, binary fields use canonical Base64.
+        CBOR value types are defined per structure. In a signer-record CBOR
+        map, the signer fingerprint, public-key octets, signature octets,
+        and digest octets are byte strings. The normalized issuer-policy
+        map is a deliberate exception: its issuer fingerprint, allowlisted
+        signer fingerprints, allowlisted public keys, and required signer
+        fingerprints remain canonical Base64 UTF-8 text strings in both the
+        envelope CBOR map and the issuer-policy commitment preimage. The
+        envelope seal's <tt>sealedBy</tt> wire field is also Base64 text.
+        The seal-signing preimage converts that fingerprint to a byte string.
+      </t>
+      <t>
+        In the JSON representation, signer fingerprints, public keys,
+        signatures, and nonce values that represent binary octets use
+        canonical padded Base64. The canonical <tt>MajikHashJSON</tt>
+        representation uses lowercase hexadecimal for its <tt>hash</tt>
+        member. In CBOR hash descriptors, that member is a byte string.
+        JSON object serialization is not used as a signer, policy, chain,
+        snapshot, or seal signing preimage.
       </t>
       <t>
         These restrictions define an application profile of CBOR. They do
@@ -334,6 +379,282 @@ Offset  Length  Field
           be silently ignored.
         </t>
       </section>
+    </section>
+    <section anchor="wire-cddl">
+      <name>CBOR Wire Structures and Canonical Preimages</name>
+      <t>
+        The following Concise Data Definition Language (CDDL) describes the
+        V3 CBOR wire structures and the distinct normalized data model used
+        for the authenticated envelope snapshot. CDDL is specified in
+        <xref target="RFC8610"/>. The definitions are supplemented by the
+        ordering, semantic, canonicalization, and size constraints in this
+        document.
+      </t>
+      <sourcecode type="text"><![CDATA[
+; MJKSIG V3 wire structures. All map keys are CBOR text strings.
+
+algorithm-id = tstr
+hash-id = "hash:sha-256" / "hash:sha-384" / "hash:sha-512" /
+          "hash:sha3-256" / "hash:sha3-512"
+canonical-time = tstr
+
+hash-descriptor = {
+  alg: hash-id,
+  hash: bstr
+}
+
+; The policy deliberately retains Base64 text values in CBOR.
+policy-key = {
+  id: algorithm-id,
+  publicKey: tstr
+}
+expected-signer = {
+  signerId: tstr,
+  keys: [1*32 policy-key]
+}
+signer-rule = { mode: "open" } /
+              { mode: "allowlist", allowedSigners: [1*1024 expected-signer] }
+algorithm-rule = { mode: "open" } /
+                 { mode: "issuer" } /
+                 { mode: "allowlist", allowedAlgorithms: [1*32 algorithm-id] }
+
+issuer-policy = {
+  version: 3,
+  issuerSignerId: tstr,
+  issuerAlgorithms: [1*32 algorithm-id],
+  signers: signer-rule,
+  algorithms: algorithm-rule,
+  ? requiredSigners: [* tstr],
+  ? quorum: { minimumSigners: 1..1024 }
+}
+
+signer-key = {
+  id: algorithm-id,
+  publicKey: bstr
+}
+signature-entry = {
+  alg: algorithm-id,
+  signature: bstr
+}
+
+signer-record-fields = (
+  version: 3,
+  payloadVersion: 3,
+  signerId: bstr .size 32,
+  keys: [1*32 signer-key],
+  contentHash: hash-descriptor,
+  ? contentType: tstr,
+  timestamp: canonical-time,
+  signatures: [1*32 signature-entry],
+  policyHash: hash-descriptor,
+  ? validUntil: canonical-time,
+  ? versionChainHash: hash-descriptor,
+  ? sessionContextHash: hash-descriptor,
+  ? previousSignatureHash: hash-descriptor
+)
+
+signer-record-no-tsa = { signer-record-fields }
+signer-record = { signer-record-fields, ? tsa: timestamp-token }
+
+timestamp-token = {
+  version: 3,
+  payloadVersion: 3,
+  id: tstr,
+  payload: {
+    requestId: tstr,
+    digest: hash-descriptor,
+    scope: "content" / "signature",
+    nonce: bstr .size 32,
+    timestamp: canonical-time,
+    ? accuracyMs: 0..86400000,
+    tsa: {
+      id: tstr,
+      signerFingerprint: bstr .size 32,
+      ? policyId: tstr
+    }
+  },
+  policy: {
+    version: 3,
+    tsaId: tstr,
+    signerId: bstr .size 32,
+    algorithms: [1*32 algorithm-id]
+  },
+  signature: signer-record-no-tsa
+}
+
+envelope-seal = {
+  version: 3,
+  timestamp: canonical-time,
+  sealedBy: tstr,
+  snapshotHash: hash-descriptor,
+  signature: signer-record
+}
+
+mjksig-envelope = {
+  version: 3,
+  alg: [* algorithm-id],
+  policy: issuer-policy,
+  signatures: [* signer-record],
+  ? seal: envelope-seal
+}
+
+; Compact canonical V3 signature payload. It is not a wire record.
+v3-signing-payload = {
+  v: 3,
+  id: bstr .size 32,
+  alg: [1*32 algorithm-id],
+  keys: [1*32 signer-key],
+  ts: canonical-time,
+  ct: tstr / nil,
+  hash: hash-descriptor,
+  ph: hash-descriptor,
+  ? vu: canonical-time,
+  ? vch: hash-descriptor,
+  ? sch: hash-descriptor,
+  ? psh: hash-descriptor
+}
+
+policy-preimage = {
+  v: 3,
+  policy: issuer-policy
+}
+
+; The chain hash input is signer-record-no-tsa.
+; Hash: SHA-256(UTF8("majikah-signature-chain-v3:") ||
+;              DeterministicCBOR(preceding signer record without tsa))
+
+seal-statement-preimage = {
+  v: 3,
+  snapshotHash: hash-descriptor,
+  timestamp: canonical-time,
+  sealedBy: bstr .size 32,
+  policyHash: hash-descriptor
+}
+
+; The authenticated snapshot is intentionally encoded from the normalized
+; JSON projection, not the CBOR-native mjksig-envelope wire model.
+json-hash-descriptor = {
+  alg: hash-id,
+  hash: tstr
+}
+json-signer-key = {
+  id: algorithm-id,
+  publicKey: tstr
+}
+json-signature-entry = {
+  alg: algorithm-id,
+  signature: tstr
+}
+
+json-timestamp-token = {
+  version: 3,
+  payloadVersion: 3,
+  id: tstr,
+  payload: {
+    requestId: tstr,
+    digest: json-hash-descriptor,
+    scope: "content" / "signature",
+    nonce: tstr,
+    timestamp: canonical-time,
+    ? accuracyMs: 0..86400000,
+    tsa: {
+      id: tstr,
+      signerFingerprint: tstr,
+      ? policyId: tstr
+    }
+  },
+  policy: {
+    version: 3,
+    tsaId: tstr,
+    signerId: tstr,
+    algorithms: [1*32 algorithm-id]
+  },
+  signature: json-signer-record-no-tsa
+}
+
+json-signer-record-fields = (
+  version: 3,
+  payloadVersion: 3,
+  signerId: tstr,
+  keys: [1*32 json-signer-key],
+  contentHash: json-hash-descriptor,
+  ? contentType: tstr,
+  timestamp: canonical-time,
+  signatures: [1*32 json-signature-entry],
+  policyHash: json-hash-descriptor,
+  ? validUntil: canonical-time,
+  ? versionChainHash: json-hash-descriptor,
+  ? sessionContextHash: json-hash-descriptor,
+  ? previousSignatureHash: json-hash-descriptor
+)
+json-signer-record-no-tsa = { json-signer-record-fields }
+json-signer-record = {
+  json-signer-record-fields,
+  ? tsa: json-timestamp-token
+}
+
+json-envelope-snapshot = {
+  version: 3,
+  alg: [* algorithm-id],
+  policy: issuer-policy,
+  signatures: [* json-signer-record]
+}
+      ]]></sourcecode>
+      <t>
+        A <tt>canonical-time</tt> value is exactly
+        <tt>YYYY-MM-DDTHH:mm:ss.sssZ</tt>: a UTC timestamp with four
+        decimal year digits, two digits for each remaining date/time
+        component, exactly three fractional-second digits, and an uppercase
+        terminal <tt>Z</tt>. This is the canonical form accepted by the
+        reference implementation's ECMAScript ISO serialization validator.
+        CDDL defines the text type; this lexical rule is mandatory semantic
+        validation.
+      </t>
+      <t>
+        The reference profile accepts at most 1,024 signer records,
+        32 algorithms per signer, 32 distinct identifiers in the envelope
+        algorithm union, and 1,024 allowlisted signers. These bounds are
+        independent, and the 16 MiB envelope payload limit can bind first.
+        A <tt>fingerprint</tt> text value is canonical padded Base64 for
+        exactly 32 octets. Public-key and signature Base64 values are
+        validated against the corresponding algorithm identifiers.
+        JSON <tt>MajikHashJSON</tt> descriptors use lowercase hexadecimal;
+        the CBOR <tt>hash-descriptor</tt> uses a byte string whose length is
+        32 octets for SHA-256 and SHA3-256, 48 octets for SHA-384, and
+        64 octets for SHA-512 and SHA3-512.
+      </t>
+      <t>
+        The <tt>issuer-policy</tt> map retains Base64 text for issuer and
+        allowlisted signer fingerprints, allowlisted public keys, and
+        required signer fingerprints. The policy preimage is
+        <tt>UTF8("majik-envelope-policy-v3:")</tt> followed by deterministic
+        CBOR encoding of <tt>policy-preimage</tt>; these values are not
+        converted to byte strings for that operation.
+      </t>
+      <t>
+        The <tt>v3-signing-payload</tt> is a compact map and is not the
+        descriptive signer-record wire map. Its fingerprint, public keys,
+        and digest values use byte strings. A present <tt>psh</tt> descriptor
+        <bcp14>MUST</bcp14> identify <tt>hash:sha-256</tt> and contain 32 digest
+        octets. The chain hash input is a full normalized
+        <tt>signer-record-no-tsa</tt> map using descriptive field names,
+        rather than the compact signing-payload map.
+      </t>
+      <t>
+        The seal snapshot preimage is
+        <tt>UTF8("majik-envelope-snapshot-v3:")</tt> followed by deterministic
+        CBOR encoding of <tt>json-envelope-snapshot</tt>. It is the normalized
+        JSON projection returned by the reference implementation: signer
+        fingerprints, public keys, signatures, and nonces remain Base64 text,
+        and JSON hash descriptor values remain lowercase hexadecimal text.
+        It is not the CBOR-native <tt>mjksig-envelope</tt> wire model.
+      </t>
+      <t>
+        The seal wire map keeps <tt>sealedBy</tt> as Base64 text, while
+        <tt>seal-statement-preimage</tt> converts it to a 32-octet byte string.
+        Its <tt>snapshotHash</tt> and <tt>policyHash</tt> are CBOR-native
+        algorithm-tagged digest descriptors.
+      </t>
     </section>
     <section anchor="algorithm-identifiers">
       <name>Algorithm and Hash Identifiers</name>
@@ -412,10 +733,15 @@ DeterministicCBOR({
         descriptive field names; this compact map is the signed preimage.
         Signature values are not included in this map. The optional tsa
         attachment is also excluded from this original signing payload.
-        The signer fingerprint and all binary values are encoded as byte
-        strings. Optional fields <bcp14>MUST</bcp14> be omitted when absent. The content
-        type slot <bcp14>MUST</bcp14> be present with either a text value or null. The
-        alg and keys arrays <bcp14>MUST</bcp14> be sorted and correspond exactly.
+        The signer fingerprint, each public key, and each digest value
+        in this preimage are byte strings; algorithm identifiers and
+        timestamps are text strings. Every digest descriptor is a map
+        containing <tt>alg</tt> and a byte-string <tt>hash</tt>. When
+        <tt>psh</tt> is present, its <tt>alg</tt> value <bcp14>MUST</bcp14> be
+        <tt>hash:sha-256</tt> and its digest <bcp14>MUST</bcp14> contain exactly
+        32 octets. Optional fields <bcp14>MUST</bcp14> be omitted when absent. The
+        content type slot <bcp14>MUST</bcp14> be present with either a text value or null.
+        The alg and keys arrays <bcp14>MUST</bcp14> be sorted and correspond exactly.
       </t>
       <t>
         Every selected signature algorithm signs these exact payload
@@ -445,7 +771,9 @@ DeterministicCBOR({
         The predecessor record hash is computed as hash:sha-256 over the
         concatenation of UTF-8
         <tt>majikah-signature-chain-v3:</tt> and deterministic-CBOR encoding
-        of the normalized preceding signer record. The optional tsa field
+        of the preceding signer's normalized CBOR record model using the
+        descriptive wire field names and the CBOR-native byte-string
+        conversions defined for a signer record. The optional tsa field
         <bcp14>MUST</bcp14> be omitted from this hash input because timestamp evidence may
         be attached after the original signer statement. All other fields
         of the normalized signer record, including its own
@@ -458,7 +786,9 @@ DeterministicCBOR({
       <t>
         When present, previousSignatureHash <bcp14>MUST</bcp14> also be included in the
         current signer's canonical V3 signing payload under the compact map
-        label <tt>psh</tt>. It <bcp14>MUST</bcp14> identify the immediately preceding
+        label <tt>psh</tt>. The descriptor is a map containing
+        <tt>alg: "hash:sha-256"</tt> and a 32-octet digest byte string; it is
+        not a bare digest byte string. It <bcp14>MUST</bcp14> identify the immediately preceding
         record in the envelope sequence, not merely any earlier record or
         any record belonging to the same signer. A signer <bcp14>MUST</bcp14> authenticate
         this value as part of the same canonical payload as the content
@@ -567,9 +897,12 @@ DeterministicCBOR({
       <t>
         The policy commitment is a digest over the concatenation of UTF-8
         <tt>majik-envelope-policy-v3:</tt> and deterministic-CBOR encoding
-        of the map containing version 3 and the normalized policy. The
-        algorithm is selected by the <tt>alg</tt> member of the
-        algorithm-tagged policyHash descriptor in each signer record.
+        of the map containing version 3 and the normalized policy. The policy
+        map retains Base64 text for its issuer fingerprint, allowed signer
+        fingerprints, allowlisted public keys, and required signer
+        fingerprints; those values are not converted to byte strings for
+        this preimage. The algorithm is selected by the <tt>alg</tt> member
+        of the algorithm-tagged policyHash descriptor in each signer record.
         A verifier <bcp14>MUST</bcp14> use that identifier to recompute the commitment
         and <bcp14>MUST</bcp14> reject an unknown or unsupported digest identifier; it
         <bcp14>MUST NOT</bcp14> infer the digest algorithm from the contentHash
@@ -629,9 +962,19 @@ DeterministicCBOR({
         signer-record list. The snapshot excludes the seal itself.
       </t>
       <t>
+        The snapshot input is the normalized JSON projection of the
+        unsealed envelope: the envelope version, derived algorithm union,
+        normalized issuer policy, and complete signer-record JSON
+        representations. It is encoded as deterministic CBOR. In this
+        projection, fingerprint, public-key, signature, and nonce values
+        remain Base64 text, while MajikHashJSON digest values remain
+        lowercase hexadecimal text. The snapshot input is not the
+        CBOR-native envelope wire map.
+      </t>
+      <t>
         The snapshot preimage is the concatenation of UTF-8
         <tt>majik-envelope-snapshot-v3:</tt> and deterministic-CBOR encoding
-        of the unsealed envelope snapshot. The default snapshot digest
+        of that unsealed envelope snapshot. The default snapshot digest
         algorithm is hash:sha3-512. The digest is stored with its algorithm
         identifier.
       </t>
@@ -639,7 +982,9 @@ DeterministicCBOR({
         The sealer constructs a separate seal payload by concatenating
         UTF-8 <tt>majik-envelope-seal-v3:</tt> and deterministic-CBOR
         encoding of version 3, the snapshot hash, seal timestamp, sealer
-        fingerprint, and envelope policy hash. The sealer signs this
+        fingerprint, and envelope policy hash. The seal wire representation
+        keeps <tt>sealedBy</tt> as Base64 text, but the separate seal-signing
+        preimage converts it to a 32-octet byte string. The sealer signs this
         payload using a V3 signature record.
       </t>
       <t>
@@ -685,11 +1030,12 @@ DeterministicCBOR({
         A verifier <bcp14>MUST</bcp14> distinguish structural validity, cryptographic
         validity, signing-order integrity, policy satisfaction, content
         verification, seal integrity, and external trust. Applications
-        <bcp14>SHOULD</bcp14> expose these outcomes separately. Commitment-only
-        verification validates each signer's signature over the digest
-        descriptor carried by that record, but it <bcp14>MUST NOT</bcp14> be reported as
-        content verification or proof that all records identify the same
-        byte sequence. An application requiring every participant to
+        <bcp14>SHOULD</bcp14> expose these outcomes separately. The base envelope
+        does not require every signer record to contain an identical
+        contentHash descriptor. Commitment-only verification validates
+        each signer's signature over the digest descriptor carried by that
+        record, but it <bcp14>MUST NOT</bcp14> be reported as content verification
+        or proof that all records identify the same byte sequence. An application requiring every participant to
         attest one common detached object <bcp14>MUST</bcp14> supply the original bytes
         and validate every signer's content digest against those bytes.
         The verifier <bcp14>MUST</bcp14> hash the exact bytes required by the format
@@ -705,9 +1051,10 @@ DeterministicCBOR({
         constraint.
       </t>
       <t>
-        A caller <bcp14>MAY</bcp14> require a seal to be present and <bcp14>MAY</bcp14> pin the
-        expected issuer policy hash using information obtained
-        independently of the envelope. When seal presence is required,
+        The V3 issuer-policy schema has no member that makes a seal
+        mandatory. A caller <bcp14>MAY</bcp14> require a seal to be present and
+        <bcp14>MAY</bcp14> pin the expected issuer policy hash using information
+        obtained independently of the envelope. When seal presence is required,
         verification <bcp14>MUST</bcp14> fail if no seal is present. Requiring a trusted
         sealer or naming an expected sealer <bcp14>MUST</bcp14> also fail when the
         envelope has no seal. Seal presence, seal cryptographic validity,
@@ -728,12 +1075,13 @@ DeterministicCBOR({
       </t>
       <t>
         Parsing from JSON or CBOR establishes structural validity only.
-        A parser <bcp14>MAY</bcp14> preserve a structurally valid envelope whose issuer
-        position, policy integrity, or predecessor chain is semantically
-        invalid so that verification can return an explicit invalid
-        result. Applications <bcp14>MUST</bcp14> run semantic and cryptographic
-        verification before treating parsed signer, policy, or order
-        claims as authenticated.
+        JSON is a diagnostic and interchange representation, not a canonical
+        substitute for the V3 CBOR wire object. A parser <bcp14>MAY</bcp14> preserve a
+        structurally valid envelope whose issuer position, policy integrity,
+        or predecessor chain is semantically invalid so that verification
+        can return an explicit invalid result. Applications <bcp14>MUST</bcp14> run
+        semantic and cryptographic verification before treating parsed
+        signer, policy, or order claims as authenticated.
       </t>
     </section>
     <section anchor="detached-content">
@@ -750,7 +1098,10 @@ DeterministicCBOR({
         exactly which bytes are hashed and how embedded signature metadata
         is excluded from the content being signed. The transformations
         <bcp14>MUST</bcp14> be applied consistently by signers and verifiers. An adapter
-        <bcp14>MUST NOT</bcp14> change the canonical V3 envelope schema.
+        <bcp14>MUST NOT</bcp14> change the canonical V3 envelope schema. File-format
+        embedding is an adapter capability, not a property required of every
+        MJKSIG implementation; detached envelopes remain the format-independent
+        base representation.
       </t>
       <t>
         A content-type field is signed metadata. It is not proof that the
@@ -780,6 +1131,15 @@ DeterministicCBOR({
           the signature for its file.
         </t>
         <t>
+          The V3 SDK verifies the manifest root before reporting a verified
+          entry. Its path resolver distinguishes a path match, content that
+          does not match the digest committed at the supplied path, and a
+          relocated file whose bytes match a different manifest entry.
+          Relocation detection is a companion-manifest behavior; it does not
+          authorize filesystem paths or replace archive-extraction safety
+          checks.
+        </t>
+        <t>
           The MJKSMAP wire format and verification requirements are
           specified separately. This document does not redefine the
           MJKSMAP schema or batch verification procedure.
@@ -798,6 +1158,25 @@ DeterministicCBOR({
           This document does not define an RFC 3161 timestamp token <xref target="RFC3161"/>. Any RFC 3161 interoperability requires a separate
           standards-compliant adapter and <bcp14>MUST</bcp14> preserve the semantic
           distinction between the native token and an RFC 3161 token.
+        </t>
+      </section>
+      <section anchor="signing-order-attestation">
+        <name>Authenticated Signing-Order Attestation</name>
+        <t>
+          The reference SDK also defines a separate issuer-signed
+          <tt>MajikSignatureOrderV3</tt> attestation. It commits to an
+          issuer-required signer sequence and to the exact ordered immutable
+          signer-record sequence observed in the envelope. Verification
+          checks the attestation, predecessor chain, every participant
+          signature, the original content bytes, and caller-trusted key
+          descriptors for every participant.
+        </t>
+        <t>
+          The attestation can establish the exact terminal sequence when
+          it is retained and verified with the envelope. It is not part of
+          the base MJKSIG envelope or container schema, and it does not
+          provide admission control or distributed locking for an
+          application coordinating concurrent signers.
         </t>
       </section>
     </section>
@@ -839,6 +1218,18 @@ DeterministicCBOR({
           namespace, domain-separated preimages, issuer policy commitment,
           and authenticated envelope seal. MJKSIG artifacts are not COSE
           objects and are not directly interoperable with them.
+        </t>
+        <t>
+          The design requirements that led to MJKSIG's separate envelope
+          model are the integration of per-signer sets of independently
+          identified algorithms and keys into one signed payload; an issuer
+          policy commitment shared by all co-signers before they sign; signed
+          predecessor links for observed co-signing order; and a participant
+          signature over a snapshot of the entire unsealed envelope. These
+          requirements describe the MJKSIG data model, not a claim that COSE
+          cannot represent comparable application behavior through existing
+          structures or extensions. This document does not define a COSE
+          mapping or interoperability profile.
         </t>
         <t>
           Implementers <bcp14>SHOULD</bcp14> evaluate whether COSE or an extension to
@@ -1066,7 +1457,13 @@ DeterministicCBOR({
           <bcp14>SHOULD</bcp14> specify minimum algorithm profiles and <bcp14>SHOULD</bcp14> account for
           experimental and deprecated algorithm status. A set of several
           algorithms does not imply that aggregate security strength is
-          the sum of component strengths.
+          the sum of component strengths. Domain separation prevents a
+          payload for one protocol operation from being reused as another
+          operation's preimage; it does not establish independence between
+          algorithms, implementations, or key-generation paths. Deployments
+          <bcp14>SHOULD</bcp14> define cross-protocol key-use policy and <bcp14>SHOULD NOT</bcp14>
+          infer independent security merely from placing several algorithm
+          entries in one signer record.
         </t>
       </section>
       <section anchor="canonicalization">
@@ -1077,7 +1474,12 @@ DeterministicCBOR({
           nesting, collection counts, text lengths, key lengths, and
           signature lengths. They <bcp14>MUST</bcp14> reject malformed or non-canonical
           input before unbounded allocation or expensive cryptographic
-          operations.
+          operations. Verifiers <bcp14>SHOULD</bcp14> also bound aggregate signature-verification
+          work and concurrency. The 1,024-record and 32-algorithm limits are
+          independent upper bounds, and a theoretical maximum configuration
+          would require many individual signature checks even though the
+          aggregate 16 MiB payload limit will usually bind earlier. Applications
+          <bcp14>SHOULD</bcp14> choose lower operational limits where appropriate.
         </t>
       </section>
       <section anchor="content-digest">
@@ -1214,6 +1616,17 @@ DeterministicCBOR({
         <seriesInfo name="BCP" value="14"/>
         <seriesInfo name="RFC" value="8174"/>
         <seriesInfo name="DOI" value="10.17487/RFC8174"/>
+      </reference>
+      <reference anchor="RFC8610" target="https://www.rfc-editor.org/info/rfc8610">
+        <front>
+          <title>Concise Data Definition Language (CDDL): A Notational Convention to Express Concise Binary Object Representation (CBOR) and JSON Data Structures</title>
+          <author initials="H." surname="Birkholz" fullname="Henk Birkholz"/>
+          <author initials="C." surname="Vigano" fullname="Christoph Vigano"/>
+          <author initials="C." surname="Bormann" fullname="Carsten Bormann"/>
+          <date year="2019" month="June"/>
+        </front>
+        <seriesInfo name="RFC" value="8610"/>
+        <seriesInfo name="DOI" value="10.17487/RFC8610"/>
       </reference>
       <reference anchor="RFC8949" target="https://www.rfc-editor.org/info/rfc8949">
         <front>
