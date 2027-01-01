@@ -89,6 +89,11 @@ A V3 seal is not just a recomputable envelope hash. It contains:
 The snapshot uses the `majik-envelope-snapshot-v3:` domain. The signer-authenticated seal payload uses `majik-envelope-seal-v3:` and commits to the snapshot digest, timestamp, sealer fingerprint, and the same envelope policy hash. The seal signature itself is therefore verified as a V3 signature, not inferred from the presence of a digest.
 
 The sealer must be a participant in the envelope and must use the public-key set already associated with that participant. The seal can be cryptographically valid with embedded keys while still not being caller-trusted. Applications that need trusted sealer identity must supply `expectedSealer` and require trusted-sealer verification.
+When a seal is mandatory, verification must set `requireSealed: true`.
+Identity-sensitive workflows must additionally set
+`requireTrustedSealer: true` and provide caller-owned sealer trust. A caller
+may supply `expectedPolicyHash` to pin the exact canonical issuer policy.
+
 
 A sealed V3 envelope is immutable: it cannot accept another co-signature.
 
@@ -246,26 +251,98 @@ artifacts and controlling who may create the next revision.
 
 ### 2. Authenticated signing order
 
-Envelope array order is not by itself an independently authenticated order
-policy. V3 provides a separate `MajikSignatureOrderV3` attestation. It signs:
+Envelope array order alone is not proof of the order in which participants
+signed. Every V3 co-signer's canonical signature payload includes
+`previousSignatureHash`, a hash of the immediately preceding immutable
+signature record using the domain `majikah-signature-chain-v3:`. The first
+(issuer) signature omits this field. Because each predecessor hash is inside
+the co-signer's signed payload, swapping, removing, or substituting signature
+records breaks the chain without requiring any private key.
+
+#### Concurrent submissions and append semantics
+
+V3 signing is sequential at the envelope append boundary. Every co-signer
+must sign the latest accepted envelope state. When several participants
+prepare signatures concurrently against the same issuer-only snapshot, each
+signature commits to the issuer record. The first submission that is
+successfully appended advances the chain. The other already-prepared records
+are stale: their `previousSignatureHash` still names the issuer record rather
+than the newly appended co-signature, so `withSignature()` rejects them. Those
+participants must retrieve the latest envelope and sign again against its
+current final record.
+
+Applications that accept concurrent requests must serialize the commit with
+an atomic compare-and-append operation (for example, a database transaction or
+compare-and-swap on the stored envelope version/head hash). The SDK's
+immutable envelope model and predecessor checks detect stale submissions;
+they do not provide distributed locking, choose a globally observable
+arrival order, or persist the winning envelope. First-commit-wins is therefore
+the application-level arbitration policy, and the accepted record sequence
+is the authoritative observed signing order.
+
+The envelope policy's `requiredSigners` field is a set of required identities,
+not a pre-ordered signer sequence. When the issuer requires a fixed
+pre-announced order, the application must enforce which signer is eligible to
+submit next before committing the record, then verify the final
+`MajikSignatureOrderV3` attestation against that required sequence. The
+attestation proves the observed order; it is not a distributed admission
+controller.
+
+The separate `MajikSignatureOrderV3` attestation is signed by the envelope's
+policy issuer. Its `orderedSignerIds` field expresses the required order,
+which is intentionally independent of the observed envelope sequence. A
+separate `envelopeSignatureHash` commits to the actual ordered immutable
+signature records. Verification compares those two sequences, so a history
+that signed A–C–B cannot satisfy an A–B–C requirement by merely rearranging the
+envelope array.
+
+It commits to:
 
 - V3 signing-order ID and canonical creation timestamp.
 - The hash of the target envelope's exact issuer-authenticated policy.
 - The complete ordered list of distinct signer fingerprints.
+- A domain-separated hash of the exact ordered immutable signature records.
 
-The canonical bytes use deterministic CBOR under
-`majikah-signing-order-v3:`. The issuer signs those bytes as a normal V3
-signature record with a mandatory V3 policy commitment. Verification checks
-the order attestation signature, exact envelope policy hash, and exact signer
-sequence in the target envelope.
+The canonical attestation bytes use deterministic CBOR under
+`majikah-signing-order-v3:`; the ordered record-set commitment uses
+`majikah-signing-order-sequence-v3:`. Verification checks the issuer
+attestation, that the attestation signer is the actual policy issuer, every
+predecessor link, every participant signature, the exact sequence commitment,
+and the original content bytes. Digest-only checks are not sufficient to
+return `valid: true`.
 
-The order object is transported separately from the multi-signature envelope.
-Applications must store and retrieve the attestation with the envelope and
-must call its verifier during approval/audit workflows. Reordering the
-envelope signatures or substituting an envelope with a different policy
-causes the order check to fail. The order attestation does not replace the
-envelope's own signer policy, quorum, co-signature, or authenticated-seal
-checks.
+An order verifier must also receive caller-trusted public-key descriptors
+for every envelope participant (the policy issuer is supplied as
+`expectedIssuer`). Without those descriptors, cryptographic checks against
+embedded keys may pass, but `identityTrusted` and overall `valid` remain
+false. The protocol therefore distinguishes evidence that a sequence of
+keys signed from evidence that those keys belong to the expected people or
+organizations.
+
+The order object is transported separately from the multi-signature envelope
+and must be stored with it. Historical V3 multi-signer envelopes written
+before predecessor commitments remain parseable, but their order is not
+authenticated; they cannot be used to create a valid order attestation or be
+extended with new co-signatures. The immutable `withSignature()` API also
+rejects extension of these legacy multi-signer envelopes, not only the higher-
+level `coSign()` helper. A single-issuer envelope can still be extended because
+its issuer record is the authenticated chain root.
+
+The new `previousSignatureHash` field is a V3 wire-format addition. Readers
+from 3.0.0 do not recognize it and reject newly linked records; applications
+must upgrade all readers to 3.0.1 or later before exchanging linked V3
+envelopes. V1/V2 formats are unchanged.
+
+Parsing is not semantic verification. `fromJSON()` and `fromCBOR()` validate
+the input structure and bounded representation, but may preserve a
+structurally valid envelope whose issuer policy integrity or predecessor
+chain is semantically invalid. Call `verify()` and inspect its policy,
+signing-order, content, and trust results before treating parsed signer,
+policy, or order information as authenticated. Never present parsed envelope
+claims as verified facts based only on successful deserialization.
+
+The order attestation does not replace the envelope's own signer policy,
+quorum, or authenticated-seal checks.
 
 ### 3. External V3 seal anchoring
 

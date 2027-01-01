@@ -174,7 +174,7 @@ export interface SessionFileVerificationResultV2 {
   policyIntegrity: PolicyIntegrityV2;
   policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
-  sealIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; authenticated: false; reason?: string };
   reason?: string;
 }
 
@@ -340,6 +340,8 @@ export type SignatoriesFilterV2 = "all" | "signed" | "pending";
 
 /** Structural V2 seal metadata. This is not a verification result. */
 export interface SealInfoV2 {
+  /** Always false: legacy V2 seal digests do not authenticate a sealer. */
+  authenticated: false;
   hash: HashEntry;
   timestamp: string;
   sealedBy: MajikKeyFingerprint;
@@ -358,7 +360,7 @@ export interface EnvelopeInfoV2 {
   policyIntegrity: PolicyIntegrityV2;
   policyRequirements: PolicyRequirementsInfoV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
-  sealIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; authenticated: false; reason?: string };
 }
 
 /** Historical V2 signature result when only its signed commitment is checked. */
@@ -375,7 +377,7 @@ export interface FileChainVerificationV2 {
   policyIntegrity: PolicyIntegrityV2;
   policyEvaluation: PolicyEvaluationV2;
   versionChainIntegrity: { valid: boolean; reason?: string };
-  sealIntegrity: { valid: boolean; reason?: string };
+  sealIntegrity: { valid: boolean; authenticated: false; reason?: string };
 }
 
 /** JSON representation of a historical V2 multi-signature envelope, including its policy, algorithm set, signatures, and optional seal. */

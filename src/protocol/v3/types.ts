@@ -170,6 +170,8 @@ export interface MajikSignatureV3JSON {
   validUntil?: string;
   versionChainHash?: MajikHashJSON;
   sessionContextHash?: MajikHashJSON;
+  /** Signed hash of the immediately preceding immutable signature record in an envelope chain. */
+  previousSignatureHash?: MajikHashJSON;
   /** Optional V3-native timestamp attestation over the content or canonical signature record. */
   tsa?: MajikTimestampV3;
 }
@@ -187,6 +189,8 @@ export interface MajikSignatureCompactV3JSON {
   validUntil?: string;
   versionChainHash?: MajikHashJSON;
   sessionContextHash?: MajikHashJSON;
+  /** Signed hash of the immediately preceding immutable signature record in an envelope chain. */
+  previousSignatureHash?: MajikHashJSON;
 }
 
 /** Issuer-bound V3 envelope seal over a canonical snapshot of the envelope state. */
@@ -295,6 +299,8 @@ export interface SignOptionsV3 {
   policyHash: import("../../core/hash/majik-hash.js").MajikHash;
   versionChainHash?: import("../../core/hash/majik-hash.js").MajikHash;
   sessionContextHash?: import("../../core/hash/majik-hash.js").MajikHash;
+  /** Hash of the immediately preceding immutable V3 signature record; omitted only for the issuer's first signature. */
+  previousSignatureHash?: import("../../core/hash/majik-hash.js").MajikHash;
 }
 
 /** Cryptographic verification outcome for a V3 signature record. */
@@ -382,6 +388,10 @@ export interface VerifyEnvelopeOptionsV3 {
    * allowEmbeddedSigners is explicitly enabled.
    */
   requireTrustedSigners?: boolean;
+  /** Require an envelope seal to be present; this does not by itself establish sealer identity. */
+  requireSealed?: boolean;
+  /** Require the canonical issuer policy hash to equal this caller-pinned digest. */
+  expectedPolicyHash?: MajikHashJSON;
   requireTrustedSealer?: boolean;
   requiredSigners?: readonly MajikKeyFingerprint[];
   quorum?: EnvelopeQuorumV3;
@@ -411,6 +421,10 @@ export interface EnvelopeVerificationV3 {
   policyIntegrity: PolicyIntegrityV3;
   policyEvaluation: PolicyEvaluationV3;
   sealIntegrity: SealVerificationV3;
+  /** Present when a record uses signed predecessor links; false means the V3 signature order chain is broken. */
+  signingOrderIntegrity?: boolean;
+  /** Present when expectedPolicyHash was supplied; false means the issuer policy differs from the caller pin. */
+  expectedPolicyHashMatches?: boolean;
   reason?: string;
 }
 

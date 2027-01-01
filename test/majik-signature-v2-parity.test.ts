@@ -454,6 +454,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       timestamp: "2026-08-02T12:00:00.000Z",
     });
     expect(sealed.sealInfo.sealedBy).toBe(key.fingerprint);
+    expect(sealed.sealInfo.authenticated).toBe(false);
     expect(await MajikSignature.v2.verifySeal(sealed.blob)).toMatchObject({ valid: true });
     expect(await MajikSignature.getSealInfo(sealed.blob)).toEqual(sealed.sealInfo);
     expect(await MajikSignature.isSealed(sealed.blob)).toBe(true);

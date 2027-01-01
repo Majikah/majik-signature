@@ -64,6 +64,8 @@ export { MajikSignatureEmbedV3 } from "./protocol/v3/embed.js";
 export { MajikSignatureMapV3 } from "./protocol/v3/mjksmap.js";
 export { MajikSignatureBatchV3 } from "./protocol/v3/batch.js";
 export { MajikSignatureSessionV3 } from "./protocol/v3/session.js";
+export { MajikSignatureOrderV3, buildSigningOrderEnvelopeHashV3, buildSigningOrderPayloadV3 } from "./protocol/v3/order.js";
+export type { SigningOrderV3JSON, SigningOrderVerificationV3 } from "./protocol/v3/order.js";
 export type * from "./protocol/v3/batch.js";
 export type {
   SignRoomSignFileV3Options,

@@ -442,9 +442,9 @@ async function verifyRevisionSetV2(
 
   const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
   const policyIntegrity = envelope.verifyPolicyIntegrity();
-  const sealIntegrity = envelope.isSealed
+  const sealIntegrity: SealVerificationV2 = envelope.isSealed
     ? envelope.verifySeal()
-    : { valid: true };
+    : { valid: true, authenticated: false };
   const chainJSON = envelope.toJSON().fileVersions ?? [];
 
   // Index expected revision hashes once. Each supplied file is then normalized,
@@ -878,6 +878,7 @@ function chainVerificationFromFileResult(
     versionChainIntegrity: verification.versionChainIntegrity,
     sealIntegrity: {
       valid: verification.sealIntegrity.valid,
+      authenticated: false,
       ...(verification.sealIntegrity.reason
         ? { reason: verification.sealIntegrity.reason }
         : {}),
@@ -1493,7 +1494,7 @@ export class MajikSignatureEmbedV2 {
     };
     const sealIntegrity: SealVerificationV2 = envelope.isSealed
       ? envelope.verifySeal()
-      : { valid: true };
+      : { valid: true, authenticated: false };
     const signaturesValid = results.every((result) => result.valid);
     const trusted =
       results.length > 0 &&
@@ -1891,6 +1892,7 @@ export class MajikSignatureEmbedV2 {
         hash: seal.hash,
         timestamp: seal.timestamp,
         sealedBy: seal.sealedBy,
+        authenticated: false,
       },
     };
   }
@@ -1901,7 +1903,7 @@ export class MajikSignatureEmbedV2 {
     options: { mimeType?: string; forceFallback?: boolean } = {},
   ): Promise<SealVerificationV2> {
     const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(file, options);
-    if (!envelope) return { valid: false, reason: "No embedded V2 envelope found" };
+    if (!envelope) return { valid: false, authenticated: false, reason: "No embedded V2 envelope found" };
     return envelope.verifySeal();
   }
 
@@ -1913,7 +1915,7 @@ export class MajikSignatureEmbedV2 {
     const { envelope } = await MajikSignatureEmbedV2.extractEnvelope(file, options);
     const seal = envelope?.toJSON().seal;
     return seal
-      ? { hash: seal.hash, timestamp: seal.timestamp, sealedBy: seal.sealedBy }
+      ? { hash: seal.hash, timestamp: seal.timestamp, sealedBy: seal.sealedBy, authenticated: false }
       : null;
   }
 

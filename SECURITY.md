@@ -77,6 +77,14 @@ identities. Embedded-key verification can leave
 `policyEvaluation.satisfied` true while `trustedSatisfied` is false; in that
 case the overall V3 result remains invalid.
 
+`allowEmbeddedSigners: true` is a compatibility switch for cryptographic
+verification against public keys carried in the envelope. It does not
+authenticate signer identity or authorization. Applications must check
+`trusted` and use caller-owned signer descriptors or a `trustProvider`
+before identity-sensitive decisions. A `valid: true` result in this explicit
+compatibility mode is not evidence that the embedded key belongs to a named
+person or organization.
+
 ### V2 envelope policies
 
 V2 envelope policies are integrity commitments, not identity certificates.
@@ -86,6 +94,12 @@ against the policy's signer and algorithm rules. V2's historical hash-only seal
 can establish only that the stored digest matches the envelope state; its
 verification result now explicitly reports `authenticated: false`. It must
 not be described as a signer-authenticated seal.
+
+Applications consuming V2 seal results must check
+`authenticated === true` before treating a seal as authenticated; the V2
+hash-only verifier always returns `authenticated: false`, including when
+`valid: true`. Do not use V2 hash-only seals as signer identity, authorization,
+or approval evidence.
 
 Applications should configure policy before the first signature, use signer
 allowlists where the workflow requires known participants, and treat a policy
@@ -293,6 +307,13 @@ domain-separated seal payload. Recomputing the snapshot digest alone is not
 sufficient. Cryptographic seal validity and caller-trusted sealer identity
 remain separate results; applications must supply an independently trusted
 `expectedSealer` when they require identity trust.
+
+When an application requires a seal, it must set `requireSealed: true`.
+For security-sensitive workflows, also set `requireTrustedSealer: true` and
+supply a caller-trusted `expectedSealer` or `TrustProvider`. A missing seal
+fails these requirements. Use `expectedPolicyHash` to pin the canonical
+issuer policy digest expected by the application. A seal's presence alone
+does not prove who applied it.
 
 The V3 legacy-preservation helper retains exact V1/V2 artifact bytes and a
 source digest. It does not verify, re-sign, or upgrade those signatures. Use

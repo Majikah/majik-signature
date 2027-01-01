@@ -8,6 +8,8 @@ export { MajikSignatureMapV3 } from "./mjksmap.js";
 export { MajikSignatureBatchV3 } from "./batch.js";
 export type * from "./batch.js";
 export { MajikSignatureSessionV3 } from "./session.js";
+export { MajikSignatureOrderV3, buildSigningOrderEnvelopeHashV3, buildSigningOrderPayloadV3 } from "./order.js";
+export type { SigningOrderV3JSON, SigningOrderVerificationV3 } from "./order.js";
 export type {
   SignRoomSignFileV3Options,
   SignRoomSignFileV3Result,

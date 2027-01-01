@@ -221,6 +221,9 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
       throw new TypeError("coSign() requires a V3 envelope");
     }
     if (envelope.isSealed) throw new TypeError("Cannot co-sign a sealed V3 envelope");
+    if (!envelope.hasAuthenticatedSigningOrder) {
+      throw new TypeError("Cannot extend a legacy V3 envelope without a complete authenticated predecessor chain; preserve it as historical evidence and start a new envelope");
+    }
     const algorithms = [...resolveSignatureAlgorithms(
       options.algorithms ?? envelope.policy.issuerAlgorithms,
     )].map((entry) => entry.keyId);
@@ -235,6 +238,7 @@ export class MajikSignatureV3 implements MajikSignatureProtocolFacadeContract<3,
       ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
       ...(options.sessionContextHash ? { sessionContextHash: options.sessionContextHash } : {}),
+      previousSignatureHash: MajikSignatureRecordV3.hashForChain(envelope.signatures[envelope.signatures.length - 1]!),
       ...(options.algorithmPolicyProvider ? { algorithmPolicyProvider: options.algorithmPolicyProvider } : {}),
     });
     return envelope.withSignature(record);

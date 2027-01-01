@@ -105,7 +105,7 @@ import { MajikKey, KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "../src/majik-signature.js";
 
 
-import { HASH_ALGORITHM_ID } from "../src/core/hash/index.js";
+import { HASH_ALGORITHM_ID, MajikHash } from "../src/core/hash/index.js";
 
 import { createProgram } from "../src/cli";
 
@@ -1854,6 +1854,28 @@ describe("Majik Signature CLI", () => {
       expect(await run(["verify", input, "--trusted-signer", unrelatedDescriptorPath])).toBe(1);
       // Applications can retain the compatibility behavior only by opting in.
       expect(await run(["verify", input, "--allow-embedded-signers"])).toBe(0);
+
+      const signedBytes = new Blob([(await readBytes(input)) as BlobPart], { type: "text/plain" });
+      const signedEnvelope = await MajikSignature.v3.extractEnvelope(signedBytes);
+      if (!signedEnvelope.envelope) throw new Error("Expected a V3 envelope");
+      const policyHashPath = join(testRoot, "commander", "expected-policy-hash.json");
+      const wrongPolicyHashPath = join(testRoot, "commander", "wrong-policy-hash.json");
+      await writeBinary(policyHashPath, JSON.stringify(signedEnvelope.envelope.createPolicyHash().toJSON()));
+      await writeBinary(wrongPolicyHashPath, JSON.stringify(MajikHash.digest("different policy").toJSON()));
+
+      // Required seals fail when absent, even when all signer identities are trusted.
+      expect(await run([
+        "verify", input, "--trusted-signer", descriptorPath, "--require-sealed",
+      ])).toBe(1);
+      // A caller-pinned issuer policy hash is enforced independently of signer trust.
+      expect(await run([
+        "verify", input, "--trusted-signer", descriptorPath,
+        "--expected-policy-hash", policyHashPath,
+      ])).toBe(0);
+      expect(await run([
+        "verify", input, "--trusted-signer", descriptorPath,
+        "--expected-policy-hash", wrongPolicyHashPath,
+      ])).toBe(1);
       expect(await run([
         "verify",
         input,
@@ -1865,6 +1887,10 @@ describe("Majik Signature CLI", () => {
         "--require-trusted-sealer",
       ])).toBe(1);
       expect(await run(["seal", input, "--key", keyPath])).toBe(0);
+      expect(await run([
+        "verify", input, "--trusted-signer", descriptorPath,
+        "--require-sealed", "--expected-policy-hash", policyHashPath,
+      ])).toBe(0);
       expect(await run([
         "verify",
         input,

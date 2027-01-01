@@ -256,6 +256,8 @@ export function createProgram(version = "test"): Command {
       "--allow-embedded-signers",
       "Explicitly allow V3 verification using embedded keys for signers without caller trust.",
     )
+    .option("--require-sealed", "Fail unless the V3 envelope contains a seal (presence only; not sealer identity).")
+    .option("--expected-policy-hash <path>", "Canonical MajikHashJSON file containing the V3 policy hash expected by the caller.")
     .option(
       "--trusted-sealer <path>",
       "Public-key-only ExpectedSignerV3 JSON descriptor for the envelope sealer.",
@@ -295,8 +297,8 @@ export function createProgram(version = "test"): Command {
       if (schemaVersion === 3 && (options.map || options.order?.length || options.strict)) {
         failUsage("V3 CLI does not implement MJKSMAP or signing-order verification; select --v2.");
       }
-      if ((options.trustedSealer || options.requireTrustedSealer) && schemaVersion !== 3) {
-        failUsage("--trusted-sealer and --require-trusted-sealer require V3 verification.");
+      if ((options.requireSealed || options.expectedPolicyHash || options.trustedSealer || options.requireTrustedSealer) && schemaVersion !== 3) {
+        failUsage("--require-sealed, --expected-policy-hash, --trusted-sealer, and --require-trusted-sealer require V3 verification.");
       }
       if ((options.trustedTsa || options.requireTrustedTsa || options.maxTimestampAgeMs !== undefined ||
           options.maxTimestampFutureSkewMs !== undefined) && schemaVersion !== 3) {
@@ -323,6 +325,8 @@ export function createProgram(version = "test"): Command {
         ...(options.trustedTsa ? { trustedTsaPath: options.trustedTsa } : {}),
         requireTrusted: Boolean(options.requireTrusted),
         allowEmbeddedSigners: Boolean(options.allowEmbeddedSigners),
+        requireSealed: Boolean(options.requireSealed),
+        ...(options.expectedPolicyHash ? { expectedPolicyHashPath: options.expectedPolicyHash } : {}),
         requireTrustedSealer: Boolean(options.requireTrustedSealer),
         requireTrustedTimestamps: Boolean(options.requireTrustedTsa),
         ...(options.maxTimestampAgeMs !== undefined ? { maxTimestampAgeMs: options.maxTimestampAgeMs } : {}),

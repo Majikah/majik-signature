@@ -9,6 +9,17 @@
 - Route unsuffixed root `verifyFileWithKey()` and `verifyFileDetachedWithKey()` helpers through V3; retain explicit `...V2` compatibility methods.
 - Mark historical V2 hash-only seal verification results as unauthenticated; the digest-integrity result remains available.
 - Correct README, API, CLI, and security guidance to match the new trust defaults.
+- Bind each V3 co-signature to the immediately preceding immutable signature record and reject reordered or unlinked sequences as authenticated-order evidence.
+- Verify every participant signature and the original content during V3 signing-order attestation checks; require caller-trusted descriptors for every participant before reporting an authenticated identity order.
+- Require the order attestation signer to match the envelope policy issuer and commit the attestation to the exact ordered signature-record set.
+- Add V3 `requireSealed` and `expectedPolicyHash` verification requirements, plus CLI `--require-sealed` and `--expected-policy-hash` support; trusted-sealer requirements also fail when a seal is absent.
+- Make V2 hash-only seal metadata expose mandatory `authenticated: false` across seal, verification, and envelope-inspection helpers; document consuming-app checks.
+- Clarify that embedded-key-only V3 verification establishes cryptographic matching, not signer identity or authorization.
+- Make V3 co-signing append-only and sequential: every participant must sign the latest accepted envelope head. Concurrent signatures prepared against the same earlier snapshot become stale after one is appended and must be regenerated against the updated envelope.
+- Require applications coordinating concurrent submissions to atomically compare-and-append the envelope; the SDK detects stale predecessor commitments but does not provide shared-state locking or distributed request arbitration.
+- Reject direct `withSignature()` extension of legacy multi-signer V3 envelopes that lack a complete authenticated predecessor chain. Historical artifacts remain parseable, but must be preserved as evidence rather than extended.
+- Document the V3 wire compatibility boundary: 3.0.0 readers do not recognize the new `previousSignatureHash` field and reject newly linked V3 records; all readers of linked envelopes must be upgraded to 3.0.1 or later.
+- Clarify that `fromJSON()` / `fromCBOR()` parsing is not semantic verification. Parsed policy, signer, and order data must not be presented as authenticated facts until `verify()` succeeds with caller-trusted signer material and, where required, the original content bytes.
 
 ## Unreleased
 

@@ -413,9 +413,11 @@ mjksig verify <input> [options]
 | `-k, --key <path>` | Optional Majik Key JSON backup used to pin one trusted signer identity. |
 | `--trusted-signer <path>` | Public-key-only `ExpectedSignerV2` or `ExpectedSignerV3` JSON descriptor; repeat for each trusted signer. Supplying V3 descriptors requires all V3 signers to be trusted by default. |
 | `--require-trusted` | Explicitly require every signature to match a caller-supplied trusted public key. V3 verification already uses this fail-closed behavior by default. |
-| `--allow-embedded-signers` | Explicitly permit V3 verification using embedded keys for signers without caller trust. Required-signer and quorum constraints still count trusted identities only. |
+| `--allow-embedded-signers` | Explicitly permit V3 cryptographic verification using embedded keys for signers without caller trust. This does not authenticate identity or authorization. Required-signer and quorum constraints still count trusted identities only. |
 | `--trusted-sealer <path>` | Public-key-only `ExpectedSignerV3` descriptor for the participant that authenticated the V3 envelope seal. |
-| `--require-trusted-sealer` | Fail unless the V3 seal matches the caller-trusted sealer. Requires `--trusted-sealer`. |
+| `--require-sealed` | Fail unless a valid V3 envelope seal is present. Presence alone does not authenticate the sealer. |
+| `--expected-policy-hash <path>` | Require the V3 issuer policy hash to match a canonical `{ "alg": "...", "hash": "..." }` JSON file. |
+| `--require-trusted-sealer` | Fail unless a V3 seal is present and matches the caller-trusted sealer. Requires `--trusted-sealer`. |
 | `--trusted-tsa <path>` | Public-key-only `ExpectedSignerV3` descriptor for the V3 timestamp authority. |
 | `--require-trusted-tsa` | Require a trusted, signature-scope V3 timestamp token for every signer. Requires `--trusted-tsa`. |
 | `--max-timestamp-age-ms <milliseconds>` | Optional maximum age for each attached V3 timestamp token. |
@@ -447,6 +449,12 @@ identity. Do not use this mode where signer identity, authorization, or
 participant policy matters. V2 retains its historical embedded-key fallback;
 select V3 explicitly or rely on the CLI's V3 default when applying the stricter
 behavior.
+
+For V3 envelopes, use `--require-sealed` when a seal must be present.
+This checks seal presence and cryptographic validity, not the sealer's identity.
+For an identity-sensitive workflow, also supply `--trusted-sealer` and
+`--require-trusted-sealer`. Use `--expected-policy-hash` to pin the
+canonical issuer policy digest expected by your application.
 
 For V3 envelopes that have been sealed, seal integrity and sealer identity are evaluated separately. Supply `--trusted-sealer` to pin the participant that applied the seal, and add `--require-trusted-sealer` when the seal must be trusted rather than merely cryptographically valid. A trusted signer descriptor can also be used as the trusted sealer descriptor when the same participant performed both roles:
 
@@ -564,6 +572,10 @@ mjksig seal <input> --key <path> [options]
 | `--json` | Print the structured seal result as JSON. |
 
 The V2 hash seal can use the registered hash IDs listed under [V2 algorithm and hash identifiers](#v2-algorithm-and-hash-identifiers). V3 uses its authenticated seal payload and participant rules. `--hash-algorithm` is available to V2/V3 and cannot be combined with `--v1`.
+V2 hash-seal verification always reports `authenticated: false`; a matching
+digest is only an integrity check. Applications must not use that result as
+proof of signer identity or approval.
+
 
 ```bash
 # Embedded file

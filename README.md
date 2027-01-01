@@ -188,6 +188,11 @@ const verification = await MajikSignature.verifyFile(signedFile, {
 // Supplying expectedSigners makes the caller's public-key set the trust
 // source; verification fails if the signature does not match it.
 console.log("Valid:", verification.valid);
+
+For workflows that require an authenticated signing sequence, use the V3
+signing-order attestation together with the original content bytes and
+caller-trusted descriptors for every participant. Envelope array order alone
+is not proof of who signed first. See the [V3 protocol specification](./docs/V3_PROTOCOL_SPEC.md).
 ```
 
 ### Detached signing

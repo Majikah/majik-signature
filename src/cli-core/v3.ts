@@ -12,6 +12,7 @@ import { MajikSignatureEnvelopeV3 } from "../protocol/v3/envelope.js";
 import { MajikSignatureRecordV3 } from "../protocol/v3/signature.js";
 import { SignatureValidator } from "../core/signature/validator.js";
 import { DEFAULT_SIGNATURE_ALGORITHMS, resolveSignatureAlgorithms } from "../core/signature/index.js";
+import { MajikHash, type MajikHashJSON } from "../core/hash/index.js";
 import type {
   ExpectedSignerV3,
   EnvelopePolicyOptionsV3,
@@ -302,13 +303,16 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
     }, false, "File is unsigned.");
   }
 
-  const [trustedDescriptors, expectedSealer, expectedTsa] = await Promise.all([
+  const [trustedDescriptors, expectedSealer, expectedTsa, expectedPolicyHash] = await Promise.all([
     Promise.all((options.trustedSignerPaths ?? []).map(loadTrustedSignerDescriptorV3)),
     options.trustedSealerPath
       ? loadTrustedSignerDescriptorV3(options.trustedSealerPath)
       : Promise.resolve(undefined),
     options.trustedTsaPath
       ? loadTrustedSignerDescriptorV3(options.trustedTsaPath)
+      : Promise.resolve(undefined),
+    options.expectedPolicyHashPath
+      ? readJsonFile<MajikHashJSON>(options.expectedPolicyHashPath).then((value) => MajikHash.fromJSON(value).toJSON())
       : Promise.resolve(undefined),
   ]);
   const trustedKey = options.keyPath ? await loadMajikKey(options.keyPath) : undefined;
@@ -348,6 +352,8 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
       ...(options.maxTimestampFutureSkewMs !== undefined
         ? { maxTimestampFutureSkewMs: options.maxTimestampFutureSkewMs }
         : {}),
+      ...(options.requireSealed ? { requireSealed: true } : {}),
+      ...(expectedPolicyHash ? { expectedPolicyHash } : {}),
       ...(options.requireTrustedSealer ? { requireTrustedSealer: true } : {}),
       ...(options.requiredSignerIds?.length
         ? { requiredSigners: options.requiredSignerIds as ExpectedSignerV3["signerId"][] }
@@ -379,6 +385,9 @@ export async function runVerifyV3(options: VerifyCliOptions): Promise<CliResult>
       policyEvaluation: verification.policyEvaluation,
       sealIntegrity: verification.sealIntegrity,
       sealed: envelope.isSealed,
+      ...(verification.expectedPolicyHashMatches !== undefined
+        ? { expectedPolicyHashMatches: verification.expectedPolicyHashMatches }
+        : {}),
       reason: verification.reason,
     }, verification.valid, verification.valid
       ? verification.trusted

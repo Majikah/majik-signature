@@ -40,6 +40,8 @@ export interface PayloadFieldsV3 {
   validUntil?: string;
   versionChainHash?: MajikHashJSON;
   sessionContextHash?: MajikHashJSON;
+  /** Hash of the immediately preceding immutable V3 signature record. */
+  previousSignatureHash?: MajikHashJSON;
 }
 
 function canonicalBase64(value: string, field: string, expectedBytes: number): Uint8Array {
@@ -91,6 +93,7 @@ export function buildSigningPayloadV3(fields: PayloadFieldsV3): Uint8Array {
     ...(fields.validUntil !== undefined ? { vu: fields.validUntil } : {}),
     ...(fields.versionChainHash !== undefined ? { vch: hashToCBOR(fields.versionChainHash, "versionChainHash") } : {}),
     ...(fields.sessionContextHash !== undefined ? { sch: hashToCBOR(fields.sessionContextHash, "sessionContextHash") } : {}),
+    ...(fields.previousSignatureHash !== undefined ? { psh: hashToCBOR(fields.previousSignatureHash, "previousSignatureHash") } : {}),
   };
   const prefix = new TextEncoder().encode(MAJIK_SIGNATURE_V3_DOMAIN);
   const body = encodeDeterministicCBOR(meta);
@@ -189,6 +192,9 @@ export function buildSignatureAttestationBytesV3(
       : {}),
     ...(signature.sessionContextHash !== undefined
       ? { sessionContextHash: hashToCBOR(signature.sessionContextHash, "sessionContextHash") }
+      : {}),
+    ...(signature.previousSignatureHash !== undefined
+      ? { previousSignatureHash: hashToCBOR(signature.previousSignatureHash, "previousSignatureHash") }
       : {}),
   };
   const prefix = new TextEncoder().encode(MAJIK_SIGNATURE_ATTESTATION_V3_DOMAIN);

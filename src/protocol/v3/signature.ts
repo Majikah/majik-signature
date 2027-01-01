@@ -145,6 +145,7 @@ function signatureToCBORModel(value: MajikSignatureV3JSON): Record<string, unkno
     ...(value.validUntil !== undefined ? { validUntil: value.validUntil } : {}),
     ...(value.versionChainHash !== undefined ? { versionChainHash: toHashCBOR(value.versionChainHash) } : {}),
     ...(value.sessionContextHash !== undefined ? { sessionContextHash: toHashCBOR(value.sessionContextHash) } : {}),
+    ...(value.previousSignatureHash !== undefined ? { previousSignatureHash: toHashCBOR(value.previousSignatureHash) } : {}),
     ...(value.tsa !== undefined ? { tsa: timestampToCBORModel(value.tsa) } : {}),
   };
 }
@@ -158,7 +159,7 @@ function signatureFromCBORModel(input: unknown): MajikSignatureRecordV3 {
   assertExactKeys(input, [
     "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
     "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
-    "sessionContextHash", "tsa",
+    "sessionContextHash", "previousSignatureHash", "tsa",
   ], "V3 CBOR signature record");
   const keys: SignerKeyEntryV3[] = input.keys.map((item, index) => {
     if (!isRecord(item) || typeof item.id !== "string" || !(item.publicKey instanceof Uint8Array)) {
@@ -187,6 +188,7 @@ function signatureFromCBORModel(input: unknown): MajikSignatureRecordV3 {
     ...(input.validUntil !== undefined ? { validUntil: input.validUntil as string } : {}),
     ...(input.versionChainHash !== undefined ? { versionChainHash: hashFromCBOR(input.versionChainHash) } : {}),
     ...(input.sessionContextHash !== undefined ? { sessionContextHash: hashFromCBOR(input.sessionContextHash) } : {}),
+    ...(input.previousSignatureHash !== undefined ? { previousSignatureHash: hashFromCBOR(input.previousSignatureHash) } : {}),
     ...(input.tsa !== undefined ? { tsa: timestampFromCBORModel(input.tsa) } : {}),
   });
 }
@@ -405,6 +407,7 @@ function cloneTimestampV3(value: MajikTimestampV3): MajikTimestampV3 {
       policyHash: { ...value.signature.policyHash },
       ...(value.signature.versionChainHash ? { versionChainHash: { ...value.signature.versionChainHash } } : {}),
       ...(value.signature.sessionContextHash ? { sessionContextHash: { ...value.signature.sessionContextHash } } : {}),
+      ...(value.signature.previousSignatureHash ? { previousSignatureHash: { ...value.signature.previousSignatureHash } } : {}),
     },
   };
 }
@@ -424,6 +427,7 @@ function freezeTimestampV3(value: MajikTimestampV3): MajikTimestampV3 {
   Object.freeze(clone.signature.policyHash);
   if (clone.signature.versionChainHash) Object.freeze(clone.signature.versionChainHash);
   if (clone.signature.sessionContextHash) Object.freeze(clone.signature.sessionContextHash);
+  if (clone.signature.previousSignatureHash) Object.freeze(clone.signature.previousSignatureHash);
   Object.freeze(clone.signature);
   return Object.freeze(clone);
 }
@@ -706,6 +710,12 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
   get sessionContextHash(): MajikHash | undefined {
     return this.#data.sessionContextHash ? MajikHash.fromJSON(this.#data.sessionContextHash) : undefined;
   }
+  /** Returns the signed hash of the immediately preceding V3 signature record. */
+  get previousSignatureHash(): MajikHash | undefined {
+    return this.#data.previousSignatureHash
+      ? MajikHash.fromJSON(this.#data.previousSignatureHash)
+      : undefined;
+  }
   /** Performs the tsa operation for this V3 implementation. */
   get tsa(): MajikTimestampV3 | undefined { return this.#data.tsa ? cloneTimestampV3(this.#data.tsa) : undefined; }
   /** Reports whether this V3 object has t s a. */
@@ -789,6 +799,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
         ...(options.versionChainHash !== undefined ? { versionChainHash: options.versionChainHash.toJSON() } : {}),
         ...(options.sessionContextHash !== undefined ? { sessionContextHash: options.sessionContextHash.toJSON() } : {}),
+        ...(options.previousSignatureHash !== undefined ? { previousSignatureHash: options.previousSignatureHash.toJSON() } : {}),
       });
       const signatures: SignatureEntryV3[] = [];
       for (let index = 0; index < handlers.length; index++) {
@@ -808,6 +819,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
         ...(options.validUntil !== undefined ? { validUntil: options.validUntil } : {}),
         ...(options.versionChainHash !== undefined ? { versionChainHash: options.versionChainHash.toJSON() } : {}),
         ...(options.sessionContextHash !== undefined ? { sessionContextHash: options.sessionContextHash.toJSON() } : {}),
+        ...(options.previousSignatureHash !== undefined ? { previousSignatureHash: options.previousSignatureHash.toJSON() } : {}),
       });
     } finally {
       for (const secret of secrets) secret.fill(0);
@@ -824,7 +836,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     assertExactKeys(input, [
       "version", "payloadVersion", "signerId", "keys", "contentHash", "contentType",
       "timestamp", "signatures", "policyHash", "validUntil", "versionChainHash",
-      "sessionContextHash", "tsa",
+      "sessionContextHash", "previousSignatureHash", "tsa",
     ], "V3 signature record");
     validTimestamp(input.timestamp, "timestamp");
     if (input.validUntil !== undefined) validTimestamp(input.validUntil, "validUntil");
@@ -834,6 +846,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
     const policyHash = MajikHash.fromJSON(input.policyHash);
     const versionChainHash = input.versionChainHash === undefined ? undefined : MajikHash.fromJSON(input.versionChainHash);
     const sessionContextHash = input.sessionContextHash === undefined ? undefined : MajikHash.fromJSON(input.sessionContextHash);
+    const previousSignatureHash = input.previousSignatureHash === undefined ? undefined : MajikHash.fromJSON(input.previousSignatureHash);
     const tsa = input.tsa === undefined ? undefined : parseTimestampV3(input.tsa);
     if (input.contentType !== undefined &&
         (typeof input.contentType !== "string" || input.contentType.length > MAX_CONTENT_TYPE_CHARS)) {
@@ -891,6 +904,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
       ...(input.validUntil !== undefined ? { validUntil: input.validUntil as string } : {}),
       ...(versionChainHash ? { versionChainHash: versionChainHash.toJSON() } : {}),
       ...(sessionContextHash ? { sessionContextHash: sessionContextHash.toJSON() } : {}),
+      ...(previousSignatureHash ? { previousSignatureHash: previousSignatureHash.toJSON() } : {}),
       ...(tsa ? { tsa } : {}),
     }, V3_RECORD_TOKEN);
   }
@@ -915,6 +929,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
       ...(this.#data.validUntil !== undefined ? { validUntil: this.#data.validUntil } : {}),
       ...(this.#data.versionChainHash ? { versionChainHash: { ...this.#data.versionChainHash } } : {}),
       ...(this.#data.sessionContextHash ? { sessionContextHash: { ...this.#data.sessionContextHash } } : {}),
+      ...(this.#data.previousSignatureHash ? { previousSignatureHash: { ...this.#data.previousSignatureHash } } : {}),
       ...(this.#data.tsa ? { tsa: cloneTimestampV3(this.#data.tsa) } : {}),
     };
   }
@@ -975,6 +990,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
       ...(record.validUntil !== undefined ? { validUntil: record.validUntil } : {}),
       ...(record.versionChainHash ? { versionChainHash: record.versionChainHash.toJSON() } : {}),
       ...(record.sessionContextHash ? { sessionContextHash: record.sessionContextHash.toJSON() } : {}),
+      ...(record.previousSignatureHash ? { previousSignatureHash: record.previousSignatureHash.toJSON() } : {}),
     });
     for (const entry of record.signatures) {
       const key = record.keys.find((candidate) => candidate.id === entry.alg);
@@ -988,6 +1004,22 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
       if (!valid) return { ...base, valid: false, reason: `Invalid ${entry.alg} signature` };
     }
     return { ...base, valid: true };
+  }
+
+  /**
+   * Hash the immutable V3 signature record for use as the next participant's
+   * signed predecessor reference. Optional TSA metadata is excluded because
+   * it may be attached later and is not part of the original signer statement.
+   */
+  static hashForChain(input: MajikSignatureRecordV3 | MajikSignatureV3JSON): MajikHash {
+    const record = this.fromJSON(input).toJSON();
+    delete record.tsa;
+    const body = encodeDeterministicCBOR(signatureToCBORModel(record));
+    const prefix = new TextEncoder().encode("majikah-signature-chain-v3:");
+    const payload = new Uint8Array(prefix.byteLength + body.byteLength);
+    payload.set(prefix);
+    payload.set(body, prefix.byteLength);
+    return MajikHash.digest(payload, HASH_ALGORITHM_ID.SHA_256);
   }
 
   /** Verifies a V3 signature record against a precomputed content hash. */
@@ -1031,6 +1063,7 @@ export class MajikSignatureRecordV3 implements MajikSignatureRecordContract<3, M
       ...(record.validUntil !== undefined ? { validUntil: record.validUntil } : {}),
       ...(record.versionChainHash ? { versionChainHash: record.versionChainHash.toJSON() } : {}),
       ...(record.sessionContextHash ? { sessionContextHash: record.sessionContextHash.toJSON() } : {}),
+      ...(record.previousSignatureHash ? { previousSignatureHash: record.previousSignatureHash.toJSON() } : {}),
     });
     for (const entry of record.signatures) {
       const key = record.keys.find((candidate) => candidate.id === entry.alg)!;

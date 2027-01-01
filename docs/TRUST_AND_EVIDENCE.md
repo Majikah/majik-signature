@@ -70,6 +70,27 @@ make an embedded identity trusted and never satisfies trusted required-signer
 or quorum constraints. Setting `requireTrustedSigners: true` explicitly
 retains strict verification even when the compatibility option is present.
 
+### Parsing is not verification
+
+`MajikSignatureEnvelopeV3.fromJSON()` and `fromCBOR()` are deserialization
+boundaries, not trust decisions. They validate the bounded wire structure,
+but a structurally valid envelope can still contain a broken issuer-policy
+commitment, invalid signing-order chain, or other semantic verification
+failure. Such an object may be returned so the caller can inspect the
+verification result instead of having semantic failure hidden as a parse
+exception.
+
+Do not display a parsed signer list, issuer policy, required-signer claim,
+signing order, or seal as authenticated evidence merely because
+`fromJSON()` or `fromCBOR()` succeeded. Before presenting those claims as
+verified, call `verify()` with the original content bytes when content
+verification is required, and supply caller-owned `expectedSigners` or a
+`trustProvider` for every identity the application relies on. Check the
+returned cryptographic, policy, signing-order, content, signer-trust, and
+seal outcomes according to the application's policy. Commitment-only
+verification does not independently prove that a separately supplied PDF or
+other file matches the signed content digest.
+
 ### Evaluation outcomes
 
 A provider resolution includes an identity status, authorized purposes, and a status for each key:
@@ -89,6 +110,18 @@ The key set must match by KeyId and public-key bytes, with no missing, extra, du
 Each V3 envelope signer result includes a `trustEvaluation` object with a machine-readable status, identity/authorization/key-set booleans, per-key states, reason codes, and an optional provider source identifier. The seal result includes the corresponding sealer evaluation.
 
 Cryptographic validity is not rewritten by a failed or unavailable trust lookup. The envelope result keeps `cryptographicallyValid`, `trusted`, policy satisfaction, and final `valid` as separate outcomes. For V3, final `valid` is false by default when any signer is not caller-trusted. Required-signer and quorum checks use trusted identities even when embedded-key compatibility is explicitly enabled. Use `requireTrustedSealer` when application policy also requires caller-backed sealer identity.
+ Use `requireSealed: true` when a V3 seal must be present, and combine it with
+`requireTrustedSealer: true` plus a caller-trusted `expectedSealer` or trust
+provider when the sealer's identity matters. `expectedPolicyHash` pins the
+canonical issuer policy to an application-owned digest. Merely accepting
+`allowEmbeddedSigners: true` verifies signatures against their included
+keys; it does not authenticate signer identity or authorization.
+
+
+Legacy V2 hash-only seal metadata always reports `authenticated: false`,
+even if the digest matches. Consuming applications must check
+`authenticated === true` before using a seal as authenticated evidence; never
+treat `valid: true` on a V2 seal as proof of signer identity or approval.
 
 ### Time-aware lifecycle evaluation
 
