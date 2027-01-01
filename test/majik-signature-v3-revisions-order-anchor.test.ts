@@ -307,6 +307,24 @@ describe("Majik Signature V3 revisions, signing order, and external anchors", ()
     expect(bypassAttempt.signaturesVerified).toBe(true);
     expect(bypassAttempt.contentVerified).toBe(true);
 
+    // The policy issuer must remain the first envelope participant. Moving
+    // it inside an otherwise intact record set invalidates policy integrity.
+    const issuerMoved = MajikSignatureEnvelopeV3.fromJSON({
+      ...signedACB.toJSON(),
+      signatures: [
+        signedACB.signatures[1]!.toJSON(),
+        signedACB.signatures[0]!.toJSON(),
+        signedACB.signatures[2]!.toJSON(),
+      ],
+    });
+    const issuerMovedProof = await orderABC.verify(issuerMoved, expectedIssuer, {
+      content,
+      expectedSigners: [expectedSignerDescriptor, expectedThird],
+      now: new Date(STAMP),
+    });
+    expect(issuerMovedProof.valid).toBe(false);
+    expect(issuerMovedProof.chainValid).toBe(false);
+
     // The ordinary envelope verifier must also reject the tampered chain,
     // even when the caller does not separately invoke the order attestation.
     const ordinaryVerification = await claimedABC.verify({
