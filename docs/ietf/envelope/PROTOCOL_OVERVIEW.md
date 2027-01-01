@@ -110,11 +110,11 @@ UTF8("majikah-signature-chain-v3:")
 
 The `tsa` field is excluded because timestamp evidence can be attached after the original signer statement. All other normalized record fields are committed, including the preceding record's own predecessor reference.
 
-When any predecessor commitments are present, the complete chain must verify: the issuer record has no predecessor, and every later record must point to the immediately preceding record. Reordering, removing, or substituting records breaks the chain. Legacy V3 envelopes with no predecessor commitments remain readable under historical verification semantics, but their order is not authenticated and legacy multi-signer envelopes cannot be extended.
+When any predecessor commitments are present, the chain must verify from the issuer through the last record present. This detects changes that break a link referenced by a later retained record, including internal reordering, substitution, and removal. It does not detect truncation of final records: any valid prefix of a chain is itself valid. An application requiring proof of the exact terminal signer set must retain and verify a separate authenticated order/sequence attestation or a seal over the complete envelope, and must require that evidence to be present. Legacy V3 envelopes with no predecessor commitments remain readable under historical verification semantics, but their order is not authenticated and legacy multi-signer envelopes cannot be extended.
 
 Co-signers must sign against the latest accepted envelope. Applications accepting concurrent requests must atomically compare the expected envelope head and append the new record; stale submissions must be regenerated. The SDK checks the chain but does not provide distributed locking.
 
-The policy's `requiredSigners` remains a set, not an ordered list. A pre-announced sequence requires separate application admission controls and, where order evidence is required, a separately authenticated issuer order attestation.
+The policy's `requiredSigners` remains a set, not an ordered list. A pre-announced or complete expected sequence requires separate application admission controls and, where evidence is required, a separately authenticated issuer order attestation. A predecessor chain alone does not prove that no valid suffix was omitted.
 
 ## 7. Authenticated sealing
 
