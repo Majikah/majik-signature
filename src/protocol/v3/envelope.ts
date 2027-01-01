@@ -431,6 +431,10 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       return { valid: false, issuerSignerId: this.#policy.issuerSignerId,
         reason: "The policy issuer's V3 signature is missing" };
     }
+    if (this.#signatures[0]?.signerId !== this.#policy.issuerSignerId) {
+      return { valid: false, issuerSignerId: this.#policy.issuerSignerId,
+        reason: "The policy issuer's V3 signature must be the first record in the envelope" };
+    }
     if (issuer.algorithms.length !== this.#policy.issuerAlgorithms.length ||
         issuer.algorithms.some((id, index) => id !== this.#policy.issuerAlgorithms[index])) {
       return { valid: false, issuerSignerId: this.#policy.issuerSignerId,
