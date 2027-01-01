@@ -1,7 +1,7 @@
 # MJKSIG Internet-Draft Submission Checklist
 
 **Current status:** Draft authoring and technical-review preparation.  
-**Target draft:** draft-fabian-majik-signature-01
+**Target draft:** draft-fabian-majik-signature-00
 
 **Reference implementation reviewed:** Majik Signature 3.0.1  
 **Submission route to evaluate:** RFC Editor Independent Submission Stream  
