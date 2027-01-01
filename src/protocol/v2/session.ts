@@ -9,7 +9,7 @@ import type { MajikKey } from "@majikah/majik-key";
 import { MajikHash, HASH_ALGORITHM_ID } from "../../core/hash/majik-hash.js";
 import { MAJIK_SESSION_CONTEXT_V2_DOMAIN, buildSessionContextHashV2 } from "../../core/session-context.js";
 import type { FileLike } from "../v1/types.js";
-import { MajikSignatureEnvelopeV2 } from "./envelope.js";
+import { MajikSignatureEnvelopeV2, type SealVerificationV2 } from "./envelope.js";
 import { MajikSignatureRecordV2, type VerificationResultV2 } from "./signature.js";
 import {
   MajikSignatureEmbedV2,
@@ -333,7 +333,7 @@ export class MajikSignatureSessionV2 {
       },
     );
     const versionChainIntegrity = envelope.verifyVersionChainIntegrity();
-    const sealIntegrity = envelope.isSealed
+    const sealIntegrity: SealVerificationV2 = envelope.isSealed
       ? envelope.verifySeal()
       : { valid: true, authenticated: false };
     const trustedTsaValid =
