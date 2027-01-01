@@ -29,7 +29,7 @@ import {
   MAX_MJKSMAP_PATH_CHARS,
 } from "../../core/constants.js";
 import { MajikSignatureRecordV2 } from "./signature.js";
-import { MajikSignatureEnvelopeV2 } from "./envelope.js";
+import { MajikSignatureEnvelopeV2, type SealVerificationV2 } from "./envelope.js";
 import { MajikSignatureMapV2 } from "./mjksmap.js";
 import type { MjksMapEntryV2 } from "./mjksmap.js";
 import {
@@ -788,7 +788,7 @@ async function verifyEnvelope(
         ? { reason: signatureRevisionIntegrity.reason }
         : {}),
   };
-  const sealIntegrity = envelope.isSealed
+  const sealIntegrity: SealVerificationV2 = envelope.isSealed
     ? envelope.verifySeal()
     : { valid: true, authenticated: false };
   const signaturesValid = results.length > 0 && results.every((result) => result.valid);
