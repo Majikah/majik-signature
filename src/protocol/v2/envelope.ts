@@ -1118,15 +1118,15 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
   getEnvelopeInfo(): EnvelopeInfoV2 {
     const policyIntegrity = this.verifyPolicyIntegrity();
     const versionChainIntegrity = this.verifyVersionChainIntegrity();
-    const sealIntegrity = this.isSealed
+    const sealIntegrity: SealVerificationV2 = this.isSealed
       ? this.verifySeal()
-      : { valid: true };
+      : { valid: true, authenticated: false };
     const sealInfo = this.#seal
       ? {
           hash: this.#seal.hash.toJSON(),
           timestamp: this.#seal.timestamp,
           sealedBy: this.#seal.sealedBy,
-          authenticated: false,
+          authenticated: false as const,
         }
       : null;
     const allowlist = this.#policy?.signers.mode === "allowlist"
@@ -1165,6 +1165,7 @@ export class MajikSignatureEnvelopeV2 implements EnvelopeHandler<2, MajikSignatu
       versionChainIntegrity,
       sealIntegrity: {
         valid: sealIntegrity.valid,
+        authenticated: false,
         ...(sealIntegrity.reason ? { reason: sealIntegrity.reason } : {}),
       },
     };
