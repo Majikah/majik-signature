@@ -70,6 +70,27 @@ make an embedded identity trusted and never satisfies trusted required-signer
 or quorum constraints. Setting `requireTrustedSigners: true` explicitly
 retains strict verification even when the compatibility option is present.
 
+### Parsing is not verification
+
+`MajikSignatureEnvelopeV3.fromJSON()` and `fromCBOR()` are deserialization
+boundaries, not trust decisions. They validate the bounded wire structure,
+but a structurally valid envelope can still contain a broken issuer-policy
+commitment, invalid signing-order chain, or other semantic verification
+failure. Such an object may be returned so the caller can inspect the
+verification result instead of having semantic failure hidden as a parse
+exception.
+
+Do not display a parsed signer list, issuer policy, required-signer claim,
+signing order, or seal as authenticated evidence merely because
+`fromJSON()` or `fromCBOR()` succeeded. Before presenting those claims as
+verified, call `verify()` with the original content bytes when content
+verification is required, and supply caller-owned `expectedSigners` or a
+`trustProvider` for every identity the application relies on. Check the
+returned cryptographic, policy, signing-order, content, signer-trust, and
+seal outcomes according to the application's policy. Commitment-only
+verification does not independently prove that a separately supplied PDF or
+other file matches the signed content digest.
+
 ### Evaluation outcomes
 
 A provider resolution includes an identity status, authorized purposes, and a status for each key:
