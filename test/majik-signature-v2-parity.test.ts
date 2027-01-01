@@ -643,13 +643,13 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
     expect(secondSigned.envelope.isValid()).toBe(true);
   });
 
-  it("supports V1-style MajikKey file verification and fixed-key compatibility projection", async () => {
+  it("supports explicit V2 MajikKey file verification and fixed-key compatibility projection", async () => {
     const signed = await MajikSignature.v2.signFile(
       new Blob(["verify V2 file using MajikKey"], { type: "text/plain" }),
       key,
       { contentType: "text/plain" },
     );
-    const embedded = await MajikSignature.verifyFileWithKey(signed.blob, key);
+    const embedded = await MajikSignature.verifyFileWithKeyV2(signed.blob, key);
     expect(embedded.valid).toBe(true);
     expect(embedded.results).toHaveLength(1);
     expect(embedded.results[0].keySource).toBe("caller");
@@ -659,7 +659,7 @@ describe("Majik Signature V2 V1-parity and revision-aware verification", () => {
       key,
       { contentType: "text/plain" },
     );
-    const detachedVerification = await MajikSignature.verifyFileDetachedWithKey(
+    const detachedVerification = await MajikSignature.verifyFileDetachedWithKeyV2(
       detached.blob,
       detached.envelope,
       key,
