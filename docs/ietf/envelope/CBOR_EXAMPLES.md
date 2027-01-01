@@ -132,7 +132,7 @@ The seal signature is a normal V3 record using the sealer participant's register
 
 ## 6. Canonicalization rules
 
-- Use deterministic CBOR according to RFC 8949 core deterministic encoding.
+- Use deterministic CBOR according to RFC 8949 Section 4.2.1, with the length-first map-key ordering option in Section 4.2.3.
 - Use shortest valid integer and length encodings.
 - Sort map keys by deterministic encoded length and then bytewise lexical order.
 - Use only the explicitly defined V3 data types.
@@ -150,8 +150,9 @@ JSON views use canonical Base64 for byte values. JSON serialization order is not
 | Issuer policy commitment | majik-envelope-policy-v3: |
 | Unsealed envelope snapshot | majik-envelope-snapshot-v3: |
 | Authenticated seal statement | majik-envelope-seal-v3: |
+| Co-signing predecessor record hash | majikah-signature-chain-v3: |
 
-A domain separator is exact, case-sensitive UTF-8 text. A domain-specific payload MUST NOT be reused as another protocol operation's input.
+A domain separator is exact, case-sensitive UTF-8 text. The `majikah-signature-chain-v3:` prefix is intentionally distinct from the `majik-` prefixes used by other V3 payloads. A domain-specific payload MUST NOT be reused as another protocol operation's input.
 
 ## 8. Do not use placeholders as vectors
 
