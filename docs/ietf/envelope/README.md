@@ -6,9 +6,7 @@ This directory contains the technical review documents supporting the proposed I
 
 Authoritative XML source:
 
-- [draft-fabian-majik-signature-01.xml](../../../ietf/draft-fabian-majik-signature-01.xml)
-
-The prior unpublished author revision is retained at [archive/draft-fabian-majik-signature-00.xml](../../../ietf/archive/draft-fabian-majik-signature-00.xml).
+- [draft-fabian-majik-signature-00.xml](../../../ietf/draft-fabian-majik-signature-00.xml)
 
 ## Document map
 
