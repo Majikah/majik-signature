@@ -123,17 +123,6 @@
     </section>
     <section anchor="conventions">
       <name>Conventions and Terminology</name>
-            <section anchor="requirements-language">
-        <name>Requirements Language</name>
-        <t>
-          The key words "MUST", "MUST NOT", "REQUIRED", "SHALL",
-          "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED",
-          "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are
-          to be interpreted as described in BCP 14 <xref target="RFC2119"/>
-          <xref target="RFC8174"/> when, and only when, they appear in
-          all capitals, as shown here.
-        </t>
-      </section>
       <dl>
         <dt>Envelope</dt>
         <dd>A logical MJKSIG object containing the issuer policy, signer records, algorithm summary, and optional authenticated seal.</dd>
@@ -154,6 +143,18 @@
         <dt>External trust</dt>
         <dd>Acceptance of a signer or sealer identity based on information obtained independently of the untrusted envelope.</dd>
       </dl>
+
+            <section anchor="requirements-language">
+        <name>Requirements Language</name>
+        <t>
+          The key words "MUST", "MUST NOT", "REQUIRED", "SHALL",
+          "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED",
+          "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are
+          to be interpreted as described in BCP 14 <xref target="RFC2119"/>
+          <xref target="RFC8174"/> when, and only when, they appear in
+          all capitals, as shown here.
+        </t>
+      </section>
     </section>
     <section anchor="design-goals">
       <name>Design Goals and Scope</name>
