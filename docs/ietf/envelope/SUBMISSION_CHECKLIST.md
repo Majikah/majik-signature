@@ -73,7 +73,13 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Ensure the abstract and introduction do not claim X.509 replacement or IETF endorsement.
 - [ ] Ensure IANA Considerations accurately reflect the existing media-type registrations and request no duplicate allocation.
 
-## 5. IPR, copyright, and submission
+## 5. Independent Submission Stream fit
+
+- [ ] Before posting, assess whether the proposal is appropriate for the Independent Submission Stream. The RFC Editor's current guidance says that foundational formats upon which standards are expected to be built are generally not accepted in that stream; MJKSIG is a proposed base envelope format, so this is a material eligibility question, not an editorial detail.
+- [ ] Ask the ISE or the independent-submissions discussion list for venue guidance before treating an ISE submission as the intended publication route. Be prepared to consider an IETF/IRTF process or another standards venue if the goal is a broadly adopted foundational format.
+- [ ] State the Internet-community interoperability problem and why a new format is justified despite existing CMS, COSE, RFC 9995, RFC 10073, and RFC 10082 mechanisms. Do not rely on the existence of a reference implementation or a product ecosystem alone to establish this case.
+
+## 6. IPR, copyright, and submission
 
 - [ ] Confirm authorship and organizational authority to publish the specification.
 - [ ] Review the current IETF Trust Legal Provisions and applicable IPR rules.
@@ -85,7 +91,7 @@ No Internet-Draft has been posted and no ISE submission has been made. This chec
 - [ ] Save the exact posted filename and Datatracker URL.
 - [ ] Only after posting, complete and send the draft-specific ISE submission correspondence.
 
-## 6. Public-status wording
+## 7. Public-status wording
 
 Until submission and publication milestones actually occur, use:
 
