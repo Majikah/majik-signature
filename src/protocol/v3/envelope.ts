@@ -315,7 +315,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       const previous = this.#signatures[index - 1]!;
       const current = this.#signatures[index]!;
       if (!current.previousSignatureHash ||
-          !MajikHash.fromJSON(current.previousSignatureHash).equals(MajikSignatureRecordV3.hashForChain(previous))) {
+          !current.previousSignatureHash.equals(MajikSignatureRecordV3.hashForChain(previous))) {
         return false;
       }
     }
@@ -396,7 +396,7 @@ export class MajikSignatureEnvelopeV3 implements MajikSignatureEnvelopeContract<
       const previous = this.#signatures[this.#signatures.length - 1]!;
       const expectedPreviousHash = MajikSignatureRecordV3.hashForChain(previous);
       if (!signature.previousSignatureHash ||
-          !MajikHash.fromJSON(signature.previousSignatureHash).equals(expectedPreviousHash)) {
+          !signature.previousSignatureHash.equals(expectedPreviousHash)) {
         throw new TypeError("V3 co-signature does not commit to the immediately preceding signature record");
       }
     }
